@@ -23,6 +23,7 @@ Pick the smallest path that covers what you want to do:
 | Try the UI, no Twitch account | No | nothing — `twi chat --mock --channel demo` |
 | Read & send live chat with a token you already have | No | username + access token (`chat:read`, `chat:edit`) + a channel |
 | Have `twi login` fetch a token for you | **Yes** | Client ID + Client Secret + registered redirect URL |
+| Have `twi login --device` fetch a token without a local browser or callback | **Yes** | Client ID (plus the Client Secret for a confidential app); no redirect URL |
 | Stream Info tab, stream markers, `/clip`, follower/sub counts, emote autocomplete | **Yes** | Client ID + access token (from `twi login`) |
 
 The **intended, full-feature path is to register your own app** and let
@@ -163,7 +164,7 @@ twi chat --channel somechannel
 ```sh
 export TWI_TWITCH_CLIENT_ID="your_client_id"
 export TWI_TWITCH_CLIENT_SECRET="your_client_secret"
-twi login                       # registers the redirect URL above on the app first
+twi login                       # register the redirect URL above on the app first
 twi chat --channel somechannel
 ```
 

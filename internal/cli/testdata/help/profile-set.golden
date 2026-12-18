@@ -7,7 +7,7 @@ Usage: twi profile set <name> [--config path] [--background '#rrggbb' --foregrou
     	custom theme background hex (only used with the 'custom' profile)
   -border string
     	custom theme border hex
-  -config string
+  -config path
     	config file path
   -error string
     	custom theme error hex

@@ -2,15 +2,15 @@ exit 0
 -- stdout --
 Usage: twi history prune [--history PATH]
   -diagnostic-format string
-    	text or jsonl (default "text")
+    	stderr diagnostic format: text or jsonl (default "text")
   -dry-run
-    	preview pruning
+    	report what pruning would delete, without deleting or upgrading
   -format string
-    	jsonl or text (default "jsonl")
-  -history string
-    	history database path
-  -max-bytes string
-    	target store budget (default "1GiB")
+    	stdout format: jsonl or text, whatever the terminal (default "jsonl")
+  -history path
+    	history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
+  -max-bytes size
+    	target store size including the WAL, such as 512MiB (default "1GiB")
   -retention duration
-    	retained age (default 168h0m0s)
+    	delete records older than this age (default 168h0m0s)
 -- stderr --

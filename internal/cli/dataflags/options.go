@@ -36,19 +36,19 @@ type Options struct {
 
 // AddFlags registers o's flags on fs; history adds --history.
 func AddFlags(fs *flag.FlagSet, o *Options, history bool) {
-	fs.Var(&o.Channels, "channel", "channel login; repeatable")
-	fs.Var(&o.Channels, "t", "channel login; repeatable")
-	fs.Var(parse.CSV(&o.Channels), "channels", "comma-separated channels")
-	fs.StringVar(&o.ConfigPath, "config", "", "config path")
-	fs.StringVar(&o.Account, "account", "", "explicit named credential account")
-	fs.StringVar(&o.Format, "format", "jsonl", "jsonl or text")
-	fs.StringVar(&o.DiagnosticFormat, "diagnostic-format", "text", "text or jsonl diagnostics")
-	fs.BoolVar(&o.JSON, "J", false, "JSONL output")
-	fs.BoolVar(&o.Quiet, "quiet", false, "suppress informational diagnostics")
-	fs.BoolVar(&o.Quiet, "q", false, "suppress informational diagnostics")
-	fs.DurationVar(&o.ConnectTimeout, "connect-timeout", DefaultConnectTimeout, "initial readiness timeout")
+	fs.Var(&o.Channels, "channel", "channel `login`, # optional; repeatable, duplicates dropped")
+	fs.Var(&o.Channels, "t", "channel `login`, # optional; repeatable, duplicates dropped")
+	fs.Var(parse.CSV(&o.Channels), "channels", "comma-separated channel `logins`; adds to --channel")
+	fs.StringVar(&o.ConfigPath, "config", "", "config file `path`")
+	fs.StringVar(&o.Account, "account", "", "credential account `name`; never falls back to the default account")
+	fs.StringVar(&o.Format, "format", "jsonl", "stdout format: jsonl or text, whatever the terminal")
+	fs.StringVar(&o.DiagnosticFormat, "diagnostic-format", "text", "stderr diagnostic format: text or jsonl")
+	fs.BoolVar(&o.JSON, "J", false, "same as --format jsonl; conflicts with --format text")
+	fs.BoolVar(&o.Quiet, "quiet", false, "suppress informational diagnostics, never records or errors")
+	fs.BoolVar(&o.Quiet, "q", false, "suppress informational diagnostics, never records or errors")
+	fs.DurationVar(&o.ConnectTimeout, "connect-timeout", DefaultConnectTimeout, "time allowed to connect and join every channel before exit 4; not the command lifetime")
 	if history {
-		fs.StringVar(&o.HistoryPath, "history", "", "history database path")
+		fs.StringVar(&o.HistoryPath, "history", "", "history database `path`; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi")
 	}
 }
 

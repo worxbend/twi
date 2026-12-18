@@ -15,17 +15,17 @@ OAuth state, authorization URLs, or client secrets. Use the login handoff to
 save tokens through the private credential store on supported Unix platforms.
 
 Flags:
-  -animation-mode value
+  -animation-mode mode
     	animation mode: off, reduced, or fast
-  -avatar-mode value
+  -avatar-mode mode
     	avatar mode: off or initials
-  -channel value
-    	default Twitch channel; repeat for multiple channels
-  -channels value
-    	comma-separated default Twitch channels (adds to --channel)
-  -client-id value
-    	Twitch app client ID to write to config
-  -config string
+  -channel login
+    	default Twitch channel login; repeat for multiple channels
+  -channels logins
+    	comma-separated default Twitch channel logins (adds to --channel)
+  -client-id id
+    	Twitch app client id to write as twitch_client_id
+  -config path
     	config file path
   -enable-mouse
     	enable terminal mouse support
@@ -35,6 +35,6 @@ Flags:
     	run twi login --dry-run after writing non-secret config
   -non-interactive
     	write config from flags and current defaults without prompts
-  -username value
-    	Twitch login name to write to config
+  -username login
+    	Twitch login to write as twitch_username
 -- stderr --

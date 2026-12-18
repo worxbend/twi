@@ -2,9 +2,19 @@
 
 `twi` handles Twitch OAuth tokens, refresh tokens, client secrets, callback values, private config files, credential files, and debug logs. Treat all of those as sensitive.
 
+## Supported Versions
+
+| Version | Supported |
+| --- | --- |
+| Latest release | Yes |
+| `main` | Yes |
+| Older releases | No |
+
+Fixes land on `main` first. When a vulnerability is reachable in the latest release, in twi's own code, a module it links or the Go standard library it was built with, that release gets a patch release with the fix rather than waiting for the next minor release. [Release packaging](docs/release.md#supported-versions-and-security-patches) describes the patch release and the weekly scan of the published binary that finds such vulnerabilities.
+
 ## Supported Scope
 
-Security fixes target the current `main` branch and the documented Unix-like terminal and Docker support boundary. Saved credentials are supported only on Go `unix` builds through the restrictive credential-file store. Windows and other non-Unix saved-credential backends are not supported.
+Security fixes cover the documented Unix-like terminal and Docker support boundary. Saved credentials are supported only on Go `unix` builds through the restrictive credential-file store. Windows and other non-Unix saved-credential backends are not supported.
 
 ## Reporting Issues
 

@@ -42,8 +42,9 @@ and carry no independently attested SLSA-level guarantee. They omit environment
 dumps, credentials, `.env`, local configuration, and recorded chat.
 
 Sibling `.sha256` files and aggregate `SHA256SUMS` cover binaries, metadata,
-and the release installer.
-Verify the complete set before installing:
+the release installer and the `twi.1` man page, which is copied from
+`docs/man/twi.1` (generated from the command help; see
+[the CLI reference](cli.md)). Verify the complete set before installing:
 
 ```sh
 cd /tmp/twi-release
@@ -52,17 +53,23 @@ install -m 0755 twi_linux_amd64 "$HOME/.local/bin/twi"
 ```
 
 On macOS use `shasum -a 256 -c SHA256SUMS`. The tag release workflow uploads all
-four binaries, their metadata/checksums, the aggregate manifest, and `install.sh`.
-The installer picks the Linux or macOS binary for the host, amd64 or arm64, and
-verifies its sibling checksum. These checks establish integrity relative to the
-downloaded manifest; repository release access remains the trust boundary.
+four binaries, their metadata/checksums, the aggregate manifest, `install.sh`,
+`twi.1` and their checksums. The installer picks the Linux or macOS binary for
+the host, amd64 or arm64, and verifies its sibling checksum. It then installs
+`twi.1`, checksum-verified the same way, into `share/man/man1` beside the
+install directory (`~/.local/share/man/man1` by default), where `man twi`
+finds it once the install directory is on `PATH`. A release without the man
+page, a failed man page checksum or a man directory it cannot write only
+prints a warning. The Snap and the Docker image do not ship the man page.
+These checks establish integrity relative to the downloaded manifest;
+repository release access remains the trust boundary.
 
 ## Build provenance attestations
 
 The tag release workflow signs a SLSA build provenance attestation before it
 uploads anything. Its subjects are every uploaded asset: the four binaries with
-their SBOM, provenance and `.sha256` files, `SHA256SUMS`, `install.sh` and
-`install.sh.sha256`. GitHub's `actions/attest` signs it with a short-lived
+their SBOM, provenance and `.sha256` files, `SHA256SUMS`, `install.sh`,
+`twi.1` and their `.sha256` files. GitHub's `actions/attest` signs it with a short-lived
 Sigstore certificate bound to `.github/workflows/release.yml` at the release
 tag. If attestation fails, the release gets no assets. Only the `publish` job
 holds `id-token: write` and `attestations: write`; the build job stays read-only.
@@ -207,29 +214,25 @@ secret described in the workflow, and classic-confinement review remain
 separate release-administration requirements; until they are done, publishing
 fails and `none` is the only useful choice.
 
-On 2026-10-12 an actual Docker Snapcraft build and packaged payload smoke passed.
-The host sudo/LXD route required interactive authentication. Installed-launcher
-validation then passed in an isolated Ubuntu 24.04 KVM guest: the actual package
-was installed with snapd, its launcher passed help/version/doctor/dry-run produce/
-record help/mock checks, and the package was removed. The official Ubuntu cloud
-image SHA-256 was verified. Only the Snap artifact entered the guest; no host
-credentials, `.env`, or source checkout was copied. Reproduce with
-`scripts/operations/snap-launcher-vm-smoke.sh /tmp/twi-plan-snap/twi_amd64.snap`.
-The produced package is available in `/tmp/twi-plan-snap/twi_amd64.snap`; no host
-Snap was installed.
+To check the installed launcher in a throwaway Ubuntu 24.04 KVM guest instead
+of on the host, run `scripts/operations/snap-launcher-vm-smoke.sh PATH.snap`
+with the built package. The 2026-10-12 Snap evidence is recorded in
+[hosted validation](hosted-validation.md#local-release-and-snap-evidence-2026-10-12).
 
-Final review builds use `/tmp/twi-final-reviewed-release` and image
-`twi:final-reviewed`. Their aggregate manifest is
-`/tmp/twi-final-reviewed-release/SHA256SUMS`. The final Snap build uses the same
-reviewed source, including notification-body moderation redaction and terminal
-state/readiness fixes.
+## Supported versions and security patches
 
-Final post-tidy local artifacts were rebuilt from the implemented schema7,
-app-token/IRC-action, device-login and offline-upgrade source. All local gates
-and the isolated installed launcher passed again. Hosted CI, release preparation,
-and Snap build/install smoke also passed at `490c9a3d9ce03a76cc83c4fe9c0562ea2bd3b5f1`.
-See [hosted evidence](hosted-validation.md) for exact run links, artifact hashes
-and skipped publication steps.
+The latest release and `main` are supported ([SECURITY.md](../SECURITY.md)).
+Fixes land on `main` first. When a vulnerability is reachable in the latest
+release, whether in twi's code, a module it links or the Go standard library
+it was built with, that release gets a patch release instead of waiting for
+the next minor one: branch from its tag, apply only the fix (for a standard
+library issue, the toolchain bump that `scripts/check-toolchain.sh` checks),
+add its `CHANGELOG.md` section, run CI on that branch and tag the next patch
+version (`vX.Y.Z` becomes `vX.Y.(Z+1)`) as
+[below](#publishing-a-tagged-release). The weekly
+`published-binary` job of `.github/workflows/dependency-review.yml` runs
+`govulncheck -mode=binary` on the latest release's `twi_linux_amd64` and fails
+while such a vulnerability is unpatched.
 
 ## Tagged release notes
 

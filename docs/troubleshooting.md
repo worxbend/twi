@@ -57,8 +57,10 @@ Use:
 go run ./cmd/twi doctor
 ```
 
-Look for the `avatar_mode` value under the reported feature modes; `off` and
-`initials` are the only accepted values.
+Look for `avatar=` on the `feature modes` line, for example
+`[ok] feature modes: avatar=initials animation=fast ...`; `off` and
+`initials` are the only accepted values, and the line ends with
+`unknown: avatar=...` when the config holds another one.
 
 ## Docker Cannot Reach Twitch Credentials
 

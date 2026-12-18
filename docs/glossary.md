@@ -42,7 +42,7 @@ not as a sweep.
 | Gap reason | Typed cause: `upstream_overflow`, `authorization_failed`, `disconnected`, `reconnecting`. | `chatservice.GapReason` (T-080) | bare string literals |
 | Overflow | Upstream buffer overflow. Produces a gap; does not end coverage (decided in T-096). | | |
 | Cursor | Opaque resume token `store-uuid:seq` ([ADR 0008](adr/0008-local-history-coverage-cursors.md)). | `history.Position` (T-101) | |
-| Checkpoint | A cursor persisted to a file by a consumer. | `history.Checkpoint` (moves to `history/checkpoint.go` in T-075) | |
+| Checkpoint | A cursor persisted to a file by a consumer. | `history.Checkpoint` (`history/checkpoint.go`) | |
 | Retention | Age and size policy enforced by Prune. | `history.Retention` | |
 | Stored record | One persisted row: sequence plus published record. | `history.StoredRecord` (T-100) | `automation.Record.Sequence` |
 | Replay | Snapshot, then optional follow, over stored records. | `history/replay.Replayer` (T-101) | `consumeHistory` |
@@ -55,7 +55,7 @@ not as a sweep.
 | Send result | Published per-message outcome. | `automation.SendResult` |
 | Producer input | Published input line for `twi produce`. | `automation.ProducerInput` (T-177) |
 | Outcome | Domain classification of a send: Sent, Unconfirmed, Invalid, AuthFailed, Unavailable, Rejected, LocalFailure. | `producer.Outcome` (T-110) |
-| Exit code | CLI-only mapping of outcomes and errors ([ADR 0007](adr/0007-automation-command-output-contract.md), PLAN §7). | `cli.exitCode` (T-087) |
+| Exit code | CLI-only mapping of outcomes and errors ([ADR 0007](adr/0007-automation-command-output-contract.md), PLAN §7). | `cli.exitCode`, an alias of `parse.Code` (`cli/parse/codes.go`) (T-087) |
 | Send receipt | What Twitch returned for a send. | `twitch.SendReceipt` (T-112) |
 | Permit | Cross-process rate-limit reservation. | `sendquota` permit journal (`send_permits.go`) |
 | Lease | Cross-process record of joined channels per account. | `sendquota.ChannelLease` |
@@ -70,7 +70,7 @@ not as a sweep.
 | Rotation | Replacement of access and refresh tokens after a refresh. | `auth.RefreshResult` (T-050) |
 | Account | A named credential slot ([ADR 0010](adr/0010-explicit-accounts-and-shared-live-runtime.md)). `default` when unnamed. | `credentials.Store` per account, `auth.ValidateAccountName`; `storage` files |
 | Resolution | Which source supplied the effective credential (env > config > store) and whether the store was shadowed. | `credentials.Resolution` (T-107) |
-| Profile | **A theme preset**, not an account (PLAN A25). The CLI command `twi profile` keeps its name; internal identifiers become `runThemeCommand*`. | |
+| Profile | **A theme preset**, not an account (PLAN A25). The CLI command `twi profile` and its `runProfile*` functions keep the name. | `cli/profile_cmd.go`, `theme.Presets` |
 
 ## Presentation context
 

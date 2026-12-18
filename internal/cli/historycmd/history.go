@@ -58,9 +58,9 @@ type historyMaintenanceRequest struct {
 func historyFlags(name, synopsis string, o *dataflags.Options) *flag.FlagSet {
 	*o = dataflags.Options{Format: "jsonl", DiagnosticFormat: "text", ConnectTimeout: dataflags.DefaultConnectTimeout}
 	fs := flag.NewFlagSet("history "+name, flag.ContinueOnError)
-	fs.StringVar(&o.HistoryPath, "history", "", "history database path")
-	fs.StringVar(&o.Format, "format", "jsonl", "jsonl or text")
-	fs.StringVar(&o.DiagnosticFormat, "diagnostic-format", "text", "text or jsonl")
+	fs.StringVar(&o.HistoryPath, "history", "", "history database `path`; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi")
+	fs.StringVar(&o.Format, "format", "jsonl", "stdout format: jsonl or text, whatever the terminal")
+	fs.StringVar(&o.DiagnosticFormat, "diagnostic-format", "text", "stderr diagnostic format: text or jsonl")
 	parse.SetUsage(fs, synopsis)
 	return fs
 }
@@ -72,9 +72,9 @@ func parseHistoryMaintenance(subcmd string, args []string, stdout, stderr io.Wri
 	budget := dataflags.DefaultHistoryBudget
 	dry := false
 	if subcmd == "prune" {
-		fs.DurationVar(&age, "retention", age, "retained age")
-		fs.StringVar(&budget, "max-bytes", budget, "target store budget")
-		fs.BoolVar(&dry, "dry-run", false, "preview pruning")
+		fs.DurationVar(&age, "retention", age, "delete records older than this age")
+		fs.StringVar(&budget, "max-bytes", budget, "target store `size` including the WAL, such as 512MiB")
+		fs.BoolVar(&dry, "dry-run", false, "report what pruning would delete, without deleting or upgrading")
 	}
 	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return historyMaintenanceRequest{}, parse.Exit(err), false

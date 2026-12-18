@@ -62,7 +62,7 @@ func (o logoutOptions) label() string {
 func parseLogoutFlags(args []string, stdout, stderr io.Writer) (opts logoutOptions, err error) {
 	fs := flag.NewFlagSet("logout", flag.ContinueOnError)
 	parse.AddConfig(fs, &opts.configPath)
-	fs.StringVar(&opts.account, "account", "", "sign out this named account instead of the default one")
+	fs.StringVar(&opts.account, "account", "", "sign out the account `name` instead of the default one")
 	fs.BoolVar(&opts.localOnly, "local-only", false, "delete the saved credentials without revoking them at Twitch")
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), logoutUsage)

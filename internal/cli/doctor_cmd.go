@@ -21,7 +21,7 @@ func (r *runner) runDoctorContext(ctx context.Context, in invocation) exitCode {
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
 	parse.SetUsage(fs, doctorSynopsis)
 	var cfgPath, account string
-	fs.StringVar(&account, "account", "", "explicit named credential account")
+	fs.StringVar(&account, "account", "", "check the credential account `name` instead of the default one")
 	var debugFlags parse.DebugFlags
 	parse.AddConfig(fs, &cfgPath)
 	parse.AddDebug(fs, &debugFlags)
@@ -62,7 +62,7 @@ func (r *runner) runDoctorContext(ctx context.Context, in invocation) exitCode {
 
 	report := r.buildDoctorReport(ctx, cfg, loadErr)
 	if credentialReportable(credentialStatus) {
-		printDoctorCheck(stdout, credentialFileDoctorCheck(credentialStatus, parse.TwitchRedactor(cfg).WithPlaceholder(doctorRedactedMarker)))
+		printDoctorCheck(stdout, credentialFileDoctorCheck(credentialStatus, account, parse.TwitchRedactor(cfg).WithPlaceholder(doctorRedactedMarker)))
 	}
 	for _, check := range report.Checks {
 		printDoctorCheck(stdout, check)
@@ -90,10 +90,11 @@ func credentialReportable(s credentials.Resolution) bool {
 // credential, as internal/doctor's checks do.
 const doctorRedactedMarker = "[redacted]"
 
-// credentialFileDoctorCheck reports the credential load in status. redactor
-// removes the configured secrets and credential patterns from a store error
-// while keeping the rest of its text, which names what failed.
-func credentialFileDoctorCheck(status credentials.Resolution, redactor secret.Redactor) doctor.Check {
+// credentialFileDoctorCheck reports the credential load in status for
+// account, empty for the default one. redactor removes the configured secrets
+// and credential patterns from a store error while keeping the rest of its
+// text, which names what failed.
+func credentialFileDoctorCheck(status credentials.Resolution, account string, redactor secret.Redactor) doctor.Check {
 	label := strings.TrimSpace(status.Label)
 	if label == "" {
 		label = "credential store"
@@ -117,9 +118,13 @@ func credentialFileDoctorCheck(status credentials.Resolution, redactor secret.Re
 			Detail: displayLocation + " loaded",
 		}
 	}
+	login := "twi login"
+	if account != "" {
+		login += " --account " + account
+	}
 	return doctor.Check{
 		Name:   label,
 		Status: doctor.StatusWarn,
-		Detail: displayLocation + " not found; run `twi login` after configuring a Twitch app client",
+		Detail: displayLocation + " not found; run `" + login + "` after configuring a Twitch app client",
 	}
 }

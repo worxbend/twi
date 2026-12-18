@@ -100,9 +100,9 @@ def generate(root, directory, version):
                                "metadata": {"finishedOn": timestamp}}}}
         write_json(binary.with_name(binary.name + ".provenance.json"), provenance)
     assets = sorted(p for binary in binaries for p in (binary, binary.with_name(binary.name+".sbom.cdx.json"), binary.with_name(binary.name+".provenance.json")))
-    if (directory/"install.sh").is_file():
-        assets.append(directory/"install.sh")
-        assets.sort()
+    # The installer and the twi(1) man page ship beside the binaries.
+    assets.extend(directory / name for name in ("install.sh", "twi.1") if (directory / name).is_file())
+    assets.sort()
     for asset in assets:
         asset.with_name(asset.name + ".sha256").write_text(f"{digest(asset)}  {asset.name}\n")
     (directory / "SHA256SUMS").write_text("".join(f"{digest(asset)}  {asset.name}\n" for asset in assets))

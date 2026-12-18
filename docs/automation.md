@@ -40,7 +40,9 @@ No raw tags or credentials enter public records. See [schemas](schemas/README.md
 
 Producer lines preserve spaces and accept CRLF/final unterminated lines. Empty
 records fail unless `--skip-empty`. JSONL input accepts only `channel`, `text`,
-`reply_to_message_id`, and `client_id`; supplied channel flags form an allowlist.
+`reply_to_message_id`, `client_id`, and `action` (a boolean that sends the record
+as an IRC `/me` action and requires `--transport irc`); supplied channel flags
+form an allowlist.
 Multiple line destinations require `--broadcast`. A batch is not transactional:
 a malformed later file/stdin record cannot undo earlier sends. Finite `-m` input
 is validated before sending. Input never executes slash commands or shell code.
@@ -174,6 +176,54 @@ permit journals. IRC and EventSub share a conservative 100-distinct-room account
 lease limit. Multiple local clients of the same room share that room reservation;
 other hosts/apps remain outside local coordination. Large channel sets may need
 a larger `--connect-timeout` because channel additions are paced.
+
+## Options
+
+[cli.md](cli.md) lists every flag of every command, generated from the
+command help (`twi COMMAND --help` and `man twi` show the same text). The
+flags below carry the automation contract: their rules and the exit status,
+from the exit code table above, each one leads to. A mixed batch exits 8 and a
+signal 130 or 143 whatever the flag. ADR 0008 decides the history semantics
+behind `--until`, `--time-field` and `--after`
+([ADR 0008](adr/0008-local-history-coverage-cursors.md)).
+
+Shared by `produce`, `consume` and `record`:
+
+| Flag | Rule | Exit |
+| --- | --- | --- |
+| `-t`, `--channel LOGIN`; `--channels A,B` | Repeatable; a leading `#` is optional, case is folded and duplicates are dropped in order. An invalid login, or no channel where one is required, is a usage error. | 2 |
+| `-J` | Same as `--format jsonl`; conflicts with `--format text`. | 2 |
+| `-q`, `--quiet` | Drops informational diagnostics: today the event-time note of a `--since` history read with `--time-field event`. Records, warnings and errors still print. | none |
+| `--connect-timeout D` | Default 30s. Bounds connecting and joining every channel, not the lifetime of the command. | 4 when it expires |
+
+`twi produce`:
+
+| Flag | Rule | Exit |
+| --- | --- | --- |
+| `--file PATH` | Repeatable, read in order; `-` is stdin, at most once. Excludes `--message`; without either, produce reads stdin, and a terminal there is a usage error. | 7 when a file cannot be opened or read |
+| `--input-format lines\|jsonl` | Default `lines`: one message per record. `jsonl` reads [producer-input-v1](schemas/producer-input-v1.schema.json) records and conflicts with `--broadcast`, `--reply-to`, `--delimiter nul` and `--message`. | 2 for an invalid record |
+| `--delimiter newline\|nul` | Ends each lines record; default `newline`, which also accepts CRLF. Lines input only. | 2 |
+| `--reply-to ID` | Reply parent for lines input. Not with JSONL (a record has its own `reply_to_message_id`) or more than one channel. | 2 |
+| `--on-error stop\|continue` | Default `stop` ends the batch at the first failed record; `continue` reports it and goes on. Either way, once any record was sent a later failure makes the batch mixed. | first failure's code, or 8 |
+| `--rate-limit wait\|fail` | Default `wait` for a local send permit, cancellably. `fail` refuses the record locally as `rejected` instead of waiting. | 5 |
+| `--min-interval D` | Extra wait between sends to one channel; it cannot relax Twitch's limits. | none |
+| `--request-timeout D` | Default 15s for each Twitch API call and chat send. A send that times out after it may have reached Twitch is `unknown` and is never retried. | 4 |
+
+`twi consume`:
+
+| Flag | Rule | Exit |
+| --- | --- | --- |
+| `--source auto\|live\|history` | Default `auto`: a start selector or `--cursor-file` reads history, anything else reads live. `live` rejects history selectors; `history` needs a selector or a cursor file. | 2; history failures 6 |
+| `--until TIME` | Exclusive end, in the same forms as `--since` (RFC 3339, `now`, or a duration before now). Needs `--since` or `--offset beginning`; not with `--last`, `--after` or `--cursor-file`. A follow ends once it has passed ([ADR 0008](adr/0008-local-history-coverage-cursors.md#addendum-2026-11-29-a-heartbeat-vouches-for-durable-records)). | 2 |
+| `--time-field event\|received` | Default `event`. Picks the timestamp `--since` and `--until` compare; it never changes record or cursor order. With `event`, a late message can still arrive inside a past window. | 2 for another value |
+| `--after CURSOR` | Start strictly after an opaque cursor of this store. Excludes `--cursor-file` and the other start selectors. A malformed, foreign or pruned cursor fails. | 2; 6 for the cursor |
+| `--exit` / `-e` | End at the end of the history snapshot, which is already the default for a history read. Conflicts with `--follow`; invalid for a live read. | 2 |
+| `--idle-timeout D` | Stop after D without an emitted record; keepalives do not count. Live reads start the clock once every channel is ready. Disabled by default. | 0 |
+| `-c`, `--count N` | Stop after N emitted records in total, not per channel. | 0 |
+| `-f`, `--follow` | Keep reading the same database after the snapshot. A recorder that stops covering a followed channel fails the read unless `--allow-partial`. | 6 |
+| `-o`, `--offset beginning\|end\|-N` | History start: the earliest retained record, the high-water mark, or the last N messages per channel (`--last N`). | 2; 6 when history cannot cover it |
+| `--cursor-file PATH` | Resume from and checkpoint to PATH; the first use needs a start selector, and a file written for another store or selection fails. | 2; 6; 7 when it cannot be read or written |
+| `--allow-partial` | Accept known capture gaps with stderr warnings instead of failing. | 0 instead of 6 |
 
 ## Additional CLI features
 

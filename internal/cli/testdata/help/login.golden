@@ -47,22 +47,22 @@ Behavior:
   but only if that file does not already exist, and never during --dry-run.
 
 Flags:
-  -account string
-    	save credentials to an explicit named account
-  -capability string
-    	authorization capability: tui, chat-read, chat-send, bot-send, channel-bot, eventsub-read, moderation-read, validation (default "tui")
-  -config string
+  -account name
+    	save credentials to the account name instead of the default one
+  -capability name
+    	authorization capability name: tui, chat-read, chat-send, bot-send, channel-bot, eventsub-read, moderation-read, validation (default "tui")
+  -config path
     	config file path
   -debug-log
     	enable redacted structured debug logging
-  -debug-log-path string
-    	debug log file path; defaults to the twi cache directory
+  -debug-log-path path
+    	debug log file path; defaults to debug.log in the twi cache directory
   -device
     	authorize on another browser using Twitch's device code flow; no localhost callback
   -dry-run
     	explain login requirements without opening a browser, listening for a callback, or contacting Twitch
-  -redirect-uri string
-    	localhost OAuth callback URL registered for the Twitch app (default "http://localhost:1337/api/connect/twitch/callback")
+  -redirect-uri url
+    	localhost OAuth callback url registered for the Twitch app (default "http://localhost:1337/api/connect/twitch/callback")
   -timeout duration
     	maximum time to wait for browser authorization and callback (default 5m0s)
   -write-default-config

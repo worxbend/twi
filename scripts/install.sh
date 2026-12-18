@@ -8,7 +8,9 @@ Usage: install.sh [--version TAG] [--dir DIR]
 Download a twi release binary from GitHub Releases, verify its sha256
 checksum, and install it as `twi` in a directory on PATH. If that directory
 is not already on PATH, add it to ~/.bashrc or ~/.zshrc, whichever matches
-$SHELL; for any other shell, print the line to add.
+$SHELL; for any other shell, print the line to add. The twi(1) man page,
+checksum-verified too, goes to share/man/man1 beside that directory; a
+release without one or a directory that cannot be written only warns.
 
 Options:
   --version TAG   Install a specific release tag instead of the latest
@@ -156,6 +158,27 @@ fi
 mkdir -p "$install_dir"
 install -m 0755 "$tmp_dir/$asset" "$install_dir/twi"
 echo "installed twi to $install_dir/twi" >&2
+
+# The man page is optional: releases before it have none, and a missing or
+# unwritable man directory must not fail an install that already succeeded.
+install_man_page() {
+	man_dir="$(dirname "$install_dir")/share/man/man1"
+	if ! fetch "$base_url/twi.1" "$tmp_dir/twi.1" 2>/dev/null ||
+		! fetch "$base_url/twi.1.sha256" "$tmp_dir/twi.1.sha256" 2>/dev/null; then
+		echo "warning: this release has no twi(1) man page; skipped it" >&2
+		return 0
+	fi
+	if ! verify_checksum "$tmp_dir" twi.1; then
+		echo "warning: the twi(1) man page failed its checksum; skipped it" >&2
+		return 0
+	fi
+	if ! { mkdir -p "$man_dir" && install -m 0644 "$tmp_dir/twi.1" "$man_dir/twi.1"; } 2>/dev/null; then
+		echo "warning: cannot write $man_dir; skipped the twi(1) man page" >&2
+		return 0
+	fi
+	echo "installed the twi(1) man page to $man_dir/twi.1" >&2
+}
+install_man_page
 
 add_path_line() {
 	rc_file=$1

@@ -32,6 +32,7 @@ type command struct {
 // same as its line in the top-level usage.
 const (
 	chatSynopsis       = "chat [--channel name] [--channels a,b] [--mock] [--debug-log]"
+	produceSynopsis    = "produce (-P) --channel name [--message TEXT | --file PATH] [--dry-run]"
 	consumeSynopsis    = "consume (-C) --channel name [--last N | --since TIME] [--follow]"
 	recordSynopsis     = "record --channel name [--history PATH]"
 	completionSynopsis = "completion bash|zsh|fish"
@@ -44,7 +45,7 @@ const (
 func commands() []command {
 	return []command{
 		{names: []string{"chat"}, synopsis: chatSynopsis, run: (*runner).runChatContext},
-		{names: []string{"produce", "-P"}, synopsis: "produce (-P) --channel name [--message TEXT] [--dry-run]", run: (*runner).runProduce},
+		{names: []string{"produce", "-P"}, synopsis: produceSynopsis, run: (*runner).runProduce},
 		{names: []string{"consume", "-C"}, synopsis: consumeSynopsis, run: (*runner).runConsume},
 		{names: []string{"record"}, synopsis: recordSynopsis, run: (*runner).runRecord},
 		{names: []string{"history"}, synopsis: historycmd.Synopsis, run: (*runner).runHistory},

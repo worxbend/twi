@@ -6,7 +6,8 @@ usage() {
 Usage: scripts/release-dry-run.sh [--out DIR] [--image NAME] [--targets LIST] [--skip-docker]
 
 Build trimmed twi binaries for the supported release targets, emit SHA-256
-checksums, CycloneDX SBOMs and provenance beside each binary, smoke the native binary, build the Docker image,
+checksums, CycloneDX SBOMs and provenance beside each binary, copy the
+installer and the twi(1) man page, smoke the native binary, build the Docker image,
 and smoke the container. LIST is a space-separated GOOS/GOARCH list.
 
 Environment overrides:
@@ -178,6 +179,7 @@ for target in $targets; do
 done
 
 cp "$script_dir/install.sh" "$out_dir/install.sh"
+cp "$repo_root/docs/man/twi.1" "$out_dir/twi.1"
 python3 "$script_dir/release-metadata.py" "$out_dir" --version "$release_version"
 if command -v sha256sum >/dev/null 2>&1; then
  (cd "$out_dir" && sha256sum -c SHA256SUMS)

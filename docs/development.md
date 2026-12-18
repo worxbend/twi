@@ -4,7 +4,7 @@ This document summarizes the development workflow and architecture for `twi`. It
 
 ## Current State
 
-- `PLAN.md` is the source of truth for architecture, milestones, and quality gates.
+- [index.md](index.md) states the source of truth: the docs in this directory and the code. `PLAN.md` is the original implementation plan, kept as history.
 - The current stable Go version was verified as `go1.27.5` on 2026-12-18.
 - The Go module uses `go 1.27.0` and `toolchain go1.27.5`.
 - `govulncheck`, `staticcheck` and `deadcode` are pinned as Go module tools.
@@ -61,7 +61,7 @@ scripts/check.sh all
 
 | Stage | What it runs |
 | --- | --- |
-| `lint` | Repository checks: the toolchain pin (`scripts/check-toolchain.sh`), the SQLite driver pins (`scripts/check-sqlite-libc.sh`, see [Updating dependencies](#updating-dependencies)), the action pins (`scripts/verify-action-pins.py`), the workflow permissions (`scripts/check-workflow-permissions.py`), the site references (`scripts/check-site.py`) and the walkthrough controls (`scripts/walkthrough_pressed_test.js`, which needs Node.js). Go checks: `go mod tidy`, `gofmt -s` and `go fix` change nothing; `go vet` for the host and for `GOOS=windows`; staticcheck, then a `U1000`-only run without tests; deadcode reports nothing. Uncommitted changes pass `git diff --check`. |
+| `lint` | Repository checks: the toolchain pin (`scripts/check-toolchain.sh`), the SQLite driver pins (`scripts/check-sqlite-libc.sh`, see [Updating dependencies](#updating-dependencies)), the action pins (`scripts/verify-action-pins.py`), the workflow permissions (`scripts/check-workflow-permissions.py`), the site references, Markdown links and anchors, and the docs index, which must link every `docs/*.md` page (`scripts/check-site.py`) and the walkthrough controls (`scripts/walkthrough_pressed_test.js`, which needs Node.js). Go checks: `go mod tidy`, `gofmt -s` and `go fix` change nothing; `go vet` for the host and for `GOOS=windows`; staticcheck, then a `U1000`-only run without tests; deadcode reports nothing. Uncommitted changes pass `git diff --check`. |
 | `test` | `go test -count=1 -shuffle=on ./...` |
 | `race` | `go test -count=1 -race ./...` |
 | `vuln` | govulncheck over `./...` |
@@ -271,6 +271,16 @@ every package that uses it (`internal/cli`, `internal/doctor` and
 `internal/history/sqlite` today; `internal/app` and `internal/render` still
 take their own `-update` flag). Regenerate only for a deliberate change and
 review the diff.
+
+The CLI reference [cli.md](cli.md) and the man page `docs/man/twi.1` are
+generated from every command's `--help`, so a flag or usage change also needs
+`go test ./internal/cli -run 'TestHelpGolden|TestCLIReference' -update`.
+`TestCLIReference` fails while either file is stale, and
+`TestCLIReferenceCoversEveryCommand` fails for a command without a help pin
+in `internal/cli/commands_test.go`. The man page's EXIT STATUS comes from the
+exit code table in [automation.md](automation.md), and its ENVIRONMENT from
+the config settings. Check it with `groff -man -ww -z docs/man/twi.1` and
+`man -l docs/man/twi.1`. The release ships it beside the binaries.
 
 Contract and boundary coverage:
 

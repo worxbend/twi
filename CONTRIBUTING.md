@@ -1,6 +1,6 @@
 # Contributing to twi
 
-Thanks for helping make `twi` a sharp terminal Twitch client. This project values small, verifiable changes, plain Go, careful secret handling, and documentation that says exactly what the app can do today.
+Thanks for helping make `twi` a sharp terminal Twitch client. This project values small, verifiable changes, plain Go, careful secret handling, and documentation that says exactly what the app can do today. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md). Issues use the bug report and feature request forms; pull requests start from the checklist below.
 
 ## Support Boundary
 
@@ -28,7 +28,7 @@ The mock path is the safest place to inspect UI behavior because it needs no Twi
 2. Pick one coherent behavior, documentation, or test improvement.
 3. Keep package boundaries intact. [ADR 0011](docs/adr/0011-bounded-contexts-and-layering.md) sets the layers and allowed imports, [Packages](docs/architecture.md#packages) says which package owns what, and `internal/archtest` fails on an import that crosses them.
 4. Add or update tests near the changed package.
-5. Update docs when behavior, setup, architecture, support boundaries, or verification changes.
+5. Update docs when behavior, setup, architecture, support boundaries, or verification changes. A flag or help text change also regenerates the help goldens, [docs/cli.md](docs/cli.md) and `docs/man/twi.1` with `go test ./internal/cli -run 'TestHelpGolden|TestCLIReference' -update`.
 6. Run the relevant focused checks, then the broad gate when practical.
 
 ## Default Verification

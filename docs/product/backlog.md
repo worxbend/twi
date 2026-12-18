@@ -506,8 +506,9 @@ variables. Exact Docker CLI validation still depends on a Docker-enabled host.
 Files likely touched: `Dockerfile`, `compose.yaml`, `.github/workflows/*`,
 `docs/docker.md`, `README.md`.
 Implementation notes: Publish checksums and keep private-image guidance before
-public distribution decisions. SBOM/provenance, package-manager manifests,
-signing, notarization, and registry publishing remain future work.
+public distribution decisions. Release binaries now carry SBOMs and
+Sigstore-signed build provenance attestations; package-manager manifests,
+code signing, notarization, and registry publishing remain future work.
 Acceptance criteria: Tagged builds produce binaries and a container image that
 can run `twi --help`, `twi doctor`, and mock chat without reading local
 credentials.

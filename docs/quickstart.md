@@ -99,7 +99,7 @@ Definitive malformed, expired, wrong-user, or missing-scope token states stop
 live startup before IRC connects. If Twitch OAuth validation itself is
 temporarily unreachable, `twi chat` warns and lets IRC authentication decide.
 
-Username/token credentials currently come from environment variables, the flat config file, or saved credentials on supported Unix platforms. Environment and flat config values take precedence over saved credentials. CLI flags currently override channels and config path, not username or token values.
+Username/token credentials currently come from environment variables, the flat config file, or saved credentials on supported Unix platforms. Environment and flat config values take precedence over saved credentials. CLI flags currently override channels and config path, not username or token values; `--account NAME` instead selects a saved account, whose tokens then replace environment and flat config token values.
 
 Guided setup:
 

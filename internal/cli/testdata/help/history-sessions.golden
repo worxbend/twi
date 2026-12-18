@@ -1,20 +1,20 @@
 exit 0
 -- stdout --
 Usage: twi history sessions [--channel name] [--since TIME] [--limit N] [--history PATH]
-  -channel value
-    	channel login; repeatable
-  -channels value
-    	comma-separated channels
+  -channel login
+    	channel login, # optional; repeatable, duplicates dropped
+  -channels logins
+    	comma-separated channel logins; adds to --channel
   -diagnostic-format string
-    	text or jsonl (default "text")
+    	stderr diagnostic format: text or jsonl (default "text")
   -format string
-    	jsonl or text (default "jsonl")
-  -history string
-    	history database path
-  -limit int
-    	maximum sessions, newest first, 1 to 1000 (default 100)
-  -since string
-    	only sessions capturing at or after this RFC3339 or relative time
-  -t value
-    	channel login; repeatable
+    	stdout format: jsonl or text, whatever the terminal (default "jsonl")
+  -history path
+    	history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
+  -limit N
+    	maximum sessions N, newest first, 1 to 1000 (default 100)
+  -since time
+    	only sessions capturing at or after this time: RFC3339, now, or a duration before now
+  -t login
+    	channel login, # optional; repeatable, duplicates dropped
 -- stderr --

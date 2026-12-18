@@ -1,62 +1,62 @@
 exit 0
 -- stdout --
-Usage: twi produce -t CHANNEL [-m TEXT | --file PATH] [--dry-run]
-  -J	JSONL output
-  -account string
-    	explicit named credential account
+Usage: twi produce (-P) --channel name [--message TEXT | --file PATH] [--dry-run]
+  -J	same as --format jsonl; conflicts with --format text
+  -account name
+    	credential account name; never falls back to the default account
   -action
-    	IRC action message; requires --transport irc
+    	send lines as IRC /me actions; requires --transport irc
   -auth string
-    	authorization: user or app (default "user")
+    	authorization: user token, or app token with --sender over Helix (default "user")
   -broadcast
-    	explicit multi-channel fan-out
-  -channel value
-    	channel login; repeatable
-  -channels value
-    	comma-separated channels
-  -config string
-    	config path
+    	send every line record to each selected channel; needed for more than one
+  -channel login
+    	channel login, # optional; repeatable, duplicates dropped
+  -channels logins
+    	comma-separated channel logins; adds to --channel
+  -config path
+    	config file path
   -connect-timeout duration
-    	initial readiness timeout (default 30s)
+    	time allowed to connect and join every channel before exit 4; not the command lifetime (default 30s)
   -delimiter string
-    	newline or nul (default "newline")
+    	line record delimiter: newline or nul; lines input only (default "newline")
   -diagnostic-format string
-    	text or jsonl diagnostics (default "text")
+    	stderr diagnostic format: text or jsonl (default "text")
   -dry-run
-    	validate without authentication or sending
+    	validate and route only: no credentials, no sends, validated receipts
   -duration duration
-    	maximum total producer duration
-  -file value
-    	input file; repeatable; - for stdin
+    	deadline for the whole batch, rate waits and input reads included
+  -file path
+    	input file path, - for stdin once; repeatable, read in order
   -format string
-    	jsonl or text (default "jsonl")
+    	stdout format: jsonl or text, whatever the terminal (default "jsonl")
   -input-format string
-    	lines or jsonl (default "lines")
-  -m value
-    	explicit message; repeatable
-  -message value
-    	explicit message; repeatable
+    	lines, one message per line, or jsonl, one producer-input-v1 record per line (default "lines")
+  -m text
+    	message text; repeatable, sent in order, all validated first; excludes --file
+  -message text
+    	message text; repeatable, sent in order, all validated first; excludes --file
   -min-interval duration
-    	additional per-channel send interval
+    	extra wait between sends to one channel; cannot relax Twitch limits
   -on-error string
-    	stop or continue (default "stop")
-  -q	suppress informational diagnostics
+    	after a failed record: stop, or continue with the next; a mixed batch exits 8 (default "stop")
+  -q	suppress informational diagnostics, never records or errors
   -quiet
-    	suppress informational diagnostics
+    	suppress informational diagnostics, never records or errors
   -rate-limit string
-    	wait or fail (default "wait")
-  -reply-to string
-    	reply parent ID
+    	wait for a send permit, or fail to refuse the record locally (exit 5) (default "wait")
+  -reply-to id
+    	reply parent message id; not with jsonl input or more than one channel
   -request-timeout duration
-    	timeout for each Twitch API call and chat send (default 15s)
-  -sender string
-    	explicit app-token sender login
+    	timeout for each Twitch API call and chat send; an expired send is unknown (exit 4) (default 15s)
+  -sender login
+    	app-token sender login; required by --auth app
   -shared-chat string
-    	app-token delivery: source or all (default source)
+    	app-token delivery: source or all; --auth app sends source when unset
   -skip-empty
-    	skip empty lines
-  -t value
-    	channel login; repeatable
+    	skip empty records instead of failing them as invalid input
+  -t login
+    	channel login, # optional; repeatable, duplicates dropped
   -transport string
-    	send transport: helix or explicit unconfirmed irc (default "helix")
+    	send transport: helix, acknowledged, or explicit irc, unconfirmed (default "helix")
 -- stderr --

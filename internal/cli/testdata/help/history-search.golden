@@ -1,30 +1,30 @@
 exit 0
 -- stdout --
 Usage: twi history search --query TEXT [--channel name] [--limit N] [--history PATH]
-  -J	JSONL output
-  -account string
-    	explicit named credential account
-  -channel value
-    	channel login; repeatable
-  -channels value
-    	comma-separated channels
-  -config string
-    	config path
+  -J	same as --format jsonl; conflicts with --format text
+  -account name
+    	credential account name; never falls back to the default account
+  -channel login
+    	channel login, # optional; repeatable, duplicates dropped
+  -channels logins
+    	comma-separated channel logins; adds to --channel
+  -config path
+    	config file path
   -connect-timeout duration
-    	initial readiness timeout (default 30s)
+    	time allowed to connect and join every channel before exit 4; not the command lifetime (default 30s)
   -diagnostic-format string
-    	text or jsonl diagnostics (default "text")
+    	stderr diagnostic format: text or jsonl (default "text")
   -format string
-    	jsonl or text (default "jsonl")
-  -history string
-    	history database path
-  -limit int
-    	maximum results, 1 to 1000 (default 100)
-  -q	suppress informational diagnostics
-  -query string
-    	literal phrase to search in captured messages
+    	stdout format: jsonl or text, whatever the terminal (default "jsonl")
+  -history path
+    	history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
+  -limit N
+    	maximum results N, 1 to 1000 (default 100)
+  -q	suppress informational diagnostics, never records or errors
+  -query text
+    	literal phrase text to find in captured message bodies
   -quiet
-    	suppress informational diagnostics
-  -t value
-    	channel login; repeatable
+    	suppress informational diagnostics, never records or errors
+  -t login
+    	channel login, # optional; repeatable, duplicates dropped
 -- stderr --

@@ -2,11 +2,11 @@ exit 0
 -- stdout --
 Usage: twi history backup --to PATH [--history PATH]
   -diagnostic-format string
-    	text or jsonl (default "text")
+    	stderr diagnostic format: text or jsonl (default "text")
   -format string
-    	jsonl or text (default "jsonl")
-  -history string
-    	history database path
-  -to string
-    	new private backup file; must not exist
+    	stdout format: jsonl or text, whatever the terminal (default "jsonl")
+  -history path
+    	history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
+  -to path
+    	new private backup file path; must not exist
 -- stderr --

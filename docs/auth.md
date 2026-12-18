@@ -30,7 +30,9 @@ Required IRC scopes:
 
 The implemented config sources are, from highest to lowest priority:
 
-1. CLI flags for `--config` and `--channel`.
+1. CLI flags for `--config` and `--channel`, and `--account NAME`, which
+   makes that saved account's login, client ID and tokens override the
+   environment and config token values below.
 2. Environment variables.
 3. Config file.
 4. Saved credential values for empty credential fields on supported Unix platforms.
@@ -414,11 +416,14 @@ credentials.
 
 Current `twi doctor` behavior:
 
-- Reports the selected credential store as loaded, missing, or failed.
-- Reports Twitch username, OAuth token, client ID, and client secret as
-  `present` or `missing`.
-- Reports missing username or OAuth token as warnings because mock mode and
-  non-network diagnostics can still run.
+- Reports the selected credential store as loaded, missing, or failed. A
+  missing store names the login that creates it: `twi login`, or
+  `twi login --account NAME` for `twi doctor --account NAME`.
+- Reports the OAuth token, refresh token and client ID as `present` or
+  `missing`, and the Twitch username and client secret as `set` or `not set`.
+- Reports a missing OAuth token as a warning, not a failure, because mock mode
+  and non-network diagnostics can still run. An unset username is not a
+  warning: the login comes from the token.
 - Reports token validation as `not available` only when no validator is supplied
   by the caller; the CLI `doctor` command wires the live OAuth validator.
 - Names the required IRC scopes, `chat:read` and `chat:edit`, and reports

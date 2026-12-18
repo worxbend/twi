@@ -337,3 +337,22 @@ func TestDoctorCredentialStoreErrorRedactsConfiguredSecrets(t *testing.T) {
 		t.Fatalf("doctor output = %q, want %q", run.stdout, want)
 	}
 }
+
+// A missing credential file names the login that would create it, with the
+// --account doctor checked.
+func TestDoctorMissingCredentialsNameTheAccountLogin(t *testing.T) {
+	t.Parallel()
+	for args, want := range map[string]string{
+		"":              "not found; run `twi login` after configuring a Twitch app client",
+		"--account alt": "not found; run `twi login --account alt` after configuring a Twitch app client",
+	} {
+		r := newTestRunner(t)
+		r.buildDoctorReport = func(context.Context, config.Config, error) doctor.Report { return doctor.Report{} }
+
+		run := runCLI(t, r, append([]string{"doctor", "--config", t.TempDir() + "/missing.toml"}, strings.Fields(args)...)...)
+
+		if run.code != 0 || !strings.HasPrefix(run.stdout, "[warn] credential file: ") || !strings.HasSuffix(run.stdout, want+"\n") {
+			t.Fatalf("doctor %s: exit %d, stdout %q; want a credential file warning ending %q", args, run.code, run.stdout, want)
+		}
+	}
+}

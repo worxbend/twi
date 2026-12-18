@@ -2,9 +2,9 @@ exit 0
 -- stdout --
 Usage: twi history status [--history PATH]
   -diagnostic-format string
-    	text or jsonl (default "text")
+    	stderr diagnostic format: text or jsonl (default "text")
   -format string
-    	jsonl or text (default "jsonl")
-  -history string
-    	history database path
+    	stdout format: jsonl or text, whatever the terminal (default "jsonl")
+  -history path
+    	history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
 -- stderr --

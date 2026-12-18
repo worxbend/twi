@@ -1,0 +1,77 @@
+name: Bug report
+description: Something twi does wrong or differently from its docs.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Do not paste OAuth tokens, refresh tokens,
+        client secrets, callback URLs with codes, private config files or
+        debug logs: this issue is public. A credential leak or another
+        security problem goes through [SECURITY.md](https://github.com/worxbend/twi/blob/main/SECURITY.md)
+        instead.
+  - type: checkboxes
+    id: secrets
+    attributes:
+      label: Secrets
+      options:
+        - label: I removed tokens, refresh tokens, client secrets, callback URLs and debug logs
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: twi version
+      description: The output of `twi version`.
+      placeholder: twi v0.19.0 (abc1234)
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Ubuntu 24.04 amd64, macOS 15 arm64
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal and TERM
+      description: The terminal emulator, any multiplexer, and the output of `echo $TERM`.
+      placeholder: kitty 0.39, tmux 3.5, TERM=tmux-256color
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Install method
+      options:
+        - install.sh
+        - Release binary downloaded by hand
+        - go install
+        - Snap
+        - Docker
+        - Built from a source checkout
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: twi doctor output
+      description: The output of `twi doctor` (add `--account NAME` if you use one). It prints no token values; check it anyway before pasting.
+      render: text
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The exact commands or keys. `twi chat --mock` reproductions need no Twitch account.
+      placeholder: |
+        1. twi chat --mock --channel demo
+        2. Press ...
+    validations:
+      required: true
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true

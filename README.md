@@ -114,6 +114,7 @@ The docs are split by audience:
 | Register your own Twitch app | [Twitch App Setup](docs/register-twitch-app.md) |
 | Understand every doc | [Documentation Index](docs/index.md) |
 | Configure auth and secrets | [Authentication](docs/auth.md) and [Configuration](docs/config.md) |
+| Look up a command or flag | [CLI reference](docs/cli.md), also `man twi` (`docs/man/twi.1`) |
 | Fix setup problems | [Troubleshooting](docs/troubleshooting.md) |
 | Run with Docker | [Docker Guide](docs/docker.md) |
 | Contribute safely | [Contributing](CONTRIBUTING.md), [Development](docs/development.md), and [Code Style](docs/code-style.md) |
@@ -177,7 +178,8 @@ twi --help
 On Linux and macOS, published releases can also be installed with a curl-pipe
 script that downloads the matching binary, verifies its checksum, and wires
 `~/.local/bin` into `PATH` through the startup file of your shell (bash or zsh;
-for other shells it prints the line to add):
+for other shells it prints the line to add). It also installs the `twi(1)` man
+page into `~/.local/share/man/man1` when the release has one:
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf \
@@ -199,9 +201,10 @@ A binary built this way reports its module version, but `twi version` shows
 the revision as `unknown` (for example `twi v0.19.0 (unknown)`), because a
 module download carries no Git metadata.
 
-Pick the artifact that matches your OS and CPU. There are no package-manager
-manifests, signing, notarization, or registry publishing steps in this release
-candidate path yet.
+Pick the artifact that matches your OS and CPU. Release binaries come with
+SBOMs and Sigstore-signed build provenance attestations, but they are not
+code-signed or notarized, and there are no package-manager manifests or
+registry publishing yet.
 
 ## 📺 Live Twitch Chat
 
@@ -623,8 +626,10 @@ claimed:
   redacted warning.
 - Non-Unix saved credentials are out of scope; use environment variables or a
   private flat config file if you build for an unsupported platform.
-- Package-manager manifests, signing, notarization, registry publishing, and
-  SBOM/provenance are post-release work.
+- Release binaries carry SBOMs and Sigstore-signed build provenance
+  attestations ([Release Packaging](docs/release.md)). Package-manager
+  manifests, code signing, notarization and registry publishing are
+  post-release work.
 
 ## 🐳 Docker And Deploy
 
@@ -680,7 +685,7 @@ GOTOOLCHAIN=local GOCACHE=/tmp/twi-gocache GOMODCACHE=/tmp/twi-gomodcache go tes
 
 ## 🗺️ Contributor Map
 
-- [Contributing](CONTRIBUTING.md) explains the support boundary, safe workflow, verification commands, PR checklist, and secret-handling rules.
+- [Contributing](CONTRIBUTING.md) explains the support boundary, safe workflow, verification commands, PR checklist, and secret-handling rules; everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 - [Code Style](docs/code-style.md) defines package ownership, rendering rules, debug logging rules, comments, tests, and documentation style.
 - [Architecture](docs/architecture.md) shows how config, Twitch transport, Bubble Tea state, rendering, assets, storage, and debug logging fit together.
 - [Development](docs/development.md) records the deeper implementation state, toolchain, quality gates, and testing strategy.

@@ -23,9 +23,9 @@ Exit status: 0 revoked (or already invalid, or nothing saved) and deleted;
 not be opened, locked or deleted from; 1 the config cannot be loaded; 2 usage.
 
 Flags:
-  -account string
-    	sign out this named account instead of the default one
-  -config string
+  -account name
+    	sign out the account name instead of the default one
+  -config path
     	config file path
   -local-only
     	delete the saved credentials without revoking them at Twitch

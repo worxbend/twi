@@ -54,7 +54,7 @@ func TestLoginHelpNamesEveryScopeAndCapability(t *testing.T) {
 			t.Errorf("login --help does not describe scope %s:\n%s", scope, run.stdout)
 		}
 	}
-	_, listed, _ := strings.Cut(run.stdout, "authorization capability: ")
+	_, listed, _ := strings.Cut(run.stdout, "authorization capability name: ")
 	listed, _, _ = strings.Cut(listed, "\n")
 	listed, _, _ = strings.Cut(listed, " (default")
 	for _, capability := range auth.Capabilities() {

@@ -128,6 +128,8 @@ jobs:
           subject-path: |
             ${{ runner.temp }}/twi-release/install.sh
             ${{ runner.temp }}/twi-release/install.sh.sha256
+            ${{ runner.temp }}/twi-release/twi.1
+            ${{ runner.temp }}/twi-release/twi.1.sha256
             ${{ runner.temp }}/twi-release/twi_linux_*
             ${{ runner.temp }}/twi-release/twi_darwin_*
             ${{ runner.temp }}/twi-release/SHA256SUMS
@@ -160,6 +162,8 @@ jobs:
           gh release upload "$RELEASE_TAG" \
             "$release_dir/install.sh" \
             "$release_dir/install.sh.sha256" \
+            "$release_dir/twi.1" \
+            "$release_dir/twi.1.sha256" \
             "$release_dir"/twi_linux_* \
             "$release_dir"/twi_darwin_* \
             "$release_dir/SHA256SUMS"

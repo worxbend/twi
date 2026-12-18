@@ -24,7 +24,7 @@ const historyBackupSynopsis = "history backup --to PATH [--history PATH]"
 func (h Hooks) runHistoryBackup(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	var o dataflags.Options
 	fs := historyFlags("backup", historyBackupSynopsis, &o)
-	to := fs.String("to", "", "new private backup file; must not exist")
+	to := fs.String("to", "", "new private backup file `path`; must not exist")
 	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return parse.Exit(err)
 	}

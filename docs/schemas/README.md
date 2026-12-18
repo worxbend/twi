@@ -2,8 +2,11 @@
 
 JSONL records use explicit schema version 1 DTOs. Each object ends with LF.
 Output consumers should tolerate additive unknown fields. Strict producer input
-rejects unknown fields. A missing input channel is permitted only when one
-channel default was explicitly supplied.
+rejects unknown fields; it takes `channel`, `text` (required),
+`reply_to_message_id`, `client_id`, and `action`, a boolean that sends the
+record as an IRC `/me` action and needs `twi produce --transport irc`. A
+missing input channel is permitted only when one channel default was
+explicitly supplied.
 
 - [Events/messages](event-v1.schema.json)
 - [Send results](send-result-v1.schema.json)

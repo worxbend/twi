@@ -13,7 +13,9 @@ supported.
 - Shared production IRC/EventSub lifecycle for TUI and automation, readiness,
   per-outage retry budgets, manual reconnect cancellation, and loss reporting.
 - Bubble Tea v2.1.0 / Lip Gloss v2.0.6, native views/input, extracted keyboard and
-  rendering controllers, safe paste, read-only sources, recorder feedback.
+  rendering controllers, safe paste, read-only sources, recorder feedback. The
+  Charm modules have moved on since; see
+  [Charm stack update](ui-v2-validation.md#charm-stack-update-2026-12-18).
 - Typed HTTP status/quota errors; bounded cancellable header-based 429 retries;
   no retry of ambiguous sends; fresh credentials on each read retry.
 - Private account-scoped normal and verified privileged quotas; shared local

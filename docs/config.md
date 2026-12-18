@@ -36,7 +36,9 @@ This document describes the configuration model for `twi`. The implemented parse
 Effective config should be resolved in this order, highest priority first:
 
 1. CLI flags for `--config`, `--channel`/`--channels`, `--debug-log`, and
-   `--debug-log-path`.
+   `--debug-log-path`. `--account NAME` selects a saved account instead, whose
+   login, client ID and tokens then override environment and config token
+   values ([auth.md](auth.md)).
 2. Environment variables.
 3. Config file.
 4. Saved credential values for empty credential fields on supported Unix platforms.
@@ -50,12 +52,12 @@ from masking config-file values with deliberately blank secret env vars.
 
 `twi setup` is the guided config path. Its flags and prompts set these keys:
 
-- `twitch_username`
-- `twitch_client_id`
-- `default_channels`
-- `enable_mouse`
-- `avatar_mode`
-- `animation_mode`
+- `twitch_username` (`--username LOGIN`)
+- `twitch_client_id` (`--client-id ID`)
+- `default_channels` (`--channel LOGIN`, repeatable, and `--channels A,B`)
+- `enable_mouse` (`--enable-mouse[=bool]`)
+- `avatar_mode` (`--avatar-mode MODE`)
+- `animation_mode` (`--animation-mode MODE`)
 
 It then writes every non-secret persisted setting of the effective config,
 environment overrides included, as `twi login --write-default-config` does:
@@ -193,7 +195,7 @@ Animation modes:
 - `reduced`
 - `fast`
 
-Theme names (`theme_name`), 57 presets; `twi profile list` prints them:
+Theme names (`theme_name`), 57 presets; `twi profile list` prints them and `twi profile set NAME` saves one:
 
 - Dark: `claude` (default), `codex`, `btop`, `nord`, `dracula`, `gruvbox`,
   `solarized-dark`, `monokai`, `one-dark`, `tokyo-night`, `catppuccin-mocha`,
@@ -209,7 +211,9 @@ Theme names (`theme_name`), 57 presets; `twi profile list` prints them:
   `solarized-light`, `github-light`
 - `custom`, using the `theme_background`/`theme_foreground`/`theme_accent`/
   `theme_muted`/`theme_border`/`theme_surface`/`theme_warning`/`theme_error`/
-  `theme_success` hex fields
+  `theme_success` hex fields, which `twi profile set custom` sets with the
+  matching `--background`, `--foreground`, `--accent`, `--muted`, `--border`,
+  `--surface`, `--warning`, `--error` and `--success` flags
 
 Stream status mode (`stream_status_mode`) and emote autocomplete mode
 (`emote_autocomplete_mode`):
@@ -321,7 +325,7 @@ and flat config values still take precedence over saved credentials.
 
 ## CLI Commands And Flags
 
-Implemented CLI commands include:
+[cli.md](cli.md) is the generated reference of every command and flag. Implemented CLI commands include:
 
 ```sh
 twi chat --channel <channel>

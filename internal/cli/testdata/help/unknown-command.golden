@@ -7,7 +7,7 @@ twi is a terminal Twitch chat client.
 
 Usage:
   twi chat [--channel name] [--channels a,b] [--mock] [--debug-log]
-  twi produce (-P) --channel name [--message TEXT] [--dry-run]
+  twi produce (-P) --channel name [--message TEXT | --file PATH] [--dry-run]
   twi consume (-C) --channel name [--last N | --since TIME] [--follow]
   twi record --channel name [--history PATH]
   twi history status|prune|search|upgrade|sessions|backup [--history PATH]

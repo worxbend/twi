@@ -20,8 +20,8 @@ func (h Hooks) runHistorySearch(ctx context.Context, args []string, stdout, stde
 	fs := flag.NewFlagSet("history search", flag.ContinueOnError)
 	parse.SetUsage(fs, historySearchSynopsis)
 	dataflags.AddFlags(fs, &o, true)
-	phrase := fs.String("query", "", "literal phrase to search in captured messages")
-	limit := fs.Int("limit", 100, "maximum results, 1 to 1000")
+	phrase := fs.String("query", "", "literal phrase `text` to find in captured message bodies")
+	limit := fs.Int("limit", 100, "maximum results `N`, 1 to 1000")
 	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return parse.Exit(err)
 	}

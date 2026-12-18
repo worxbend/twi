@@ -146,7 +146,7 @@ func TestProduceHelpDescribesRequestTimeout(t *testing.T) {
 	if code := newTestRunner(t).runProduce(context.Background(), invocation{args: []string{"--help"}, stdin: strings.NewReader(""), stdout: &out, stderr: io.Discard}); code != 0 {
 		t.Fatal(code)
 	}
-	if !strings.Contains(out.String(), "-request-timeout duration\n    \ttimeout for each Twitch API call and chat send (default 15s)\n") {
+	if !strings.Contains(out.String(), "-request-timeout duration\n    \ttimeout for each Twitch API call and chat send; an expired send is unknown (exit 4) (default 15s)\n") {
 		t.Fatal(out.String())
 	}
 }

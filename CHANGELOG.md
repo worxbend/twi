@@ -160,6 +160,95 @@ report their build revision and `development` unless an explicit version is supp
   such as `https://example.com:1337/cb`, with the reason, for example
   `(invalid: redirect URI must use http with localhost or 127.0.0.1)`. The dry
   run still exits 0.
+- Feedback that is not a chat send is now a status notice in the status bar,
+  apart from the `send:` text: clip progress and results, display toggles,
+  preference save failures, enter with no channel open, and a draft cut at
+  500 characters. The composer no longer reads "sending" while a clip is
+  created or "failed" with no channel open, a toggle no longer replaces send
+  feedback such as "rate limited", and toggle and theme notices stay when you
+  switch channels. Notices clear after 10 seconds while animation runs; a
+  clip in progress stays until its result.
+- Concurrent emote-list lookups for one channel (Ctrl+E autocomplete, the
+  composer's quick-select row) share one Helix request instead of sending
+  one each. A failed request is not cached; the next lookup retries it.
+- `twi chat` raises at most one desktop notification per event kind and
+  channel every 5 seconds. A burst, such as a gift bomb, notifies once at
+  once and once more with a count when the 5 seconds end ("Gift subscription
+  x11 in #chan"), instead of one notification per event.
+- `twi record` handles an `upstream_overflow` gap like `--record-history`
+  does: the capture interval no longer ends and restarts, the gap is written
+  only for channels that have joined, and it carries the lost count when
+  exactly one channel has joined. `twi history status` shows one capture
+  across the overflow, and fewer gap rows when some channels never joined.
+  Coverage checks give the same answers as before.
+- `twi record` writes a `disconnected`, `reconnecting` or
+  `authorization_failed` gap only for channels that had joined. A selected
+  channel that never joined has no coverage to interrupt and gets no row.
+- `twi record` writes one `recorder_storage_failure` gap per joined channel
+  when a write fails. Before, the final flush retried the failed batch and
+  wrote the same gap twice. An `upstream_overflow` gap with a missing or
+  inverted interval, or a count above 2^63-1, now stops capture with exit 7
+  instead of being stored.
+- `twi chat --record-history` records through the same recorder as
+  `twi record`. When the connection drops it writes a `disconnected`,
+  `reconnecting` or `authorization_failed` gap for each joined channel, so
+  `twi history status` shows why coverage ended. A recorder failure writes
+  its gap only for joined channels, starting at the oldest message not yet
+  saved when that is earlier than the last save.
+- When the reader falls behind, EventSub chat now drops the oldest unread
+  event, as IRC does, instead of the newest, so the latest messages and
+  moderation events survive a burst. Dropped events still count toward the
+  `upstream_overflow` gap.
+- The chat view no longer recounts the whole scrollback after each message
+  while it follows the live tail, so busy channels use less CPU and memory.
+- Messages typing in build each partial frame once per reveal step and reuse
+  it until the next step, and with `animation_mode = "reduced"` the reveal
+  timer wakes every 80 ms, its step, instead of every 20 ms. What is shown
+  and when is unchanged; busy animated chat allocates less.
+- History message deletions and reply-parent checks look up message ids through
+  the store's identity index instead of scanning the whole channel.
+- History reply batches check for legacy deleted notices once per batch, not
+  once per reply, and a repeated ban no longer rewrites rows it already redacted.
+- **History store schema 8 (automatic, one-way):** the first writer open
+  (`twi record`, `--record-history`, `twi history upgrade`) adds indexed author
+  and reply-parent columns, so a ban, timeout or message deletion touches only
+  the affected rows instead of scanning the channel (about 6 ms instead of
+  290 ms at 50,000 rows). The one-time upgrade rewrites every stored event
+  (about 13 s and temporary disk space near the store size for 1,000,000
+  rows) and is no longer cut off by the 10-second startup timeout. Older `twi`
+  releases refuse a schema 8 store with `unsupported newer history schema 8`.
+- `twi login` exits 7 (local storage) when it cannot open or write the private
+  credential store, as `twi login --device` already did, instead of 1.
+- `twi login --device` prints why the credential store is unavailable (for
+  example its insecure mode), redacted, instead of a fixed line, and writes
+  redacted begin, wait and save events to the debug log like browser login.
+- `twi login` and `twi login --device` share their store, save and report
+  steps. Device login now names a missing client ID, a missing credential
+  store and a save failure in the same words as browser login
+  (`validate login config: ...`, `prepare credential storage: credential store
+  unavailable`, `save credentials: ...`). Both flows log the same
+  `cli.login.*` debug events, including `cli.login.complete` after a device
+  dry run or login, tagged `"flow":"browser"` or `"flow":"device"`; the
+  `cli.login.device.*` event names are gone.
+- A `twi chat` terminal UI failure exits 1 for every source. `--history` and
+  `--transport eventsub` used to exit 7; IRC and `--mock` already exited 1.
+- `twi chat` exits 3 (authorization), instead of 2, when the OAuth token is
+  missing, expired, malformed or lacks a required scope, or its login cannot
+  be determined. An invalid channel still exits 2.
+- Laying out a chat message takes about half the time and a sixth of the
+  allocations, so a resize or theme switch that re-renders the whole
+  scrollback finishes sooner. Rendered text is unchanged.
+- Every command's `--help` names each flag's argument, as in
+  `-channel login`, `-config path`, `-since time` or `-reply-to id`, instead
+  of `value` or `string`, and the produce, consume, record and history flags
+  state their rules and exit codes, such as `--rate-limit`: "wait for a send
+  permit, or fail to refuse the record locally (exit 5)". `twi produce
+  --help` starts with the same synopsis as its line in `twi --help`, which
+  now reads `produce (-P) --channel name [--message TEXT | --file PATH]
+  [--dry-run]`. The flags and their behaviour are unchanged.
+- [SECURITY.md](SECURITY.md) names the supported versions, the latest
+  release and `main`, and a patch-release policy: a vulnerability reachable
+  in the latest release gets a patch release of that release.
 
 ### Added
 
@@ -220,6 +309,16 @@ report their build revision and `development` unless an explicit version is supp
   store's path and size. Its reachability line now completes a TLS handshake
   with Twitch IRC, the Helix API and EventSub at once, instead of opening a
   TCP connection to IRC only.
+- A generated CLI reference, [docs/cli.md](docs/cli.md), and a `twi(1)` man
+  page, `docs/man/twi.1`, list every command and flag from the command help,
+  with the environment variables and exit statuses. Releases ship `twi.1`
+  with its checksum and build provenance attestation, and `install.sh`
+  installs it into `share/man/man1` beside the install directory
+  (`~/.local/share/man/man1` by default), where `man twi` finds it once the
+  install directory is on `PATH`. A release without it, or a man directory
+  the installer cannot write, only warns.
+- A code of conduct (Contributor Covenant 3.0), bug report and feature
+  request issue forms, and a pull request template.
 
 ### Fixed
 
@@ -697,6 +796,8 @@ report their build revision and `development` unless an explicit version is supp
   still capped at 16 s, until you quit. An authentication failure still ends
   the session at once, and `consume` and `record` still exit 4 after five
   failed reconnects.
+- `twi doctor --account NAME` with no saved credentials for that account
+  suggests `twi login --account NAME` instead of `twi login`.
 
 ### Security
 
@@ -792,87 +893,6 @@ report their build revision and `development` unless an explicit version is supp
   directory twi checked, held open. Swapping a directory above them after the
   check no longer moves the file twi reads or writes elsewhere. Error
   messages are unchanged.
-
-### Changed
-
-- Feedback that is not a chat send is now a status notice in the status bar,
-  apart from the `send:` text: clip progress and results, display toggles,
-  preference save failures, enter with no channel open, and a draft cut at
-  500 characters. The composer no longer reads "sending" while a clip is
-  created or "failed" with no channel open, a toggle no longer replaces send
-  feedback such as "rate limited", and toggle and theme notices stay when you
-  switch channels. Notices clear after 10 seconds while animation runs; a
-  clip in progress stays until its result.
-- Concurrent emote-list lookups for one channel (Ctrl+E autocomplete, the
-  composer's quick-select row) share one Helix request instead of sending
-  one each. A failed request is not cached; the next lookup retries it.
-- `twi chat` raises at most one desktop notification per event kind and
-  channel every 5 seconds. A burst, such as a gift bomb, notifies once at
-  once and once more with a count when the 5 seconds end ("Gift subscription
-  x11 in #chan"), instead of one notification per event.
-- `twi record` handles an `upstream_overflow` gap like `--record-history`
-  does: the capture interval no longer ends and restarts, the gap is written
-  only for channels that have joined, and it carries the lost count when
-  exactly one channel has joined. `twi history status` shows one capture
-  across the overflow, and fewer gap rows when some channels never joined.
-  Coverage checks give the same answers as before.
-- `twi record` writes a `disconnected`, `reconnecting` or
-  `authorization_failed` gap only for channels that had joined. A selected
-  channel that never joined has no coverage to interrupt and gets no row.
-- `twi record` writes one `recorder_storage_failure` gap per joined channel
-  when a write fails. Before, the final flush retried the failed batch and
-  wrote the same gap twice. An `upstream_overflow` gap with a missing or
-  inverted interval, or a count above 2^63-1, now stops capture with exit 7
-  instead of being stored.
-- `twi chat --record-history` records through the same recorder as
-  `twi record`. When the connection drops it writes a `disconnected`,
-  `reconnecting` or `authorization_failed` gap for each joined channel, so
-  `twi history status` shows why coverage ended. A recorder failure writes
-  its gap only for joined channels, starting at the oldest message not yet
-  saved when that is earlier than the last save.
-- When the reader falls behind, EventSub chat now drops the oldest unread
-  event, as IRC does, instead of the newest, so the latest messages and
-  moderation events survive a burst. Dropped events still count toward the
-  `upstream_overflow` gap.
-- The chat view no longer recounts the whole scrollback after each message
-  while it follows the live tail, so busy channels use less CPU and memory.
-- Messages typing in build each partial frame once per reveal step and reuse
-  it until the next step, and with `animation_mode = "reduced"` the reveal
-  timer wakes every 80 ms, its step, instead of every 20 ms. What is shown
-  and when is unchanged; busy animated chat allocates less.
-- History message deletions and reply-parent checks look up message ids through
-  the store's identity index instead of scanning the whole channel.
-- History reply batches check for legacy deleted notices once per batch, not
-  once per reply, and a repeated ban no longer rewrites rows it already redacted.
-- **History store schema 8 (automatic, one-way):** the first writer open
-  (`twi record`, `--record-history`, `twi history upgrade`) adds indexed author
-  and reply-parent columns, so a ban, timeout or message deletion touches only
-  the affected rows instead of scanning the channel (about 6 ms instead of
-  290 ms at 50,000 rows). The one-time upgrade rewrites every stored event
-  (about 13 s and temporary disk space near the store size for 1,000,000
-  rows) and is no longer cut off by the 10-second startup timeout. Older `twi`
-  releases refuse a schema 8 store with `unsupported newer history schema 8`.
-- `twi login` exits 7 (local storage) when it cannot open or write the private
-  credential store, as `twi login --device` already did, instead of 1.
-- `twi login --device` prints why the credential store is unavailable (for
-  example its insecure mode), redacted, instead of a fixed line, and writes
-  redacted begin, wait and save events to the debug log like browser login.
-- `twi login` and `twi login --device` share their store, save and report
-  steps. Device login now names a missing client ID, a missing credential
-  store and a save failure in the same words as browser login
-  (`validate login config: ...`, `prepare credential storage: credential store
-  unavailable`, `save credentials: ...`). Both flows log the same
-  `cli.login.*` debug events, including `cli.login.complete` after a device
-  dry run or login, tagged `"flow":"browser"` or `"flow":"device"`; the
-  `cli.login.device.*` event names are gone.
-- A `twi chat` terminal UI failure exits 1 for every source. `--history` and
-  `--transport eventsub` used to exit 7; IRC and `--mock` already exited 1.
-- `twi chat` exits 3 (authorization), instead of 2, when the OAuth token is
-  missing, expired, malformed or lacks a required scope, or its login cannot
-  be determined. An invalid channel still exits 2.
-- Laying out a chat message takes about half the time and a sixth of the
-  allocations, so a resize or theme switch that re-renders the whole
-  scrollback finishes sooner. Rendered text is unchanged.
 
 ## [0.19.0] — 2026-10-12
 

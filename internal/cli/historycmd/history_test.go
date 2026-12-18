@@ -24,7 +24,7 @@ func TestHistoryPruneDefaultsToSevenDayRetention(t *testing.T) {
 	if code := sqliteHistory.Run(context.Background(), Invocation{Args: []string{"prune", "--help"}, Stdout: &stdout, Stderr: &stderr}); code != 0 {
 		t.Fatal(code, stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "retained age (default 168h0m0s)") {
+	if !strings.Contains(stdout.String(), "older than this age (default 168h0m0s)") {
 		t.Fatalf("prune help lacks the 7-day retention default:\n%s", stdout.String())
 	}
 }

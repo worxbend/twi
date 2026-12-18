@@ -61,9 +61,8 @@ Validation branch `codex/plan-validation-20261012-114056`, exact source commit
 - [Release preparation](https://github.com/worxbend/twi/actions/runs/38244874857): passed four-target build, SBOM/provenance/checksums and artifact upload. The GitHub publication step was skipped.
 - [Snap](https://github.com/worxbend/twi/actions/runs/38244871454): passed real package build, payload validation, installed launcher smoke and artifact upload. Edge/stable publishing steps were skipped.
 
-Downloaded release artifacts are in `/tmp/twi-hosted-final-artifacts/twi-release-dry-run`.
-Their provenance records this exact revision; subject hashes match the downloaded
-binaries and SBOMs. The first validation snapshot failed only because the new
+The downloaded release artifacts' provenance records this exact revision;
+subject hashes match the downloaded binaries and SBOMs. The first validation snapshot failed only because the new
 profiling import required marking `colorprofile` direct in `go.mod`. The declaration
 was corrected without a version change; final hosted tidy and all subsequent gates
 passed. Earlier-SHA manual runs were cancelled and do not establish final evidence.
@@ -73,3 +72,30 @@ kept in its existing working tree. Snapshot commits and the validation push were
 made in an isolated clone. No tag, release, Snap publication, PR or comment was
 created. The initial source snapshot and follow-up update passed known-secret
 scans and preserved source HEAD/branch/worktree state.
+
+## Local release and Snap evidence, 2026-10-12
+
+Moved from [release packaging](release.md); the local output directories it
+named are gone.
+
+On 2026-10-12 an actual Docker Snapcraft build and packaged payload smoke passed.
+The host sudo/LXD route required interactive authentication. Installed-launcher
+validation then passed in an isolated Ubuntu 24.04 KVM guest: the actual package
+was installed with snapd, its launcher passed help/version/doctor/dry-run produce/
+record help/mock checks, and the package was removed. The official Ubuntu cloud
+image SHA-256 was verified. Only the Snap artifact entered the guest; no host
+credentials, `.env`, or source checkout was copied. The guest check was
+`scripts/operations/snap-launcher-vm-smoke.sh` on the built package; no host
+Snap was installed.
+
+Final review builds wrote a local release directory, with its aggregate
+`SHA256SUMS`, and the image `twi:final-reviewed`. The final Snap build used the
+same reviewed source, including notification-body moderation redaction and
+terminal state/readiness fixes.
+
+Final post-tidy local artifacts were rebuilt from the implemented schema7,
+app-token/IRC-action, device-login and offline-upgrade source. All local gates
+and the isolated installed launcher passed again. Hosted CI, release preparation,
+and Snap build/install smoke also passed at `490c9a3d9ce03a76cc83c4fe9c0562ea2bd3b5f1`;
+[the final hosted evidence](#final-hosted-evidence-2026-10-12) has the run links
+and skipped publication steps.

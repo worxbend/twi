@@ -1,0 +1,770 @@
+.\" Generated from each command's --help by TestCLIReference in
+.\" internal/cli/clidoc_test.go. Do not edit; run
+.\" go test ./internal/cli -run TestCLIReference -update
+.TH TWI 1 "" "twi" "User Commands"
+.SH NAME
+twi \- terminal Twitch chat client and automation commands
+.SH SYNOPSIS
+.nf
+twi chat [\-\-channel name] [\-\-channels a,b] [\-\-mock] [\-\-debug\-log]
+twi produce (\-P) \-\-channel name [\-\-message TEXT | \-\-file PATH] [\-\-dry\-run]
+twi consume (\-C) \-\-channel name [\-\-last N | \-\-since TIME] [\-\-follow]
+twi record \-\-channel name [\-\-history PATH]
+twi history status|prune|search|upgrade|sessions|backup [\-\-history PATH]
+twi version
+twi completion bash|zsh|fish
+twi account list | show NAME | remove NAME
+twi config show|path
+twi doctor
+twi login [\-\-config path] [\-\-account NAME] [\-\-capability NAME] [\-\-device]
+          [\-\-redirect\-uri url] [\-\-timeout duration] [\-\-dry\-run] [\-\-write\-default\-config]
+twi logout [\-\-account NAME] [\-\-local\-only] [\-\-config path]
+twi profile list|show|set <name>
+twi setup [\-\-config path] [\-\-non\-interactive] [\-\-username login] [\-\-client\-id id] [\-\-channel name]...
+          [\-\-enable\-mouse[=bool]] [\-\-avatar\-mode mode] [\-\-animation\-mode mode]
+          [\-\-login | \-\-login\-dry\-run]
+.fi
+.SH DESCRIPTION
+.B twi
+runs an interactive Twitch chat terminal UI
+.RB ( "twi chat" )
+and headless commands that send
+.RB ( "twi produce" ),
+read
+.RB ( "twi consume" )
+and record
+.RB ( "twi record" )
+chat as JSON Lines.
+Flags take one or two leading dashes.
+.SH COMMANDS
+.SS "twi chat"
+.nf
+twi chat [\-\-channel name] [\-\-channels a,b] [\-\-mock] [\-\-debug\-log]
+.fi
+.TP
+.B \-\-account \fIname\fR
+credential account name; never falls back to the default account
+.TP
+.B \-\-allow\-send
+enable separately authenticated acknowledged Helix sends
+.TP
+.B \-\-channel \fIlogin\fR
+Twitch channel login to join; repeat for multiple channels
+.TP
+.B \-\-channels \fIlogins\fR
+comma-separated Twitch channel logins to join (adds to \-\-channel)
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.TP
+.B \-\-debug\-log
+enable redacted structured debug logging
+.TP
+.B \-\-debug\-log\-path \fIpath\fR
+debug log file path; defaults to debug.log in the twi cache directory
+.TP
+.B \-\-history \fIpath\fR
+attach read-only to the history database at path; does not start a recorder
+.TP
+.B \-\-mock
+run against the built-in mock chat source
+.TP
+.B \-\-record\-history \fIpath\fR
+record observed TUI chat to the private history database at path
+.TP
+.B \-\-transport \fIstring\fR
+live reader transport: irc or eventsub (default: irc)
+.SS "twi produce"
+.nf
+twi produce (\-P) \-\-channel name [\-\-message TEXT | \-\-file PATH] [\-\-dry\-run]
+.fi
+.PP
+Alias:
+.B twi \-P
+.TP
+.B \-\-account \fIname\fR
+credential account name; never falls back to the default account
+.TP
+.B \-\-action
+send lines as IRC /me actions; requires \-\-transport irc
+.TP
+.B \-\-auth \fIstring\fR
+authorization: user token, or app token with \-\-sender over Helix (default: user)
+.TP
+.B \-\-broadcast
+send every line record to each selected channel; needed for more than one
+.TP
+.B \-\-channel, \-t \fIlogin\fR
+channel login, # optional; repeatable, duplicates dropped
+.TP
+.B \-\-channels \fIlogins\fR
+comma-separated channel logins; adds to \-\-channel
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.TP
+.B \-\-connect\-timeout \fIduration\fR
+time allowed to connect and join every channel before exit 4; not the command lifetime (default: 30s)
+.TP
+.B \-\-delimiter \fIstring\fR
+line record delimiter: newline or nul; lines input only (default: newline)
+.TP
+.B \-\-diagnostic\-format \fIstring\fR
+stderr diagnostic format: text or jsonl (default: text)
+.TP
+.B \-\-dry\-run
+validate and route only: no credentials, no sends, validated receipts
+.TP
+.B \-\-duration \fIduration\fR
+deadline for the whole batch, rate waits and input reads included
+.TP
+.B \-\-file \fIpath\fR
+input file path, \- for stdin once; repeatable, read in order
+.TP
+.B \-\-format \fIstring\fR
+stdout format: jsonl or text, whatever the terminal (default: jsonl)
+.TP
+.B \-\-input\-format \fIstring\fR
+lines, one message per line, or jsonl, one producer-input-v1 record per line (default: lines)
+.TP
+.B \-J
+same as \-\-format jsonl; conflicts with \-\-format text
+.TP
+.B \-\-message, \-m \fItext\fR
+message text; repeatable, sent in order, all validated first; excludes \-\-file
+.TP
+.B \-\-min\-interval \fIduration\fR
+extra wait between sends to one channel; cannot relax Twitch limits
+.TP
+.B \-\-on\-error \fIstring\fR
+after a failed record: stop, or continue with the next; a mixed batch exits 8 (default: stop)
+.TP
+.B \-\-quiet, \-q
+suppress informational diagnostics, never records or errors
+.TP
+.B \-\-rate\-limit \fIstring\fR
+wait for a send permit, or fail to refuse the record locally (exit 5) (default: wait)
+.TP
+.B \-\-reply\-to \fIid\fR
+reply parent message id; not with jsonl input or more than one channel
+.TP
+.B \-\-request\-timeout \fIduration\fR
+timeout for each Twitch API call and chat send; an expired send is unknown (exit 4) (default: 15s)
+.TP
+.B \-\-sender \fIlogin\fR
+app-token sender login; required by \-\-auth app
+.TP
+.B \-\-shared\-chat \fIstring\fR
+app-token delivery: source or all; \-\-auth app sends source when unset
+.TP
+.B \-\-skip\-empty
+skip empty records instead of failing them as invalid input
+.TP
+.B \-\-transport \fIstring\fR
+send transport: helix, acknowledged, or explicit irc, unconfirmed (default: helix)
+.SS "twi consume"
+.nf
+twi consume (\-C) \-\-channel name [\-\-last N | \-\-since TIME] [\-\-follow]
+.fi
+.PP
+Alias:
+.B twi \-C
+.TP
+.B \-\-account \fIname\fR
+credential account name; never falls back to the default account
+.TP
+.B \-\-after \fIcursor\fR
+start after this opaque history cursor; excludes \-\-cursor\-file
+.TP
+.B \-\-allow\-partial
+accept known capture gaps with stderr warnings instead of exit 6
+.TP
+.B \-\-channel, \-t \fIlogin\fR
+channel login, # optional; repeatable, duplicates dropped
+.TP
+.B \-\-channels \fIlogins\fR
+comma-separated channel logins; adds to \-\-channel
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.TP
+.B \-\-connect\-timeout \fIduration\fR
+time allowed to connect and join every channel before exit 4; not the command lifetime (default: 30s)
+.TP
+.B \-\-count, \-c \fIN\fR
+stop after N emitted records in total, not per channel
+.TP
+.B \-\-cursor\-file \fIpath\fR
+resume from and checkpoint to this path; first use needs a start selector
+.TP
+.B \-\-diagnostic\-format \fIstring\fR
+stderr diagnostic format: text or jsonl (default: text)
+.TP
+.B \-\-duration \fIduration\fR
+maximum command lifetime, not a history lookback
+.TP
+.B \-\-events \fIstring\fR
+messages, or all to add moderation, notice and control records (default: messages)
+.TP
+.B \-\-exit, \-e
+exit at the end of the history snapshot, the default for a history read
+.TP
+.B \-\-follow, \-f
+keep reading recorded messages after the history snapshot
+.TP
+.B \-\-format \fIstring\fR
+stdout format: jsonl or text, whatever the terminal (default: jsonl)
+.TP
+.B \-\-history \fIpath\fR
+history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
+.TP
+.B \-\-idle\-timeout \fIduration\fR
+stop after this long without an emitted record; keepalives do not count
+.TP
+.B \-J
+same as \-\-format jsonl; conflicts with \-\-format text
+.TP
+.B \-\-last \fIN\fR
+last N messages per channel, as \-\-offset \-N
+.TP
+.B \-\-offset, \-o \fIposition\fR
+history start position: beginning, end, or \-N for the last N messages per channel
+.TP
+.B \-\-quiet, \-q
+suppress informational diagnostics, never records or errors
+.TP
+.B \-\-since \fItime\fR
+inclusive start time: RFC3339, now, or a duration before now such as 10m
+.TP
+.B \-\-source \fIstring\fR
+auto (history with a history selector, else live), live, or history (default: auto)
+.TP
+.B \-\-text\-only
+print message bodies only; needs \-\-format text and \-\-events messages
+.TP
+.B \-\-time\-field \fIstring\fR
+timestamp \-\-since and \-\-until compare: event or received (default: event)
+.TP
+.B \-\-transport \fIstring\fR
+live reader transport: irc or eventsub (default: irc)
+.TP
+.B \-\-until \fItime\fR
+exclusive end time, as \-\-since; needs \-\-since or \-\-offset beginning
+.SS "twi record"
+.nf
+twi record \-\-channel name [\-\-history PATH]
+.fi
+.TP
+.B \-\-account \fIname\fR
+credential account name; never falls back to the default account
+.TP
+.B \-\-channel, \-t \fIlogin\fR
+channel login, # optional; repeatable, duplicates dropped
+.TP
+.B \-\-channels \fIlogins\fR
+comma-separated channel logins; adds to \-\-channel
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.TP
+.B \-\-connect\-timeout \fIduration\fR
+time allowed to connect and join every channel before exit 4; not the command lifetime (default: 30s)
+.TP
+.B \-\-diagnostic\-format \fIstring\fR
+stderr diagnostic format: text or jsonl (default: text)
+.TP
+.B \-\-format \fIstring\fR
+stdout format: jsonl or text, whatever the terminal (default: jsonl)
+.TP
+.B \-\-history \fIpath\fR
+history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
+.TP
+.B \-J
+same as \-\-format jsonl; conflicts with \-\-format text
+.TP
+.B \-\-max\-bytes \fIsize\fR
+target store size including the WAL, such as 512MiB (default: 1GiB)
+.TP
+.B \-\-quiet, \-q
+suppress informational diagnostics, never records or errors
+.TP
+.B \-\-retention \fIduration\fR
+delete records older than this age while recording (default: 168h0m0s)
+.TP
+.B \-\-transport \fIstring\fR
+live reader transport: irc or eventsub (default: irc)
+.SS "twi history"
+.nf
+twi history status|prune|search|upgrade|sessions|backup [\-\-history PATH]
+.fi
+.SS "twi history status"
+.nf
+twi history status [\-\-history PATH]
+.fi
+.TP
+.B \-\-diagnostic\-format \fIstring\fR
+stderr diagnostic format: text or jsonl (default: text)
+.TP
+.B \-\-format \fIstring\fR
+stdout format: jsonl or text, whatever the terminal (default: jsonl)
+.TP
+.B \-\-history \fIpath\fR
+history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
+.SS "twi history prune"
+.nf
+twi history prune [\-\-history PATH]
+.fi
+.TP
+.B \-\-diagnostic\-format \fIstring\fR
+stderr diagnostic format: text or jsonl (default: text)
+.TP
+.B \-\-dry\-run
+report what pruning would delete, without deleting or upgrading
+.TP
+.B \-\-format \fIstring\fR
+stdout format: jsonl or text, whatever the terminal (default: jsonl)
+.TP
+.B \-\-history \fIpath\fR
+history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
+.TP
+.B \-\-max\-bytes \fIsize\fR
+target store size including the WAL, such as 512MiB (default: 1GiB)
+.TP
+.B \-\-retention \fIduration\fR
+delete records older than this age (default: 168h0m0s)
+.SS "twi history upgrade"
+.nf
+twi history upgrade [\-\-history PATH]
+.fi
+.TP
+.B \-\-diagnostic\-format \fIstring\fR
+stderr diagnostic format: text or jsonl (default: text)
+.TP
+.B \-\-format \fIstring\fR
+stdout format: jsonl or text, whatever the terminal (default: jsonl)
+.TP
+.B \-\-history \fIpath\fR
+history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
+.SS "twi history search"
+.nf
+twi history search \-\-query TEXT [\-\-channel name] [\-\-limit N] [\-\-history PATH]
+.fi
+.TP
+.B \-\-account \fIname\fR
+credential account name; never falls back to the default account
+.TP
+.B \-\-channel, \-t \fIlogin\fR
+channel login, # optional; repeatable, duplicates dropped
+.TP
+.B \-\-channels \fIlogins\fR
+comma-separated channel logins; adds to \-\-channel
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.TP
+.B \-\-connect\-timeout \fIduration\fR
+time allowed to connect and join every channel before exit 4; not the command lifetime (default: 30s)
+.TP
+.B \-\-diagnostic\-format \fIstring\fR
+stderr diagnostic format: text or jsonl (default: text)
+.TP
+.B \-\-format \fIstring\fR
+stdout format: jsonl or text, whatever the terminal (default: jsonl)
+.TP
+.B \-\-history \fIpath\fR
+history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
+.TP
+.B \-J
+same as \-\-format jsonl; conflicts with \-\-format text
+.TP
+.B \-\-limit \fIN\fR
+maximum results N, 1 to 1000 (default: 100)
+.TP
+.B \-\-query \fItext\fR
+literal phrase text to find in captured message bodies
+.TP
+.B \-\-quiet, \-q
+suppress informational diagnostics, never records or errors
+.SS "twi history sessions"
+.nf
+twi history sessions [\-\-channel name] [\-\-since TIME] [\-\-limit N] [\-\-history PATH]
+.fi
+.TP
+.B \-\-channel, \-t \fIlogin\fR
+channel login, # optional; repeatable, duplicates dropped
+.TP
+.B \-\-channels \fIlogins\fR
+comma-separated channel logins; adds to \-\-channel
+.TP
+.B \-\-diagnostic\-format \fIstring\fR
+stderr diagnostic format: text or jsonl (default: text)
+.TP
+.B \-\-format \fIstring\fR
+stdout format: jsonl or text, whatever the terminal (default: jsonl)
+.TP
+.B \-\-history \fIpath\fR
+history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
+.TP
+.B \-\-limit \fIN\fR
+maximum sessions N, newest first, 1 to 1000 (default: 100)
+.TP
+.B \-\-since \fItime\fR
+only sessions capturing at or after this time: RFC3339, now, or a duration before now
+.SS "twi history backup"
+.nf
+twi history backup \-\-to PATH [\-\-history PATH]
+.fi
+.TP
+.B \-\-diagnostic\-format \fIstring\fR
+stderr diagnostic format: text or jsonl (default: text)
+.TP
+.B \-\-format \fIstring\fR
+stdout format: jsonl or text, whatever the terminal (default: jsonl)
+.TP
+.B \-\-history \fIpath\fR
+history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
+.TP
+.B \-\-to \fIpath\fR
+new private backup file path; must not exist
+.SS "twi version"
+.nf
+twi version
+.fi
+.SS "twi completion"
+.nf
+twi completion bash|zsh|fish
+.fi
+.SS "twi account"
+.nf
+twi account list | show NAME | remove NAME
+.fi
+.PP
+.nf
+Save credentials with: twi login \-\-account NAME
+remove NAME is twi logout \-\-account NAME: it revokes the token at Twitch, then deletes it
+.fi
+.SS "twi config"
+.nf
+twi config show|path
+.fi
+.SS "twi config show"
+.nf
+twi config show [\-\-config path]
+.fi
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.SS "twi config path"
+.nf
+twi config path [\-\-config path]
+.fi
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.SS "twi doctor"
+.nf
+twi doctor
+.fi
+.TP
+.B \-\-account \fIname\fR
+check the credential account name instead of the default one
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.TP
+.B \-\-debug\-log
+enable redacted structured debug logging
+.TP
+.B \-\-debug\-log\-path \fIpath\fR
+debug log file path; defaults to debug.log in the twi cache directory
+.SS "twi login"
+.nf
+twi login [\-\-config path] [\-\-account NAME] [\-\-capability NAME] [\-\-device]
+          [\-\-redirect\-uri url] [\-\-timeout duration] [\-\-dry\-run] [\-\-write\-default\-config]
+.fi
+.PP
+.nf
+Starts Twitch OAuth login. The default capability, tui, requests:
+  chat:read                    read Twitch IRC chat
+  chat:edit                    send Twitch IRC chat
+  channel:manage:broadcast     view/edit your stream's title, category,
+                                language, and tags (Stream Info tab), and
+                                create/list stream markers (Misc tab)
+  moderator:read:followers     show your follower count in the status line
+  channel:read:subscriptions   show your subscriber count in the status line
+  clips:edit                   create clips of your active stream (/clip)
+  user:read:follows            build the /channels picker from channels you follow
+
+Any other \-\-capability requests only the scopes of that one job (see
+docs/auth.md); \-\-dry\-run prints the scopes a login would request.
+
+Required for authorization-code login:
+  TWI_TWITCH_CLIENT_ID or TWITCH_CLIENT_ID
+  TWI_TWITCH_CLIENT_SECRET or TWITCH_CLIENT_SECRET
+
+Behavior:
+  twi opens a browser, listens for the localhost OAuth callback, validates the
+  returned token with Twitch, and prints only identity/scope status. Access
+  tokens, refresh tokens, callback codes, OAuth state, authorization URLs, and
+  client secrets are not printed. Successful logins save tokens through the
+  private credential store on supported Unix platforms. Non-Unix builds keep
+  saved credentials disabled, so use environment variables or a private flat
+  config file there. Environment variables and flat config credentials still
+  take precedence when present.
+
+  \-\-device uses Twitch's device grant flow and displays the activation URL and
+  user code for consent in another browser. It does not open a local browser or
+  listen for a callback. The private device code and tokens are never printed.
+  Device login requires a client ID; confidential clients use their configured
+  client secret. An explicitly selected \-\-account never falls back to another
+  account's environment credentials.
+
+  The redirect URI defaults to \-\-redirect\-uri's flag default unless
+  twitch_redirect_url (or TWI_TWITCH_REDIRECT_URL / TWITCH_REDIRECT_URL) is
+  set in config, in which case that value is used instead; an explicit
+  \-\-redirect\-uri flag always wins over both. \-\-write\-default\-config writes a
+  starter config.toml (with no secrets) at the effective config path first,
+  but only if that file does not already exist, and never during \-\-dry\-run.
+.fi
+.TP
+.B \-\-account \fIname\fR
+save credentials to the account name instead of the default one
+.TP
+.B \-\-capability \fIname\fR
+authorization capability name: tui, chat-read, chat-send, bot-send, channel-bot, eventsub-read, moderation-read, validation (default: tui)
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.TP
+.B \-\-debug\-log
+enable redacted structured debug logging
+.TP
+.B \-\-debug\-log\-path \fIpath\fR
+debug log file path; defaults to debug.log in the twi cache directory
+.TP
+.B \-\-device
+authorize on another browser using Twitch's device code flow; no localhost callback
+.TP
+.B \-\-dry\-run
+explain login requirements without opening a browser, listening for a callback, or contacting Twitch
+.TP
+.B \-\-redirect\-uri \fIurl\fR
+localhost OAuth callback url registered for the Twitch app (default: http://localhost:1337/api/connect/twitch/callback)
+.TP
+.B \-\-timeout \fIduration\fR
+maximum time to wait for browser authorization and callback (default: 5m0s)
+.TP
+.B \-\-write\-default\-config
+write a starter config.toml at the effective config path first, only if it does not already exist (skipped during \-\-dry\-run)
+.SS "twi logout"
+.nf
+twi logout [\-\-account NAME] [\-\-local\-only] [\-\-config path]
+.fi
+.PP
+.nf
+Revokes the saved Twitch token at Twitch, then deletes the saved credentials
+of the default account, or of \-\-account NAME. An expired access token says
+nothing about the refresh token, so twi then redeems the refresh token once
+(with the configured client secret, if any) and revokes the fresh token.
+
+If Twitch cannot be reached or refuses, the saved credentials are still
+deleted, twi exits 4, and a warning says the token stays usable until it
+expires or you disconnect the app at
+https://www.twitch.tv/settings/connections.
+Saved credentials that cannot be read are deleted the same way.
+
+\-\-local\-only deletes without reading the config or contacting Twitch. Tokens
+set in the environment or in config.toml are not touched. No token is ever
+printed.
+
+Exit status: 0 revoked (or already invalid, or nothing saved) and deleted;
+4 deleted, but the revocation was not confirmed; 7 the credential store could
+not be opened, locked or deleted from; 1 the config cannot be loaded; 2 usage.
+.fi
+.TP
+.B \-\-account \fIname\fR
+sign out the account name instead of the default one
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.TP
+.B \-\-local\-only
+delete the saved credentials without revoking them at Twitch
+.SS "twi profile"
+.nf
+twi profile list|show|set <name>
+.fi
+.SS "twi profile list"
+.nf
+twi profile list [\-\-config path]
+.fi
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.SS "twi profile show"
+.nf
+twi profile show [\-\-config path]
+.fi
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.SS "twi profile set"
+.nf
+twi profile set <name> [\-\-config path] [\-\-background '#rrggbb' \-\-foreground '#rrggbb' \-\-accent '#rrggbb' \-\-muted '#rrggbb' \-\-border '#rrggbb' \-\-surface '#rrggbb' \-\-warning '#rrggbb' \-\-error '#rrggbb' \-\-success '#rrggbb']
+.fi
+.TP
+.B \-\-accent \fIstring\fR
+custom theme accent hex
+.TP
+.B \-\-background \fIstring\fR
+custom theme background hex (only used with the 'custom' profile)
+.TP
+.B \-\-border \fIstring\fR
+custom theme border hex
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.TP
+.B \-\-error \fIstring\fR
+custom theme error hex
+.TP
+.B \-\-foreground \fIstring\fR
+custom theme foreground hex
+.TP
+.B \-\-muted \fIstring\fR
+custom theme muted hex
+.TP
+.B \-\-success \fIstring\fR
+custom theme success hex
+.TP
+.B \-\-surface \fIstring\fR
+custom theme surface hex
+.TP
+.B \-\-warning \fIstring\fR
+custom theme warning hex
+.SS "twi setup"
+.nf
+twi setup [\-\-config path] [\-\-non\-interactive] [\-\-username login] [\-\-client\-id id] [\-\-channel name]...
+          [\-\-enable\-mouse[=bool]] [\-\-avatar\-mode mode] [\-\-animation\-mode mode]
+          [\-\-login | \-\-login\-dry\-run]
+.fi
+.PP
+.nf
+Creates or updates the flat config file. Setup sets the username, client ID,
+default channels, mouse mode, avatar mode, and animation mode from its flags
+or prompts, then writes every non-secret persisted setting of the effective
+config, environment overrides included, as login \-\-write\-default\-config does.
+
+Setup does not ask for or write OAuth tokens, refresh tokens, callback codes,
+OAuth state, authorization URLs, or client secrets. Use the login handoff to
+save tokens through the private credential store on supported Unix platforms.
+.fi
+.TP
+.B \-\-animation\-mode \fImode\fR
+animation mode: off, reduced, or fast
+.TP
+.B \-\-avatar\-mode \fImode\fR
+avatar mode: off or initials
+.TP
+.B \-\-channel \fIlogin\fR
+default Twitch channel login; repeat for multiple channels
+.TP
+.B \-\-channels \fIlogins\fR
+comma-separated default Twitch channel logins (adds to \-\-channel)
+.TP
+.B \-\-client\-id \fIid\fR
+Twitch app client id to write as twitch_client_id
+.TP
+.B \-\-config \fIpath\fR
+config file path
+.TP
+.B \-\-enable\-mouse
+enable terminal mouse support
+.TP
+.B \-\-login
+run twi login after writing non-secret config
+.TP
+.B \-\-login\-dry\-run
+run twi login \-\-dry\-run after writing non-secret config
+.TP
+.B \-\-non\-interactive
+write config from flags and current defaults without prompts
+.TP
+.B \-\-username \fIlogin\fR
+Twitch login to write as twitch_username
+.SH ENVIRONMENT
+.nf
+TWI_TWITCH_USERNAME
+TWI_TWITCH_OAUTH_TOKEN
+TWI_TWITCH_REFRESH_TOKEN
+TWI_TWITCH_CLIENT_ID
+TWI_TWITCH_CLIENT_SECRET
+TWI_TWITCH_REDIRECT_URL
+TWITCH_USERNAME
+TWITCH_ACCESS_TOKEN
+TWITCH_REFRESH_TOKEN
+TWITCH_CLIENT_ID
+TWITCH_CLIENT_SECRET
+TWITCH_REDIRECT_URL
+TWI_DEFAULT_CHANNELS
+TWI_ENABLE_MOUSE
+TWI_AVATAR_MODE
+TWI_ANIMATION_MODE
+TWI_THEME_NAME
+TWI_THEME_BACKGROUND
+TWI_THEME_FOREGROUND
+TWI_THEME_ACCENT
+TWI_THEME_MUTED
+TWI_THEME_BORDER
+TWI_THEME_SURFACE
+TWI_THEME_WARNING
+TWI_THEME_ERROR
+TWI_THEME_SUCCESS
+TWI_STREAM_STATUS_MODE
+TWI_EMOTE_AUTOCOMPLETE_MODE
+TWI_MESSAGE_LAYOUT
+TWI_BADGE_MODE
+TWI_HIGHLIGHT_EMOTES
+TWI_FULL_USERNAME
+TWI_SIDEBAR_WIDTH
+TWI_ACTIVITY_WIDTH
+TWI_SCROLLBACK_LIMIT
+TWI_DEBUG_LOG
+TWI_DEBUG_LOG_PATH
+.fi
+.PP
+See docs/config.md for each variable and the config.toml key it overrides.
+.SH EXIT STATUS
+.TP
+.B 0
+Normal bounded read, normal EOF, or all sends accepted or validated
+.TP
+.B 1
+Internal failure
+.TP
+.B 2
+Invalid arguments, input record or option combination
+.TP
+.B 3
+Missing or invalid credentials or authorization
+.TP
+.B 4
+Network or readiness failure, or unknown send outcome
+.TP
+.B 5
+Explicit send rejection, including fail-fast rate refusal
+.TP
+.B 6
+History, capture coverage or cursor failure
+.TP
+.B 7
+Local input/output, checkpoint or storage failure
+.TP
+.B 8
+Mixed send batch: at least one send succeeded and at least one failed, was unknown or was not processed
+.TP
+.B 130 / 143
+SIGINT / SIGTERM
+.SH SEE ALSO
+docs/cli.md, docs/automation.md, docs/config.md and docs/auth.md in the twi
+source tree, also at https://github.com/worxbend/twi/tree/main/docs

@@ -21,7 +21,7 @@ type DebugFlags struct {
 
 func AddDebug(fs *flag.FlagSet, opts *DebugFlags) {
 	fs.Var(&opts.enabled, "debug-log", "enable redacted structured debug logging")
-	fs.StringVar(&opts.path, "debug-log-path", "", "debug log file path; defaults to the twi cache directory")
+	fs.StringVar(&opts.path, "debug-log-path", "", "debug log file `path`; defaults to debug.log in the twi cache directory")
 }
 
 func ApplyDebug(overrides *config.Overrides, opts DebugFlags) {

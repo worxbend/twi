@@ -16,7 +16,7 @@ import (
 
 // configFlagUsage is the shared --config flag description, registered
 // identically by every subcommand through AddConfig.
-const configFlagUsage = "config file path"
+const configFlagUsage = "config file `path`"
 
 // AddConfig registers the shared --config flag on fs, storing the path in dst.
 func AddConfig(fs *flag.FlagSet, dst *string) {

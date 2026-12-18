@@ -75,17 +75,6 @@ identify places to examine; they do not prove defects or justify a rewrite.
 
 ### Research approach and requested skills
 
-- Applied `caveman-explore` as a read-only delegated localization pass, followed
-  by direct inspection of the reported code. Its named Haiku model and
-  Read/Glob/Grep tools were unavailable; the explorer used available read-only
-  filesystem access and returned path/line evidence.
-- Applied `caveman-discover` to entry points, scripts, workflows, and dependency
-  usage: **no LLM entry points found**. There is nothing to label. If LLM features
-  are introduced later, use the installed
-  [caveman-setup skill](/home/worxbend/.codex/skills/caveman-setup/SKILL.md).
-- Attempted `caveman learn report --json`; the executable is unavailable.
-  No Cave Score, spend, token savings, or cost reduction is claimed, and no
-  agent-memory edits were made.
 - Used `refactor`, `refactoring-guru`, `backend-patterns`, `gof-patterns`,
   `12-factor-app`, and `code-complete` to define incremental seams, contracts,
   cohesion, resource ownership, and operational behavior.
@@ -142,6 +131,11 @@ identify places to examine; they do not prove defects or justify a rewrite.
    [Token validation](https://dev.twitch.tv/docs/authentication/validate-tokens/)
 
 ## 4. Command surface and compatibility contract
+
+> Historical: this section is the 2026-10-11 design. The shipped commands and
+> flags, with their rules and exit codes, are in [docs/cli.md](docs/cli.md) and
+> [docs/automation.md](docs/automation.md#options); where they differ, those
+> documents win.
 
 ### Commands
 
@@ -242,6 +236,11 @@ The earlier `record` invocation must have captured the requested interval.
 Starting a recorder now cannot fill the previous ten minutes.
 
 ## 5. Consumer contract
+
+> Historical: this section is the 2026-10-11 design. The shipped commands and
+> flags, with their rules and exit codes, are in [docs/cli.md](docs/cli.md) and
+> [docs/automation.md](docs/automation.md#options); where they differ, those
+> documents win.
 
 ### Sources, selection, ordering, and termination
 
@@ -353,6 +352,11 @@ Document resumable, potentially duplicate delivery, not end-to-end exactly once.
 Use message identity/cursor for downstream deduplication.
 
 ## 6. Producer contract
+
+> Historical: this section is the 2026-10-11 design. The shipped commands and
+> flags, with their rules and exit codes, are in [docs/cli.md](docs/cli.md) and
+> [docs/automation.md](docs/automation.md#options); where they differ, those
+> documents win.
 
 ### Inputs and routing
 

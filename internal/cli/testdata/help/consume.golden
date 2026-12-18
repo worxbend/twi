@@ -1,66 +1,66 @@
 exit 0
 -- stdout --
 Usage: twi consume (-C) --channel name [--last N | --since TIME] [--follow]
-  -J	JSONL output
-  -account string
-    	explicit named credential account
-  -after string
-    	opaque history cursor
+  -J	same as --format jsonl; conflicts with --format text
+  -account name
+    	credential account name; never falls back to the default account
+  -after cursor
+    	start after this opaque history cursor; excludes --cursor-file
   -allow-partial
-    	accept known capture gaps
-  -c int
-    	maximum total emitted records
-  -channel value
-    	channel login; repeatable
-  -channels value
-    	comma-separated channels
-  -config string
-    	config path
+    	accept known capture gaps with stderr warnings instead of exit 6
+  -c N
+    	stop after N emitted records in total, not per channel
+  -channel login
+    	channel login, # optional; repeatable, duplicates dropped
+  -channels logins
+    	comma-separated channel logins; adds to --channel
+  -config path
+    	config file path
   -connect-timeout duration
-    	initial readiness timeout (default 30s)
-  -count int
-    	maximum total emitted records
-  -cursor-file string
-    	resume/checkpoint file
+    	time allowed to connect and join every channel before exit 4; not the command lifetime (default 30s)
+  -count N
+    	stop after N emitted records in total, not per channel
+  -cursor-file path
+    	resume from and checkpoint to this path; first use needs a start selector
   -diagnostic-format string
-    	text or jsonl diagnostics (default "text")
+    	stderr diagnostic format: text or jsonl (default "text")
   -duration duration
-    	maximum command lifetime
-  -e	exit at snapshot EOF
+    	maximum command lifetime, not a history lookback
+  -e	exit at the end of the history snapshot, the default for a history read
   -events string
-    	messages or all (default "messages")
+    	messages, or all to add moderation, notice and control records (default "messages")
   -exit
-    	exit at snapshot EOF
-  -f	follow recorded messages
+    	exit at the end of the history snapshot, the default for a history read
+  -f	keep reading recorded messages after the history snapshot
   -follow
-    	follow recorded messages
+    	keep reading recorded messages after the history snapshot
   -format string
-    	jsonl or text (default "jsonl")
-  -history string
-    	history database path
+    	stdout format: jsonl or text, whatever the terminal (default "jsonl")
+  -history path
+    	history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
   -idle-timeout duration
-    	stop after no emitted records
-  -last int
-    	last N messages per channel
-  -o string
-    	beginning, end, or -N
-  -offset string
-    	beginning, end, or -N
-  -q	suppress informational diagnostics
+    	stop after this long without an emitted record; keepalives do not count
+  -last N
+    	last N messages per channel, as --offset -N
+  -o position
+    	history start position: beginning, end, or -N for the last N messages per channel
+  -offset position
+    	history start position: beginning, end, or -N for the last N messages per channel
+  -q	suppress informational diagnostics, never records or errors
   -quiet
-    	suppress informational diagnostics
-  -since string
-    	inclusive RFC3339 or relative time
+    	suppress informational diagnostics, never records or errors
+  -since time
+    	inclusive start time: RFC3339, now, or a duration before now such as 10m
   -source string
-    	auto, live, or history (default "auto")
-  -t value
-    	channel login; repeatable
+    	auto (history with a history selector, else live), live, or history (default "auto")
+  -t login
+    	channel login, # optional; repeatable, duplicates dropped
   -text-only
-    	text bodies only
+    	print message bodies only; needs --format text and --events messages
   -time-field string
-    	event or received (default "event")
+    	timestamp --since and --until compare: event or received (default "event")
   -transport string
-    	irc or eventsub (default "irc")
-  -until string
-    	exclusive upper time bound
+    	live reader transport: irc or eventsub (default "irc")
+  -until time
+    	exclusive end time, as --since; needs --since or --offset beginning
 -- stderr --

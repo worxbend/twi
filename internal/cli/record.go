@@ -28,9 +28,9 @@ func parseRecordOptions(args []string, stdout, stderr io.Writer) (recordOptions,
 	fs := flag.NewFlagSet("record", flag.ContinueOnError)
 	parse.SetUsage(fs, recordSynopsis)
 	dataflags.AddFlags(fs, &o.dataOptions, true)
-	retention := fs.Duration("retention", history.DefaultRetentionAge, "retained age")
-	budget := fs.String("max-bytes", dataflags.DefaultHistoryBudget, "target total store budget including WAL")
-	transport := (*automation.Transport)(fs.String("transport", string(automation.TransportIRC), "irc or eventsub"))
+	retention := fs.Duration("retention", history.DefaultRetentionAge, "delete records older than this age while recording")
+	budget := fs.String("max-bytes", dataflags.DefaultHistoryBudget, "target store `size` including the WAL, such as 512MiB")
+	transport := (*automation.Transport)(fs.String("transport", string(automation.TransportIRC), "live reader transport: irc or eventsub"))
 	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return o, parse.Exit(err), false
 	}
