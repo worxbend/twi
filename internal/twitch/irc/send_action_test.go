@@ -106,3 +106,35 @@ func TestSendTruncatesActionKeepingClosingDelimiter(t *testing.T) {
 			string(runes[0]), string(runes[len(runes)-1]))
 	}
 }
+
+// TestSendTruncatesActionOnClusterBoundary covers a TUI "/me": the composer
+// caps the typed text at 500 runes, but the CTCP wrapper Send adds can push
+// the wire text past the limit. The cut must then fall between clusters, not
+// inside the conjunct क्ष (three runes, one cluster) that straddles it.
+func TestSendTruncatesActionOnClusterBoundary(t *testing.T) {
+	t.Parallel()
+	session := &fakeIRCSession{}
+	client, err := NewClient(Config{ReservePermit: func(context.Context, string, string) error { return nil }, Username: "viewer", OAuthToken: "oauth:token", Channels: []string{"example"}, sessionFactory: fixedSession(session)})
+	if err != nil {
+		t.Fatalf("NewClient returned error: %v", err)
+	}
+	client.connected.Store(true)
+
+	// "\x01ACTION " is 8 runes and the closing delimiter 1, so 489 + 3 runes
+	// of text make a 501-rune wire line.
+	prefix := strings.Repeat("x", twitch.MaxChatMessageRunes-11)
+	if err := client.Send(context.Background(), twitch.OutboundMessage{
+		Channel: "example", Text: prefix + "\u0915\u094d\u0937", Action: true,
+	}); err != nil {
+		t.Fatalf("Send returned error: %v", err)
+	}
+
+	said := session.saidLines()
+	if len(said) != 1 {
+		t.Fatalf("said %d lines, want 1", len(said))
+	}
+	if got, want := said[0], "example\x00\x01ACTION "+prefix+"\x01"; got != want {
+		t.Fatalf("action line ends %q, want %q: the conjunct must be dropped whole",
+			got[max(0, len(got)-12):], want[len(want)-12:])
+	}
+}

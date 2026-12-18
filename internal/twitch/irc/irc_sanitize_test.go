@@ -221,6 +221,14 @@ func TestTruncateChatMessagePreservesGraphemeClusters(t *testing.T) {
 			wantRunes: twitch.MaxChatMessageRunes - 1,
 		},
 		{
+			// क्ष is one cluster of three runes (GB9c); cutting after क्
+			// would leave a dangling virama.
+			name:      "Devanagari conjunct at 500-rune boundary",
+			input:     strings.Repeat("a", twitch.MaxChatMessageRunes-2) + "\u0915\u094d\u0937",
+			want:      strings.Repeat("a", twitch.MaxChatMessageRunes-2),
+			wantRunes: twitch.MaxChatMessageRunes - 2,
+		},
+		{
 			name:      "action with ZWJ emoji keeps closing CTCP delimiter",
 			input:     "\x01ACTION " + strings.Repeat("x", twitch.MaxChatMessageRunes-11) + "👨‍👩‍👧‍👦" + "\x01",
 			want:      "\x01ACTION " + strings.Repeat("x", twitch.MaxChatMessageRunes-11) + "\x01",

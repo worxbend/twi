@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/rivo/uniseg"
+	"github.com/clipperhouse/uax29/v2/graphemes"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -44,6 +44,10 @@ func sanitizeText(text string) string {
 	return truncateChatMessage(b.String())
 }
 
+// truncateChatMessage cuts text to Twitch's limit in runes on a grapheme
+// cluster boundary, so a ZWJ sequence, a flag or an Indic conjunct is never
+// split. It segments with uax29, the segmenter under x/ansi, so it cuts on
+// the clusters termtext.Clusters gives the composer's length cap.
 func truncateChatMessage(text string) string {
 	if utf8.RuneCountInString(text) <= twitch.MaxChatMessageRunes {
 		return text
@@ -56,11 +60,9 @@ func truncateChatMessage(text string) string {
 	}
 	end := 0
 	used := 0
-	state := -1
-	rest := text
-	for rest != "" {
-		var cluster string
-		cluster, rest, _, state = uniseg.FirstGraphemeClusterInString(rest, state)
+	clusters := graphemes.FromString(text)
+	for clusters.Next() {
+		cluster := clusters.Value()
 		count := utf8.RuneCountInString(cluster)
 		if used+count > limit {
 			break

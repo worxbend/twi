@@ -70,9 +70,10 @@ titles still used emoji: `💬` on Chat and `⚡` on Activity. One channel at
 so the other pane emoji were not on screen. The focused composer glyph `▌`
 is covered by `TestComposerFocusCueIsAGlyph`, not by this quit-from-idle PTY.
 
-`termtext.Width` (uniseg), not the PTY, measures the glyphs. A PTY does not
-report how a real terminal paints them. Two cells: 💬 📡 ⚡ 📺 🎨 😀 🎮 🔎 👥.
-One cell: ⏺ ⌘ ▌ │, and the narrow fallbacks `# @ ! i o * : g ? >`.
+`termtext.Width` (x/ansi grapheme width), not the PTY, measures the glyphs.
+A PTY does not report how a real terminal paints them. Two cells: 💬 📡 ⚡ 📺
+🎨 😀 🎮 🔎 👥. One cell: ⏺ ⌘ ▌ │, and the narrow fallbacks
+`# @ ! i o * : g ? >`.
 
 ## Charm stack update (2026-12-18)
 

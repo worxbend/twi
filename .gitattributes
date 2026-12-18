@@ -6,3 +6,8 @@ internal/app/testdata/status_line/*.golden -whitespace
 # flag.PrintDefaults indents each usage line with spaces and a tab; the help
 # goldens pin that output byte for byte.
 internal/cli/testdata/help/*.golden -whitespace
+
+# A verbatim copy of Unicode's emoji-data.txt, pinned so the generated
+# presentation table can be checked against it; two upstream header lines end
+# in a space.
+internal/emoji/testdata/emoji-data.txt -whitespace

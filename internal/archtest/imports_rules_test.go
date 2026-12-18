@@ -7,7 +7,7 @@ const (
 	bubbletea = "charm.land/bubbletea/..."
 	lipgloss  = "charm.land/lipgloss/..."
 	xansi     = "github.com/charmbracelet/x/ansi"
-	uniseg    = "github.com/rivo/uniseg"
+	uax29     = "github.com/clipperhouse/uax29/v2/..."
 	xsys      = "golang.org/x/sys/..."
 	xsync     = "golang.org/x/sync/..."
 	xterm     = "golang.org/x/term"
@@ -40,14 +40,12 @@ var (
 // and allowThirdParty is the row's "Third-party allowed" cell.
 var productionRules = []rule{
 	{
-		pkgs:         []string{"internal/display", "internal/paths", "internal/automation"},
+		pkgs: []string{
+			"internal/display", "internal/paths", "internal/automation", "internal/textsafe", "internal/emoji",
+		},
 		denyExternal: innerLayerDeny, transitive: true,
-		why: "ADR 0011 L0 kernel: stdlib only, no internal imports",
-	},
-	{
-		pkgs: []string{"internal/textsafe", "internal/emoji"}, allowThirdParty: []string{uniseg},
-		denyExternal: innerLayerDeny, transitive: true,
-		why: "ADR 0011 L0 kernel: stdlib plus uniseg, no internal imports",
+		why: "ADR 0011 L0 kernel: stdlib only, no internal imports; emoji's presentation table is " +
+			"generated from pinned Unicode data",
 	},
 	{
 		pkgs: []string{"internal/privatefs"}, allowThirdParty: []string{xsys},
@@ -177,10 +175,11 @@ var productionRules = []rule{
 			"internal/twitch", "internal/auth", "internal/secret", "internal/textsafe",
 			"internal/twitch/eventstream", "internal/debuglog", "internal/sendquota",
 		},
-		allowThirdParty: []string{"github.com/gempir/go-twitch-irc/...", uniseg},
+		allowThirdParty: []string{"github.com/gempir/go-twitch-irc/...", uax29},
 		denyExternal:    []string{"net/http", "net/url"},
 		why: "ADR 0011 L3 + NET-008: the IRC adapter speaks IRC only; " +
-			"OAuth token refresh belongs to runtimeauth, never a second HTTP client here",
+			"OAuth token refresh belongs to runtimeauth, never a second HTTP client here. " +
+			"Wire-length truncation segments with uax29, the clusters x/ansi uses",
 	},
 	{
 		pkgs: []string{"internal/twitch/eventsub"},

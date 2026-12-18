@@ -57,7 +57,7 @@ The vocabulary for each context is defined in [the glossary](../glossary.md).
 | **Presentation** (TUI) | supporting | `app`, `render`, `animation`, `theme`, `emoji`, `textsafe`, `assets` | `app` (shell and routing), `app/{chatview,timeline,markers,streaminfo,themesettings,palette,pickers}`, `render`, `reveal`, `animation` (text effects), `theme`, `display` (vocabulary leaf), `assets` (emote metadata adapter, unchanged) | Customer of `livechat`, `broadcast` and `capture` through consumer-owned interfaces. |
 | **Configuration** | generic | `config` | `config` (file adapter, typed settings, diagnostics), `display` for mode vocabularies | `config` does not import UI packages. |
 | **Diagnostics** | generic | `doctor`, `debuglog` | `doctor` (checks registry), `debuglog` (logger, secure file open) | `doctor` is a read-only consumer of config, `paths` and `auth` token validation. `debuglog` opens its log through `privatefs`. |
-| **Platform kernel** (shared, small, explicit) | generic | copies spread over storage, history, sendquota, config, cli; `textsafe`, `emoji` | `privatefs`, `paths`, `termtext`, `secret`, `textsafe`, `emoji` | Shared kernel: stdlib (plus `x/sys`, `uniseg`, and `x/ansi` in `termtext`) only, no domain types. |
+| **Platform kernel** (shared, small, explicit) | generic | copies spread over storage, history, sendquota, config, cli; `textsafe`, `emoji` | `privatefs`, `paths`, `termtext`, `secret`, `textsafe`, `emoji` | Shared kernel: stdlib (plus `x/sys` in `privatefs` and `x/ansi` in `termtext`) only, no domain types. |
 
 The "Packages at `b7702a9`" column is a snapshot of that commit. Some files
 it names are gone: `cli/cli.go`, `cli/runtime_auth.go` and
@@ -97,7 +97,7 @@ history storage change and must respect ADR 0007 and ADR 0008.
 
 | Layer | Packages | Rule |
 | --- | --- | --- |
-| L0 Kernel | `secret`, `textsafe`, `emoji`, `termtext`, `display`, `paths`, `privatefs`, `automation` | Stdlib only, plus `golang.org/x/sys` (`privatefs`), `github.com/rivo/uniseg` (`textsafe`, `emoji`) and `github.com/charmbracelet/x/ansi` (`termtext`, for cell width and grapheme segmentation only). No internal imports except `secret` from others in L0, and `secret` -> `textsafe` (`Redactor.RedactDisplay` strips terminal controls before redacting, T-183). `automation` imports nothing internal. |
+| L0 Kernel | `secret`, `textsafe`, `emoji`, `termtext`, `display`, `paths`, `privatefs`, `automation` | Stdlib only, plus `golang.org/x/sys` (`privatefs`) and `github.com/charmbracelet/x/ansi` (`termtext`, for cell width and grapheme segmentation only). `emoji` reads emoji presentation from a table generated from pinned Unicode data, not from a library. No internal imports except `secret` from others in L0, and `secret` -> `textsafe` (`Redactor.RedactDisplay` strips terminal controls before redacting, T-183). `automation` imports nothing internal. |
 | L1 Domain | `twitch` (chat model), `auth` value types (`Credential`, `SavedCredential`, `Scope`, `RefreshResult`, `TokenIdentity`, `TokenValidationResult`, `AuthorizationGrant`) | May import L0. No I/O packages (`net`, `net/http`, `os/exec`, `database/sql`) in `twitch`. |
 | L2 Application | `chatservice`, `livechat`, `capture`, `producer`, `credentials`, `runtimeauth`, `runtimeapp`, `broadcast`, `history` (root: domain values, ports, policy), `history/replay`, `automation/fromtwitch` (pure translation, no I/O) | May import L0, L1, and other L2 packages by declared edge (table below). Never imports adapters (L3) except through ports defined in L2 (declared exception: `credentials` -> `config` for `TwitchConfig`; the earlier `credentials` -> `storage` sentinel exception was closed by moving `auth.ErrUnsupportedCredentialPlatform` to L1). Never imports UI (L4), composition (L5), `charm.land/*`, `modernc.org/sqlite`, `github.com/gempir/*` or `github.com/coder/websocket`. |
 | L3 Adapters | `twitch/irc`, `twitch/helix`, `twitch/eventsub`, `twitch/eventstream`, `twitch/jsonbody`, `auth` OAuth protocol files (`oauth.go`, `device.go`, `tokenendpoint.go`), `history/sqlite`, `storage`, `output`, `notify`, `config`, `debuglog`, `sendquota`, `assets` (emote metadata, public asset cache), `doctor` (read-only diagnostics) | Implement L2 ports. May import L0, L1, and the L2 package whose port they implement (for its types only). Never import UI or composition. Adapters do not import each other except: anyone may import `twitch/jsonbody` and `twitch/eventstream`; `twitch/irc` and `twitch/eventsub` may import `sendquota` (permits), and `twitch/irc` `debuglog` (logger); `doctor` may import `config` (read-only checks). |
@@ -126,6 +126,34 @@ imports uniseg in `emoji` and `twitch/irc` only. `twitch/irc` keeps it in
 limit in runes, a wire rule rather than a cell layout. Text typed in the TUI
 reaches it already capped at x/ansi cluster boundaries by the composer
 (`app/widget/line_editor.go`).
+
+Amendment 2026-12-18 (Unicode data): supersedes "`textsafe` and `emoji` keep
+uniseg" in the first amendment above, and the reveal amendment's note that
+`emoji` and `twitch/irc` import uniseg. No production package imports uniseg
+now. The reason is one segmentation model, not upstream maintenance.
+
+- `emoji` is stdlib only. A lone base is an emoji when the sender adds FE0F
+  or when it has Emoji_Presentation=Yes. `presentation_table.go` holds those
+  code points as sorted ranges. `gen_presentation.go` (`go generate
+  ./internal/emoji`) writes it from a pinned copy of the Unicode 17.0
+  `emoji-data.txt` in `internal/emoji/testdata`, and a test re-reads that
+  file and checks every code point against the table. The old check was
+  uniseg measuring the base as two cells, but cell width is not
+  presentation. uniseg v0.4.7 has Unicode 15.0 tables, so 14 Unicode 16 and
+  17 emoji (U+1FAE9 🫩, U+1F6D8 🛘 and 12 more) were text, and 43 wide
+  enclosed ideographs that are not emoji, such as U+1F200 🈀 and U+1F210 🈐,
+  were emoji chips. Text-default symbols that x/ansi measures as two cells,
+  such as U+2630 ☰ and U+3030 〰, stay text unless the sender adds FE0F.
+- `twitch/irc` cuts outbound text to Twitch's limit on clusters from
+  `github.com/clipperhouse/uax29/v2/graphemes`, the segmenter under x/ansi,
+  so the wire cut and the composer's `termtext` cap agree. uniseg v0.4.7 has
+  no Indic conjunct rule (GB9c): a `/me` whose wire text crossed 500 runes
+  inside `क्ष` went out ending in `क्` and a dangling virama. uax29 was
+  already linked through x/ansi; it becomes a direct requirement, not a new
+  module.
+- The `reveal` row keeps its uniseg deny. `termtext`, `textsafe`, `emoji` and
+  `display` stay separate packages. uniseg stays a direct requirement in
+  `go.mod` only because tests still use it as a width oracle.
 
 Known compromises:
 
@@ -206,7 +234,8 @@ denied. Third-party: a package may import directly only the roots its row
 lists, and "none" means stdlib and module packages only. The short names are
 bubbletea (`charm.land/bubbletea`), lipgloss (`charm.land/lipgloss`), x/ansi
 (`github.com/charmbracelet/x/ansi`), uniseg (`github.com/rivo/uniseg`),
-x/sys, x/sync and x/term (`golang.org/x/...`), gempir
+uax29 (`github.com/clipperhouse/uax29/v2`), x/sys, x/sync and x/term
+(`golang.org/x/...`), gempir
 (`github.com/gempir/go-twitch-irc`), coder/websocket
 (`github.com/coder/websocket`) and modernc sqlite (`modernc.org/sqlite`).
 
@@ -214,7 +243,7 @@ x/sys, x/sync and x/term (`golang.org/x/...`), gempir
 | --- | --- | --- | --- |
 | `secret` | `textsafe` (`RedactDisplay`, T-079) | none | everything else internal |
 | `display`, `paths` | none | none | everything internal |
-| `textsafe`, `emoji` | none | uniseg | everything internal |
+| `textsafe`, `emoji` | none | none | everything internal |
 | `termtext` | none | x/ansi (cell width and grapheme segmentation only) | everything internal, every other UI or adapter library |
 | `privatefs` | none | x/sys | everything internal |
 | `automation` | none | none | everything internal |
@@ -232,7 +261,7 @@ x/sys, x/sync and x/term (`golang.org/x/...`), gempir
 | `history/replay` | `history` | none | `history/sqlite`, UI, `cli` |
 | `history/sqlite` | `history`, `automation`, `privatefs` | modernc sqlite, x/sys (free-space check) | UI, `cli`, `chatservice` |
 | `doctor` | `config`, `auth` (`TokenValidator`), `paths` (cache directory), `secret` (redacts check details) | x/sys (writable-directory check) | `render`, `animation`, `theme`, `charm.land/*` |
-| `twitch/irc` | `twitch`, `auth`, `secret`, `textsafe`, `twitch/eventstream`, `debuglog` (logger), `sendquota` (permits) | gempir, uniseg (wire-length truncation) | UI, L2 except `twitch`, `config`, `storage`, `history`, `cli` |
+| `twitch/irc` | `twitch`, `auth`, `secret`, `textsafe`, `twitch/eventstream`, `debuglog` (logger), `sendquota` (permits) | gempir, uax29 (wire-length truncation) | UI, L2 except `twitch`, `config`, `storage`, `history`, `cli` |
 | `twitch/eventsub` | `twitch`, `auth`, `textsafe`, `twitch/eventstream`, `sendquota` (permits) | coder/websocket | UI, L2 except `twitch`, `config`, `storage`, `history`, `cli` |
 | `twitch/helix` | `twitch`, `auth`, `secret`, `textsafe`, `twitch/jsonbody`, `broadcast` (the ports it implements, T-120) | none | UI, L2 except `twitch` and `broadcast`, `config`, `storage`, `history`, `cli` |
 | `twitch/eventstream`, `twitch/jsonbody` | `twitch` (eventstream only) | none | everything else |

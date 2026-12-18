@@ -3,8 +3,6 @@ package emoji
 import (
 	"slices"
 	"strconv"
-
-	"github.com/rivo/uniseg"
 )
 
 const (
@@ -113,13 +111,35 @@ func isLoneBase(runes []rune) bool {
 }
 
 // hasEmojiPresentation reports whether a lone base renders as emoji: either
-// the sender added FE0F, or the base defaults to emoji presentation, which
-// uniseg measures as two cells. Text-default symbols (★, ©, bare ❤) are one.
+// the sender added FE0F, or the base defaults to emoji presentation.
+// Text-default symbols (★, ©, bare ❤) stay text, and so do wide ones such
+// as ☰ and 〰: cell width is not presentation.
 func hasEmojiPresentation(runes []rune) bool {
 	if runes[len(runes)-1] == emojiVariationImage {
 		return true
 	}
-	return uniseg.StringWidth(string(runes[0])) == 2
+	return defaultsToEmoji(runes[0])
+}
+
+//go:generate go run gen_presentation.go
+
+// defaultsToEmoji reports whether r has Emoji_Presentation=Yes in the
+// Unicode emoji data, by binary search of the ranges in
+// presentation_table.go.
+func defaultsToEmoji(r rune) bool {
+	lo, hi := 0, len(emojiPresentation)
+	for lo < hi {
+		mid := int(uint(lo+hi) >> 1)
+		switch {
+		case r < emojiPresentation[mid].lo:
+			hi = mid
+		case r > emojiPresentation[mid].hi:
+			lo = mid + 1
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 func isKeycapCluster(runes []rune) bool {

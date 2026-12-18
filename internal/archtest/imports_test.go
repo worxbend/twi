@@ -285,6 +285,29 @@ func TestImportsRuleAllowExternal(t *testing.T) {
 	}
 }
 
+// TestImportsRuleUnicodeLibraries pins the ADR 0011 Unicode amendment:
+// emoji and textsafe import no third-party package, and twitch/irc segments
+// wire text with uax29 rather than uniseg.
+func TestImportsRuleUnicodeLibraries(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		pkg, imp string
+		denied   bool
+	}{
+		{"internal/emoji", "github.com/rivo/uniseg", true},
+		{"internal/emoji", "github.com/clipperhouse/uax29/v2/graphemes", true},
+		{"internal/textsafe", "github.com/rivo/uniseg", true},
+		{"internal/twitch/irc", "github.com/rivo/uniseg", true},
+		{"internal/twitch/irc", "github.com/clipperhouse/uax29/v2/graphemes", false},
+	}
+	for _, tt := range tests {
+		found := checkProduction(moduleGraph{tt.pkg: {tt.imp}}, productionRules)
+		if denied := len(found) != 0; denied != tt.denied {
+			t.Errorf("%s -> %s denied = %t, want %t %v", tt.pkg, tt.imp, denied, tt.denied, messages(found))
+		}
+	}
+}
+
 // moduleGraph maps a module package to its sorted direct imports. Module
 // paths are module-relative; stdlib and third-party paths are unchanged.
 type moduleGraph map[string][]string

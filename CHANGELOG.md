@@ -605,6 +605,16 @@ report their build revision and `development` unless an explicit version is supp
 - `twi chat` stopped by SIGINT or SIGTERM exits 130 or 143 without printing
   "mock chat: program was killed: context canceled" (or the live, history
   or EventSub equivalent) on stderr. The debug log still records it.
+- Chat recognises emoji added in Unicode 16 and 17, such as 🫩 (face with
+  bags under eyes), 🪉 (harp) and 🛘 (landslide), as emoji, like older ones.
+  Squared ideographs that are not emoji, such as 🈀 and 🈐, are no longer
+  taken for emoji because they are two cells wide. They and other
+  text-default symbols such as ☰ and 〰 stay text unless the sender adds the
+  emoji selector (U+FE0F).
+- A `/me` action whose wire text goes past Twitch's 500-character limit is
+  cut between whole characters as the chat draws them. An Indic conjunct
+  such as `क्ष` at the limit is dropped whole instead of being sent as `क्`
+  with a dangling virama.
 
 ### Security
 

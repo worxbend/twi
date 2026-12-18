@@ -68,3 +68,44 @@ func TestAssetIDHonorsPresentation(t *testing.T) {
 		})
 	}
 }
+
+// Emoji added in Unicode 16 and 17 default to emoji presentation. The cell
+// width proxy this package used before missed them: its width tables
+// predated them and measured each as one cell.
+func TestAssetIDRecognizesUnicode16And17Emoji(t *testing.T) {
+	tests := []struct {
+		name    string
+		cluster string
+		wantID  string
+	}{
+		{"face with bags under eyes (16.0)", "\U0001fae9", "1fae9"},
+		{"harp (16.0)", "\U0001fa89", "1fa89"},
+		{"distorted face (17.0)", "\U0001faea", "1faea"},
+		{"landslide (17.0)", "\U0001f6d8", "1f6d8"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			id, ok := AssetID(tt.cluster)
+			if !ok || id != tt.wantID {
+				t.Fatalf("AssetID(%q) = %q, %v, want %q, true", tt.cluster, id, ok, tt.wantID)
+			}
+		})
+	}
+}
+
+// Two cells wide is not emoji presentation: these symbols are wide in East
+// Asian text but default to text presentation, so they stay text unless the
+// sender adds FE0F.
+func TestAssetIDKeepsWideTextDefaultSymbolsText(t *testing.T) {
+	for _, r := range []rune{
+		0x2630, 0x268A, 0x3030, 0x303D, 0x3297, 0x3299,
+		0x1F202, 0x1F237, 0x1F260, 0x1F200, 0x1F210,
+	} {
+		if id, ok := AssetID(string(r)); ok {
+			t.Errorf("AssetID(%U %q) = %q, true, want text", r, string(r), id)
+		}
+	}
+	if id, ok := AssetID("\u3030\ufe0f"); !ok || id != "3030" {
+		t.Fatalf("AssetID(U+3030 U+FE0F) = %q, %v, want \"3030\", true", id, ok)
+	}
+}
