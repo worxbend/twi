@@ -211,6 +211,12 @@ go tool govulncheck ./...
 - `scripts/check-sqlite-libc.sh` compares the selected libc and memory with the
   selected sqlite's requirements in `go mod graph`. CI and the weekly
   dependency review run it, and it exits 1 naming each module that differs.
+- Bump the Charm modules (`charm.land/bubbletea/v2`, `charm.land/lipgloss/v2`,
+  `github.com/charmbracelet/x/ansi`) together. Then run the golden and
+  screenshot tests and `python3 scripts/test-tui-pty.py`, and compare
+  `BenchmarkTUIWorkload` with `benchstat`. Regenerate goldens only when the
+  output really changed, and review every diff
+  ([UI v2 validation](ui-v2-validation.md)).
 - Toolchain and module-tool bumps follow the checklist in
   [ADR 0006](adr/0006-pin-latest-stable-go-toolchain-and-module-tools.md).
   `scripts/check-toolchain.sh` checks that the Dockerfile, these docs,

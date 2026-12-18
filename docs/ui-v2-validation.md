@@ -73,3 +73,35 @@ is covered by `TestComposerFocusCueIsAGlyph`, not by this quit-from-idle PTY.
 `termtext.Width` (uniseg), not the PTY, measures the glyphs. A PTY does not
 report how a real terminal paints them. Two cells: 💬 📡 ⚡ 📺 🎨 😀 🎮 🔎 👥.
 One cell: ⏺ ⌘ ▌ │, and the narrow fallbacks `# @ ! i o * : g ? >`.
+
+## Charm stack update (2026-12-18)
+
+Moved to `charm.land/bubbletea/v2 v2.4.1`, `charm.land/lipgloss/v2 v2.1.1` and
+`github.com/charmbracelet/x/ansi v0.12.1`, each with `go get` by name. The
+code builds against the new APIs unchanged. The view goldens, the render
+goldens and the four docs screenshots regenerate byte for byte, and the PTY
+smoke passes its three exit paths.
+
+Since v2.1.3, `Program.Run` returns, after a normal quit, the first frame
+write the terminal refused during the session. A tty a parent left
+non-blocking refuses a write with EAGAIN when its reader stalls, and a hung-up
+terminal answers EIO or EPIPE. `twi chat` treats those three write errors as a
+normal exit (`shellExit` in `internal/cli/chat_cmd.go`), so the shell still
+exits 0 after `q`. Any other error, including a read error or ENOSPC, still
+exits 1. When SIGINT or SIGTERM ends the shell, `twi chat` prints nothing on
+stderr, and `cmd/twi` exits 130 or 143.
+
+A probe that sets the PTY non-blocking and stalls the reader through 60
+resizes exits 1 on the new libraries without that handling, with `mock chat:
+bubbletea: error flushing update to the writer: write /dev/stdout: resource
+temporarily unavailable`; with it, the probe exits 0 with empty stderr. With
+stderr in a file, `kill -INT` and `kill -TERM` of `twi chat --mock` exit 130
+and 143 with empty stderr and restore the terminal modes and termios.
+
+`BenchmarkTUIWorkload` (Ryzen 7 5700X, Go 1.27.5, `GOMAXPROCS=16`, ten
+interleaved one-second samples of the old and new test binaries) keeps the
+same allocations and bytes per op. Time rose 1.1% (geomean): 1.0% to 2.5% in
+the four cases where benchstat found a change (p <= 0.005), and no change in
+quiet-one and busy-animated. The benchmark draws the model view without the
+Bubble Tea renderer, so the change comes from Lip Gloss, x/ansi and the
+modules under them, not from the renderer.

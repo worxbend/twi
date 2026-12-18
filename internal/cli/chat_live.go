@@ -71,8 +71,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	options := r.newLiveClientOptionsWithHolder(cfg, holder)
 	options.DebugLogger, options.Context, options.Recorder = logger, ctx, capture
 	if err := r.runLiveChat(stdout, cfg, client, options); err != nil {
-		logger.Log(ctx, "cli.chat.failed", debuglog.Err("error", err))
-		fmt.Fprintf(stderr, "live chat: %s\n", redactChatError(cfg, err))
+		newChatSessionLog(cfg, logger, stderr).shellFailed(ctx, "live chat", err)
 		return exitInternal
 	}
 	logger.Log(ctx, "cli.chat.complete", slog.Bool("mock", false))

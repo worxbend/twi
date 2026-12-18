@@ -120,6 +120,15 @@ report their build revision and `development` unless an explicit version is supp
   `golang:1.27.5-trixie` and runs on `debian:trixie-slim` instead of the
   bookworm images. The non-root `twi` user (UID/GID 10001), the `/config`,
   `/cache` and `/state` directories and the entrypoint are unchanged.
+- **Terminal UI libraries:** Bubble Tea moves from v2.1.0 to v2.4.1, Lip
+  Gloss from v2.0.6 to v2.1.1 and `github.com/charmbracelet/x/ansi` from
+  v0.11.9 to v0.12.1. An idle chat UI stops its frame ticker after about half
+  a second without changes and starts it again on the next one, and Lip Gloss
+  no longer loops forever on text with zero-width characters. Chat views and
+  screenshots are unchanged. On quit, Bubble Tea now returns a frame write
+  the terminal refused during the session (EAGAIN on a terminal left
+  non-blocking, EIO or EPIPE after a hangup); `twi chat` still exits 0 for
+  it, as before.
 
 ### Added
 
@@ -593,6 +602,9 @@ report their build revision and `development` unless an explicit version is supp
   Before, the highlight was drawn on the first row while enter ran the
   last one, the channel picker's enter cancelled instead of opening a channel,
   and the category picker's enter cleared the category.
+- `twi chat` stopped by SIGINT or SIGTERM exits 130 or 143 without printing
+  "mock chat: program was killed: context canceled" (or the live, history
+  or EventSub equivalent) on stderr. The debug log still records it.
 
 ### Security
 
@@ -664,6 +676,11 @@ report their build revision and `development` unless an explicit version is supp
   token, call the grant "already invalid" and delete the record while a
   session's fresh tokens stay live. `twi logout` exits 7 when it cannot take
   that lock.
+- Bubble Tea v2.4.1 fixes GHSA-qc58-pfg9-7pph: a forged terminal size report
+  in the input could make the renderer allocate an unbounded screen buffer. A
+  local terminal reports its real size, so this mostly concerns programs fed
+  untrusted input. It also no longer panics on an escape sequence with more
+  than 32 parameters.
 
 ### Changed
 

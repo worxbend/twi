@@ -61,6 +61,17 @@ func (l *chatSessionLog) fail(ctx context.Context, prefix string, err error) {
 	l.report(prefix, err)
 }
 
+// shellFailed is fail for the error a chat shell run ended with, but prints
+// nothing once ctx is done: a signal stopped the shell and main exits 130 or
+// 143 for it.
+func (l *chatSessionLog) shellFailed(ctx context.Context, prefix string, err error) {
+	if ctx.Err() == nil {
+		l.fail(ctx, prefix, err)
+		return
+	}
+	l.logger.Log(ctx, "cli.chat.failed", debuglog.Err("error", err))
+}
+
 // report prints err on stderr, after prefix when set, redacted as
 // redactChatError does with every secret the session has learned.
 func (l *chatSessionLog) report(prefix string, err error) {
@@ -103,7 +114,7 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, opts cha
 	}
 	clientOpts := r.withNotifier(app.ClientOptions{Context: ctx, DebugLogger: logger, Preferences: cfg.PreferencesFile(), SourceDetail: "local history"})
 	if err := r.runLiveChat(stdout, cfg, display, clientOpts); err != nil {
-		session.fail(ctx, "history chat", err)
+		session.shellFailed(ctx, "history chat", err)
 		return exitInternal
 	}
 	logger.Log(ctx, "cli.chat.complete", slog.Bool("mock", false), slog.String("source", "history"))
@@ -156,7 +167,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	}
 	clientOpts := r.withNotifier(app.ClientOptions{Context: ctx, DebugLogger: logger, Preferences: cfg.PreferencesFile(), Recorder: recorder, SourceDetail: "Twitch " + string(opts.transport)})
 	if err := r.runLiveChat(stdout, cfg, display, clientOpts); err != nil {
-		session.fail(ctx, "", err)
+		session.shellFailed(ctx, "", err)
 		return exitInternal
 	}
 	logger.Log(ctx, "cli.chat.complete", slog.Bool("mock", false), slog.String("source", string(opts.transport)))

@@ -2,16 +2,18 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
+	"syscall"
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/debuglog"
 )
 
 // chatOptions is the parsed command line of `twi chat`.
@@ -119,11 +121,22 @@ func (r *runner) runMockChatContext(ctx context.Context, cfg config.Config, stdo
 		slog.Bool("mock", true),
 		slog.Int("channel_count", len(cfg.Chat.DefaultChannels)),
 	)
-	if err := app.RunMockWithOptions(stdout, cfg, r.withNotifier(app.ClientOptions{DebugLogger: logger, Context: ctx, Preferences: cfg.PreferencesFile()})); err != nil {
-		logger.Log(ctx, "cli.chat.failed", debuglog.Err("error", err))
-		fmt.Fprintf(stderr, "mock chat: %s\n", redactChatError(cfg, err))
+	if err := shellExit(app.RunMockWithOptions(stdout, cfg, r.withNotifier(app.ClientOptions{DebugLogger: logger, Context: ctx, Preferences: cfg.PreferencesFile()}))); err != nil {
+		newChatSessionLog(cfg, logger, stderr).shellFailed(ctx, "mock chat", err)
 		return exitInternal
 	}
 	logger.Log(ctx, "cli.chat.complete", slog.Bool("mock", true))
 	return exitOK
+}
+
+// shellExit drops a frame write the terminal refused (EAGAIN on a tty left
+// non-blocking, EIO or EPIPE after a hangup). Bubble Tea v2.1.3 and later
+// return it from Program.Run after a normal quit; earlier releases dropped it,
+// and docs/automation.md keeps exit 1 for a terminal UI that fails.
+func shellExit(err error) error {
+	if pathErr, ok := errors.AsType[*os.PathError](err); ok && pathErr.Op == "write" &&
+		(errors.Is(pathErr.Err, syscall.EAGAIN) || errors.Is(pathErr.Err, syscall.EIO) || errors.Is(pathErr.Err, syscall.EPIPE)) {
+		return nil
+	}
+	return err
 }
