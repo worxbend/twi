@@ -78,15 +78,8 @@ func (c *MarkersClient) GetStreamMarkers(ctx context.Context, userID string, lim
 	}
 	limit = clampLimit(limit, defaultStreamMarkerListLimit, maxStreamMarkerListLimit)
 
-	endpoint, err := queryURL(c.endpoint, url.Values{
-		"user_id": {userID},
-		"first":   {strconv.Itoa(limit)},
-	})
-	if err != nil {
-		return nil, credentialSafeUserError("create Twitch stream markers request", err, c.token())
-	}
-
-	decoded, err := getJSON[helixStreamMarkersListResponse](ctx, c.transport, endpoint,
+	decoded, err := getQuery[helixStreamMarkersListResponse](ctx, c.transport, c.endpoint,
+		url.Values{"user_id": {userID}, "first": {strconv.Itoa(limit)}},
 		markerErrorLabels("get Twitch stream markers", "Get Stream Markers"))
 	if err != nil {
 		return nil, err

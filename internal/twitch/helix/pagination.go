@@ -73,10 +73,5 @@ func fetchPage[P any](ctx context.Context, t transport, walk pageWalk, cursor st
 	if cursor != "" {
 		query.Set("after", cursor)
 	}
-	endpoint, err := queryURL(walk.endpoint, query)
-	if err != nil {
-		var empty P
-		return empty, credentialSafeUserError("create Twitch "+walk.labels.subject+" request", err, t.token())
-	}
-	return getJSON[P](ctx, t, endpoint, walk.labels)
+	return getQuery[P](ctx, t, walk.endpoint, query, walk.labels)
 }

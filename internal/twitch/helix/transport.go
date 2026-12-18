@@ -206,6 +206,18 @@ type ClientConfig struct {
 	RequestTimeout time.Duration
 }
 
+// getQuery is getJSON on base carrying query. A malformed base fails as
+// "create Twitch <subject> request", the read-path wording errorLabels.subject
+// promises, so no call site spells the message itself.
+func getQuery[T any](ctx context.Context, t transport, base string, query url.Values, labels errorLabels) (T, error) {
+	endpoint, err := queryURL(base, query)
+	if err != nil {
+		var empty T
+		return empty, credentialSafeUserError("create Twitch "+labels.subject+" request", err, t.token())
+	}
+	return getJSON[T](ctx, t, endpoint, labels)
+}
+
 // getJSON performs one authenticated Helix GET with retries and decodes JSON.
 func getJSON[T any](ctx context.Context, t transport, endpoint string, labels errorLabels) (T, error) {
 	for attempt := 0; ; attempt++ {

@@ -41,11 +41,7 @@ func (c *ChannelsClient) GetChannelInformation(ctx context.Context, broadcasterI
 		return broadcast.ChannelInfo{}, err
 	}
 
-	endpoint, err := c.channelsURL(broadcasterID)
-	if err != nil {
-		return broadcast.ChannelInfo{}, credentialSafeUserError("create Twitch channel information request", err, c.token())
-	}
-	decoded, err := getJSON[helixChannelsResponse](ctx, c.transport, endpoint, channelErrorLabels("get Twitch channel information", "Get Channel Information"))
+	decoded, err := getQuery[helixChannelsResponse](ctx, c.transport, c.endpoint, channelsQuery(broadcasterID), channelErrorLabels("get Twitch channel information", "Get Channel Information"))
 	if err != nil {
 		return broadcast.ChannelInfo{}, err
 	}
@@ -118,7 +114,11 @@ func channelErrorLabels(action, endpoint string) errorLabels {
 // channelsURL points this adapter's endpoint at one broadcaster, which is the
 // only query parameter both Get and Modify Channel Information take.
 func (c *ChannelsClient) channelsURL(broadcasterID string) (string, error) {
-	return queryURL(c.endpoint, url.Values{"broadcaster_id": {broadcasterID}})
+	return queryURL(c.endpoint, channelsQuery(broadcasterID))
+}
+
+func channelsQuery(broadcasterID string) url.Values {
+	return url.Values{"broadcaster_id": {broadcasterID}}
 }
 
 type helixChannelsResponse struct {

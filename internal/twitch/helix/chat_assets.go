@@ -103,11 +103,7 @@ func fetchChatAsset[T any](ctx context.Context, c *ChatAssetsClient, endpoint, b
 	if broadcasterID != "" {
 		query = url.Values{"broadcaster_id": {broadcasterID}}
 	}
-	assetURL, err := queryURL(endpoint, query)
-	if err != nil {
-		return decoded, credentialSafeUserError("create Twitch chat asset request", err, c.token())
-	}
-	return getJSON[T](ctx, c.transport, assetURL, chatAssetLabels)
+	return getQuery[T](ctx, c.transport, endpoint, query, chatAssetLabels)
 }
 
 type helixEmotesResponse struct {

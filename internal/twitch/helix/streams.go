@@ -40,11 +40,7 @@ func (c *StreamsClient) GetStreams(ctx context.Context, logins []string) ([]broa
 		return nil, nil
 	}
 
-	endpoint, err := c.streamsURL(unique)
-	if err != nil {
-		return nil, credentialSafeUserError("create Twitch stream status request", err, c.token())
-	}
-	decoded, err := getJSON[helixStreamsResponse](ctx, c.transport, endpoint, errorLabels{
+	decoded, err := getQuery[helixStreamsResponse](ctx, c.transport, c.endpoint, url.Values{"user_login": unique}, errorLabels{
 		action:   "lookup Twitch stream status",
 		subject:  "stream status",
 		endpoint: "Get Streams",
@@ -78,14 +74,6 @@ func (c *StreamsClient) GetStreams(ctx context.Context, logins []string) ([]broa
 		})
 	}
 	return results, nil
-}
-
-func (c *StreamsClient) streamsURL(logins []string) (string, error) {
-	values := make(url.Values, len(logins))
-	for _, login := range logins {
-		values.Add("user_login", login)
-	}
-	return queryURL(c.endpoint, values)
 }
 
 type helixStreamsResponse struct {

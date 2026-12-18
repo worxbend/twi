@@ -49,15 +49,10 @@ func (c *SubscriptionsClient) GetBroadcasterSubscriptions(ctx context.Context, b
 	}
 	limit = clampLimit(limit, defaultSubscriptionsPageLimit, maxSubscriptionsPageLimit)
 
-	endpoint, err := queryURL(c.endpoint, url.Values{
+	decoded, err := getQuery[helixSubscriptionsResponse](ctx, c.transport, c.endpoint, url.Values{
 		"broadcaster_id": {broadcasterID},
 		"first":          {strconv.Itoa(limit)},
-	})
-	if err != nil {
-		return broadcast.SubscriptionsPage{}, credentialSafeUserError("create Twitch broadcaster subscriptions request", err, c.token())
-	}
-
-	decoded, err := getJSON[helixSubscriptionsResponse](ctx, c.transport, endpoint, errorLabels{
+	}, errorLabels{
 		action:   "get Twitch broadcaster subscriptions",
 		subject:  "broadcaster subscriptions",
 		endpoint: "Get Broadcaster Subscriptions",

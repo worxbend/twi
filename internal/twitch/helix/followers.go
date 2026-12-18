@@ -50,16 +50,11 @@ func (c *FollowersClient) GetChannelFollowers(ctx context.Context, broadcasterID
 	}
 	limit = clampLimit(limit, defaultFollowersPageLimit, maxFollowersPageLimit)
 
-	endpoint, err := queryURL(c.endpoint, url.Values{
+	decoded, err := getQuery[helixFollowersResponse](ctx, c.transport, c.endpoint, url.Values{
 		"broadcaster_id": {broadcasterID},
 		"moderator_id":   {broadcasterID},
 		"first":          {strconv.Itoa(limit)},
-	})
-	if err != nil {
-		return broadcast.FollowersPage{}, credentialSafeUserError("create Twitch channel followers request", err, c.token())
-	}
-
-	decoded, err := getJSON[helixFollowersResponse](ctx, c.transport, endpoint, errorLabels{
+	}, errorLabels{
 		action:   "get Twitch channel followers",
 		subject:  "channel followers",
 		endpoint: "Get Channel Followers",

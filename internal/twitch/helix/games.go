@@ -47,15 +47,10 @@ func (c *GamesClient) SearchCategories(ctx context.Context, query string, limit 
 	}
 	limit = clampLimit(limit, defaultCategorySearchLimit, maxCategorySearchLimit)
 
-	endpoint, err := queryURL(c.endpoint, url.Values{
+	decoded, err := getQuery[helixGamesResponse](ctx, c.transport, c.endpoint, url.Values{
 		"query": {query},
 		"first": {strconv.Itoa(limit)},
-	})
-	if err != nil {
-		return nil, credentialSafeUserError("create Twitch category search request", err, c.token())
-	}
-
-	decoded, err := getJSON[helixGamesResponse](ctx, c.transport, endpoint, errorLabels{
+	}, errorLabels{
 		action:   "search Twitch categories",
 		subject:  "category search",
 		endpoint: "Search Categories",

@@ -39,11 +39,7 @@ func (c *UsersClient) GetUsers(ctx context.Context, req broadcast.UserLookupRequ
 		return nil, nil
 	}
 
-	endpoint, err := c.usersURL(ids, logins)
-	if err != nil {
-		return nil, credentialSafeUserError("create Twitch user lookup request", err, c.token())
-	}
-	decoded, err := getJSON[helixUsersResponse](ctx, c.transport, endpoint, errorLabels{
+	decoded, err := getQuery[helixUsersResponse](ctx, c.transport, c.endpoint, usersQuery(ids, logins), errorLabels{
 		action:   "lookup Twitch users",
 		subject:  "user lookup",
 		endpoint: "Get Users",
@@ -68,15 +64,16 @@ func (c *UsersClient) GetUsers(ctx context.Context, req broadcast.UserLookupRequ
 	return users, nil
 }
 
-func (c *UsersClient) usersURL(ids, logins []string) (string, error) {
-	values := make(url.Values, len(ids)+1)
-	for _, id := range ids {
-		values.Add("id", id)
+// usersQuery asks for ids and logins; a parameter with no values is left off.
+func usersQuery(ids, logins []string) url.Values {
+	values := url.Values{}
+	if len(ids) > 0 {
+		values["id"] = ids
 	}
-	for _, login := range logins {
-		values.Add("login", login)
+	if len(logins) > 0 {
+		values["login"] = logins
 	}
-	return queryURL(c.endpoint, values)
+	return values
 }
 
 type helixUsersResponse struct {
