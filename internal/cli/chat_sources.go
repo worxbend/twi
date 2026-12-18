@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"reflect"
 	"sync"
 
 	"github.com/worxbend/twi/internal/app"
@@ -104,19 +103,19 @@ func (r *runner) runHistoryChat(ctx context.Context, cfg config.Config, opts cha
 		session.fail(ctx, "history attachment", err)
 		return exitLocalIO
 	}
-	var display livechat.Source = source
-	defer func() { _ = display.Close() }()
+	defer func() { _ = source.Close() }()
+	clientOpts := r.withNotifier(app.ClientOptions{Context: ctx, DebugLogger: logger, Preferences: cfg.PreferencesFile(), SourceDetail: "local history"})
 	if opts.allowSend {
 		sender, code := r.chatSender(ctx, cfg, opts.account, session)
 		if sender == nil {
 			logger.Log(ctx, "cli.chat.failed", slog.Int("exit_code", int(code)))
 			return code
 		}
-		display = &historySendingSource{HistorySource: source, acknowledgedSender: sender}
+		defer func() { _ = sender.Close() }()
+		clientOpts.Sender = sender
 		cfg.Twitch.Username = sender.delivery.Identity().Login
 	}
-	clientOpts := r.withNotifier(app.ClientOptions{Context: ctx, DebugLogger: logger, Preferences: cfg.PreferencesFile(), SourceDetail: "local history"})
-	if err := r.runLiveChat(stdout, cfg, display, clientOpts); err != nil {
+	if err := r.runLiveChat(stdout, cfg, source, clientOpts); err != nil {
 		session.shellFailed(ctx, "history chat", err)
 		return exitInternal
 	}
@@ -155,21 +154,21 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 		session.fail(ctx, "", err)
 		return classifyDataError(err)
 	}
-	var display livechat.Source = source
-	defer func() { _ = display.Close() }()
+	defer func() { _ = source.Close() }()
 	if login := source.Identity().Login; login != "" {
 		cfg.Twitch.Username = login
 	}
+	clientOpts := r.withNotifier(app.ClientOptions{Context: ctx, DebugLogger: logger, Preferences: cfg.PreferencesFile(), Recorder: recorder, SourceDetail: "Twitch " + string(opts.transport)})
 	if opts.allowSend {
 		sender, code := r.chatSender(ctx, cfg, opts.account, session)
 		if sender == nil {
 			logger.Log(ctx, "cli.chat.failed", slog.Int("exit_code", int(code)))
 			return code
 		}
-		display = &serviceSendingSource{ServiceSource: source, acknowledgedSender: sender}
+		defer func() { _ = sender.Close() }()
+		clientOpts.Sender = sender
 	}
-	clientOpts := r.withNotifier(app.ClientOptions{Context: ctx, DebugLogger: logger, Preferences: cfg.PreferencesFile(), Recorder: recorder, SourceDetail: "Twitch " + string(opts.transport)})
-	if err := r.runLiveChat(stdout, cfg, display, clientOpts); err != nil {
+	if err := r.runLiveChat(stdout, cfg, source, clientOpts); err != nil {
 		session.shellFailed(ctx, "", err)
 		return exitInternal
 	}
@@ -292,28 +291,18 @@ func (d dataDeps) newAcknowledgedSender(ctx context.Context, account sendAccount
 	return &acknowledgedSender{delivery: delivery}, nil
 }
 
-// withAcknowledgedSends routes the live IRC source's sends through the
-// acknowledged Helix sender of account, closing source when it fails. session
-// learns the tokens the sender installs and reports a failure on stderr. The
-// wrapper embeds the concrete *livechat.IRCSource because the TUI probes its
-// source for optional capabilities (moderation, membership, reconnect,
-// channel joins); a wrapper around the livechat.Source interface would hide
-// them.
-func (d dataDeps) withAcknowledgedSends(ctx context.Context, source livechat.Source, account sendAccount, session *chatSessionLog) (livechat.Source, exitCode) {
+// acknowledgedSends builds the acknowledged Helix sender of account for the
+// live IRC chat, closing source when it fails. session learns the tokens the
+// sender installs and reports a failure on stderr. The chat UI sends through
+// it (app.ClientOptions.Sender) and still reads source's own capabilities.
+func (d dataDeps) acknowledgedSends(ctx context.Context, source livechat.Source, account sendAccount, session *chatSessionLog) (*acknowledgedSender, exitCode) {
 	sender, err := d.newAcknowledgedSender(ctx, account, session)
 	if err != nil {
 		_ = source.Close()
 		session.report("", err)
 		return nil, classifyProducerError(err)
 	}
-	ircSource, ok := source.(*livechat.IRCSource)
-	if !ok {
-		_ = sender.Close()
-		_ = source.Close()
-		fmt.Fprintln(session.stderr, "acknowledged sends require the shared IRC source")
-		return nil, exitUsage
-	}
-	return &ircSendingSource{IRCSource: ircSource, sender: sender}, exitOK
+	return sender, exitOK
 }
 
 // historySourceOpener opens the local history at path read-only for the chat
@@ -328,49 +317,4 @@ func (d historyDeps) historySourceOpener(ctx context.Context, path string) livec
 		}
 		return store, nil
 	}
-}
-
-func closeBoth(primary, secondary io.Closer) error {
-	return errors.Join(closeNonNil(primary), closeNonNil(secondary))
-}
-
-func closeNonNil(c io.Closer) error {
-	if c == nil {
-		return nil
-	}
-	if v := reflect.ValueOf(c); v.Kind() == reflect.Pointer && v.IsNil() {
-		return nil
-	}
-	return c.Close()
-}
-
-type historySendingSource struct {
-	*livechat.HistorySource
-	*acknowledgedSender
-}
-
-func (s *historySendingSource) Close() error {
-	return closeBoth(s.HistorySource, s.acknowledgedSender)
-}
-
-type serviceSendingSource struct {
-	*livechat.ServiceSource
-	*acknowledgedSender
-}
-
-func (s *serviceSendingSource) Close() error {
-	return closeBoth(s.ServiceSource, s.acknowledgedSender)
-}
-
-type ircSendingSource struct {
-	*livechat.IRCSource
-	sender *acknowledgedSender
-}
-
-func (s *ircSendingSource) Send(ctx context.Context, request livechat.SendRequest) (livechat.SendResult, error) {
-	return s.sender.Send(ctx, request)
-}
-
-func (s *ircSendingSource) Close() error {
-	return closeBoth(s.IRCSource, s.sender)
 }

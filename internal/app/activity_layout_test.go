@@ -127,7 +127,6 @@ func TestSidePanesNeverStarveChatBelowFloor(t *testing.T) {
 // the log holds. Rows from #pixelforge, the channel chat shows, carry no
 // tag; a cheer from #synthwave carries a cut tag.
 func TestActivityColumnCollapsesRunsOnlyInTheView(t *testing.T) {
-	useUTCLocal(t)
 	h := newScreenshotHarness(t, "claude", "grouped", 160, 30)
 	at := time.Date(2026, 8, 1, 20, 23, 0, 0, time.UTC)
 	for _, login := range []string{"a1", "b2", "c3"} {

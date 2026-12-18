@@ -57,8 +57,8 @@ func TestLiveChatSharesOneTokenManager(t *testing.T) {
 		t.Fatal("the session's token manager learns no secrets")
 	}
 
-	// The fake source is no IRC source, which --allow-send needs, so the UI
-	// features are seen on a run without it.
+	// The stopped delivery ends that run before the UI, so the UI features
+	// are seen on a run without --allow-send.
 	var token func() string
 	r.newLiveClientOptions = func(_ config.Config, tokenSource func() string) app.ClientOptions {
 		token = tokenSource

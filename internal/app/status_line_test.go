@@ -13,6 +13,7 @@ import (
 	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/goldentest"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -68,7 +69,7 @@ func TestStatusLineGolden(t *testing.T) {
 				fmt.Fprintf(&golden, "-- width %d --\n%s\n%q\n", width, ansi.Strip(styled), styled)
 			}
 			path := filepath.Join("testdata", "status_line", scene.name+".golden")
-			assertViewGolden(t, path, golden.String())
+			goldentest.Assert(t, path, golden.String())
 		})
 	}
 }
@@ -270,7 +271,7 @@ func statusSceneAlerts(t *testing.T) *shellHarness {
 	alpha.status = livechat.ConnectionState{Status: livechat.ConnectionReconnecting, Channel: "alpha", Detail: "retrying in 2s"}
 	alpha.messageFilters.Toggle(timeline.MessageFilterNotices)
 	h.channel("beta").timeline.unread = 7
-	h.m.services.client = &statusLossClient{dropped: 143, malformed: 2}
+	harnessUseSource(h, &statusLossClient{dropped: 143, malformed: 2})
 	h.m.pendingClearChat = true
 	h.m.notifications.Last = &SystemNotification{Title: "Raid", Body: "pixelforge"}
 	return h

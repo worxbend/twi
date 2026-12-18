@@ -8,7 +8,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/eventstream"
@@ -71,7 +70,7 @@ type Client struct {
 	username   string
 	now        func() time.Time
 	recovery   authRecovery
-	logger     debuglog.Logger
+	logger     DebugLogger
 	mu         sync.RWMutex
 
 	clientLifecycle
@@ -132,7 +131,11 @@ func NewClient(cfg Config) (*Client, error) {
 	}
 
 	secrets := append([]secret.Secret{secret.NewSecret(token)}, cfg.Secrets...)
-	logger := cfg.DebugLogger.WithSecrets(secrets...)
+	logger := cfg.DebugLogger
+	if logger == nil {
+		logger = noDebugLog{}
+	}
+	logger.AddSecrets(secrets...)
 	done := make(chan struct{})
 
 	c := &Client{

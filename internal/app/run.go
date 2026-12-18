@@ -13,7 +13,6 @@ import (
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"golang.org/x/term"
 )
@@ -24,13 +23,16 @@ type ClientOptions struct {
 	Context        context.Context
 	SystemNotifier SystemNotifier
 	EmoteIndex     *assets.EmoteIndex
-	DebugLogger    debuglog.Logger
+	DebugLogger    DebugLogger
 	// Broadcast backs every Helix feature; nil (or a nil port inside it)
 	// switches those features off.
 	Broadcast *broadcast.Session
 	// Preferences saves the UI preferences the shell changes; nil keeps
 	// them for this session only.
 	Preferences PreferencesStore
+	// Sender sends what the composer submits. Nil sends through the source
+	// when it is a livechat.Sender; with neither, sending is unavailable.
+	Sender livechat.Sender
 }
 
 type fdWriter interface {
@@ -65,21 +67,17 @@ func runProgram(model tea.Model, options ...tea.ProgramOption) (tea.Model, error
 // RunClientWithOptions starts the Bubble Tea chat shell against a real
 // app-facing chat client, with the optional services in opts such as emote
 // search and broadcast metadata. The client is closed when the shell exits.
-func RunClientWithOptions(w io.Writer, cfg config.Config, client livechat.Source, opts ClientOptions) error {
+func RunClientWithOptions(w io.Writer, shell config.ShellSettings, client livechat.Source, opts ClientOptions) error {
 	if client == nil {
 		return errors.New("missing chat client")
 	}
 	defer client.Close()
 
-	// No configured channel is a supported start: the shell opens on the
-	// empty state and waits for the /channels picker.
-	channel := ""
-	if len(cfg.Chat.DefaultChannels) > 0 {
-		channel = cfg.Chat.DefaultChannels[0]
-	}
-
-	model := newLiveModelWithClockAndOptions(channel, cfg, client, nil, opts)
-	debugAppStart(model, "live", len(configuredChannels(channel, cfg.Chat.DefaultChannels)))
+	// The shell opens the configured channels, the first one active. No
+	// configured channel is a supported start: the shell opens on the empty
+	// state and waits for the /channels picker.
+	model := newLiveModelWithClockAndOptions("", shell, client, nil, opts)
+	debugAppStart(model, "live")
 	return runShell(w, model, opts, processTerminal())
 }
 

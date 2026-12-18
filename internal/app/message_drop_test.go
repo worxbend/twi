@@ -24,7 +24,7 @@ func (f *fakeDropCounter) DroppedMessages() uint64 { return f.dropped }
 func TestStatusLineShowsDroppedMessages(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	model := newMockModelWithClock("example", cfg, &appFakeClock{now: time.Now()})
+	model := newMockModelWithClock("example", cfg.Shell(), &appFakeClock{now: time.Now()})
 	model.services.client = &fakeDropCounter{dropped: 143}
 
 	status := ansi.Strip(statusLine(model, 120))
@@ -36,7 +36,7 @@ func TestStatusLineShowsDroppedMessages(t *testing.T) {
 func TestStatusLineOmitsDropCounterWhenNothingDropped(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	model := newMockModelWithClock("example", cfg, &appFakeClock{now: time.Now()})
+	model := newMockModelWithClock("example", cfg.Shell(), &appFakeClock{now: time.Now()})
 	model.services.client = &fakeDropCounter{dropped: 0}
 
 	if status := ansi.Strip(statusLine(model, 120)); strings.Contains(status, "dropped") {
@@ -49,7 +49,7 @@ func TestStatusLineOmitsDropCounterWhenNothingDropped(t *testing.T) {
 func TestStatusLineHandlesSourcesThatCannotDrop(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
-	model := newMockModelWithClock("example", cfg, &appFakeClock{now: time.Now()})
+	model := newMockModelWithClock("example", cfg.Shell(), &appFakeClock{now: time.Now()})
 
 	if got := droppedMessageCount(model); got != 0 {
 		t.Fatalf("droppedMessageCount = %d for a source with no counter, want 0", got)

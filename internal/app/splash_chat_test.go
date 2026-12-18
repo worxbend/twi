@@ -280,7 +280,7 @@ func TestSplashExpiresWithInjectedClock(t *testing.T) {
 	clock := &appFakeClock{now: start}
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "fast"
-	model := newMockModelWithClock("alpha", cfg, clock)
+	model := newMockModelWithClock("alpha", cfg.Shell(), clock)
 	model.width, model.height = 88, 22
 	model.frames.splashUntil = start.Add(widget.SplashDuration)
 
@@ -307,7 +307,7 @@ func TestSplashExpiresWithInjectedClock(t *testing.T) {
 func TestSplashClockPrefersTheFrame(t *testing.T) {
 	start := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
 	clock := &appFakeClock{now: start.Add(widget.SplashDuration)}
-	model := newMockModelWithClock("alpha", config.Default(), clock)
+	model := newMockModelWithClock("alpha", defaultShell(), clock)
 	model.frames.splashUntil = start.Add(widget.SplashDuration)
 	model.frames.lastFrameAt = start
 	if !splashActive(model) {

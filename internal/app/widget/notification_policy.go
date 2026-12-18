@@ -8,7 +8,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/notify"
-	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -137,10 +136,10 @@ type SystemNotifications struct {
 	Throttle *notify.Throttle
 }
 
-func NewSystemNotifications(clock reveal.Clock) SystemNotifications {
-	now := time.Now
-	if clock != nil {
-		now = clock.Now
+// NewSystemNotifications throttles on now; nil means the wall clock.
+func NewSystemNotifications(now func() time.Time) SystemNotifications {
+	if now == nil {
+		now = time.Now
 	}
 	return SystemNotifications{Throttle: notify.NewThrottle(SystemNotificationWindow, now)}
 }

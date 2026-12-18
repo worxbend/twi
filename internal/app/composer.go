@@ -5,7 +5,6 @@ import (
 
 	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
-	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/termtext"
 )
 
@@ -144,9 +143,8 @@ func composerPlaceholder(m shellModel, suffix string) string {
 	if m.channels.empty() {
 		return "/channels to open a channel" + suffix
 	}
-	// A source that cannot send replays history, except the --mock stand-in.
-	switch m.services.client.(type) {
-	case nil, *mockChatSource, livechat.Sender:
+	// A source with no sender replays history, except the --mock stand-in.
+	if _, mock := m.services.client.(*mockChatSource); mock || m.services.client == nil || m.services.sender != nil {
 		return "Message #" + activeChannelName(m) + suffix
 	}
 	return "Read-only history #" + activeChannelName(m) + suffix

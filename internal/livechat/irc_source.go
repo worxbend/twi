@@ -12,19 +12,29 @@ import (
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/chatservice"
-	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 // rejoinTimeout bounds one replay of runtime joins and parts on a new transport.
 const rejoinTimeout = 30 * time.Second
 
+// DebugLogger is the debug log the IRC source reports failed rejoins and
+// re-parts to; debuglog.Logger is the one twi passes, and it redacts every
+// record. A nil one logs nothing.
+type DebugLogger interface {
+	Log(ctx context.Context, event string, attrs ...slog.Attr)
+}
+
+type noDebugLog struct{}
+
+func (noDebugLog) Log(context.Context, string, ...slog.Attr) {}
+
 // IRCSource supplies IRC's optional enqueue/join capabilities around the
 // same live lifecycle used by EventSub and headless capture. It owns no network
 // session and never claims an IRC enqueue is an acknowledged Twitch send.
 type IRCSource struct {
 	source *ServiceSource
-	logger debuglog.Logger
+	logger DebugLogger
 	// lifetime is the source's parent context; Close ends it.
 	lifetime    context.Context
 	endLifetime context.CancelFunc
@@ -58,9 +68,12 @@ var (
 // headless budget of five attempts, about 8 s, does not end chat (ADR 0010).
 // An authentication failure still ends the session at once. The caller owns
 // the source and must Close it.
-func NewIRCSource(ctx context.Context, factory ChatTransportFactory, channels []string, recorder Recorder, logger debuglog.Logger) (*IRCSource, error) {
+func NewIRCSource(ctx context.Context, factory ChatTransportFactory, channels []string, recorder Recorder, logger DebugLogger) (*IRCSource, error) {
 	if factory == nil {
 		return nil, errors.New("live IRC source requires transport factory")
+	}
+	if logger == nil {
+		logger = noDebugLog{}
 	}
 	lifetime, endLifetime := context.WithCancel(ctx)
 	client := &IRCSource{logger: logger, lifetime: lifetime, endLifetime: endLifetime, stopRejoin: func() {}}
@@ -142,7 +155,7 @@ func (c *IRCSource) startReplayLocked() {
 func (c *IRCSource) rejoin(ctx context.Context, joiner twitch.ChannelJoiner, replay runtimeReplay) {
 	for _, channel := range replay.joined {
 		if err := joiner.Join(ctx, channel); err != nil && !abandoned(ctx) {
-			c.logger.Log(ctx, "live_chat.rejoin_failed", slog.String("channel", channel), debuglog.Err("error", err))
+			c.logger.Log(ctx, "live_chat.rejoin_failed", slog.String("channel", channel), slog.Any("error", err))
 			c.source.emitState(ctx, ConnectionState{Status: ConnectionFailed, Channel: channel, Detail: "rejoin failed: " + SafeDetail(err), Err: credentialSafeError(err), At: time.Now()})
 		}
 	}
@@ -150,7 +163,7 @@ func (c *IRCSource) rejoin(ctx context.Context, joiner twitch.ChannelJoiner, rep
 	// the channel the user closed back in the sidebar.
 	for _, channel := range replay.parted {
 		if err := joiner.Part(ctx, channel); err != nil && !abandoned(ctx) {
-			c.logger.Log(ctx, "live_chat.repart_failed", slog.String("channel", channel), debuglog.Err("error", err))
+			c.logger.Log(ctx, "live_chat.repart_failed", slog.String("channel", channel), slog.Any("error", err))
 		}
 	}
 }

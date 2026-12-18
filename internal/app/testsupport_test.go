@@ -85,15 +85,13 @@ func messagesContainText(messages []twitch.ChatMessage, text string) bool {
 	return false
 }
 
-// useUTCLocal pins time.Local to UTC for the test, because timestamps render
-// in the local zone and goldens must not depend on the machine's TZ. Call it
-// only from sequential tests: parallel tests start after every sequential
-// test has returned, so the swap and its cleanup never race with them.
-func useUTCLocal(t testing.TB) {
-	t.Helper()
-	saved := time.Local
+// TestMain pins time.Local to UTC for every test, because timestamps render
+// in the local zone and goldens must not depend on the machine's TZ. It is
+// set once before any test runs, so tests that draw timestamps may run in
+// parallel.
+func TestMain(m *testing.M) {
 	time.Local = time.UTC
-	t.Cleanup(func() { time.Local = saved })
+	m.Run()
 }
 
 // assertViewFits enforces the core TUI layout contract: the view is exactly

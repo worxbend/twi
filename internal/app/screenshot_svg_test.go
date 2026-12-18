@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/rivo/uniseg"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // --- ANSI to SVG ---------------------------------------------------------
@@ -204,16 +204,16 @@ func parseANSILine(line string) []svgCell {
 			i = j + 1
 			continue
 		}
-		// Consume one grapheme cluster so emoji and combining marks stay whole.
-		cluster, rest, _, _ := uniseg.FirstGraphemeClusterInString(string(runes[i:]), -1)
-		_ = rest
+		// Consume one grapheme cluster so emoji and combining marks stay whole,
+		// measured as termtext and lipgloss measure it.
+		cluster, width := ansi.FirstGraphemeCluster(string(runes[i:]), ansi.GraphemeWidth)
 		if cluster == "" {
 			cluster = string(runes[i])
 		}
 		current.fg, current.bg = state.fg, state.bg
 		current.bold, current.italic, current.strikethrough = state.bold, state.italic, state.strikethrough
 		current.text += cluster
-		current.width += uniseg.StringWidth(cluster)
+		current.width += width
 		i += len([]rune(cluster))
 	}
 	flush()

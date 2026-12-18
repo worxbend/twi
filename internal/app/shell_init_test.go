@@ -150,7 +150,7 @@ func TestRunClientWithoutTerminalPrintsOneFrameAndClosesClient(t *testing.T) {
 	client := livechattest.NewFake(1)
 	var out bytes.Buffer
 
-	if err := RunClientWithOptions(&out, cfg, client, ClientOptions{}); err != nil {
+	if err := RunClientWithOptions(&out, cfg.Shell(), client, ClientOptions{}); err != nil {
 		t.Fatalf("RunClientWithOptions error = %v", err)
 	}
 
@@ -163,7 +163,7 @@ func TestRunClientWithoutTerminalPrintsOneFrameAndClosesClient(t *testing.T) {
 }
 
 func TestRunClientRejectsNilClient(t *testing.T) {
-	err := RunClientWithOptions(&bytes.Buffer{}, config.Default(), nil, ClientOptions{})
+	err := RunClientWithOptions(&bytes.Buffer{}, defaultShell(), nil, ClientOptions{})
 
 	if err == nil || err.Error() != "missing chat client" {
 		t.Fatalf("error = %v, want missing chat client", err)

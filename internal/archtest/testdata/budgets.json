@@ -4,11 +4,12 @@
     "package-lines:internal/app": 10922,
     "test-coupling:internal/app.direct_model_constructions": 107,
     "test-coupling:internal/app.harness_channel_reach": 78,
-    "test-coupling:internal/app.harness_model_reach": 525,
+    "test-coupling:internal/app.harness_model_reach": 520,
     "type-fields:internal/automation.Record": 35,
     "type-fields:internal/twitch.ChatMessage": 21,
     "type-fields:internal/twitch.ModerationEvent": 21,
-    "type-fields:internal/twitch.UserNotice": 17
+    "type-fields:internal/twitch.UserNotice": 17,
+    "type-ops:internal/app.shellModel": 298
   },
   "reasons": {
     "file:internal/theme/presets.go": "data table: theme presets stay in one file (plan 4.10; UI-027 rejected the split)"

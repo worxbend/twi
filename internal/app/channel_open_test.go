@@ -61,7 +61,7 @@ func emptyChannelModel(t *testing.T, client livechat.Source) shellModel {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	cfg.Chat.DefaultChannels = nil
-	model := newLiveModelWithClockAndOptions("", cfg, client, nil, ClientOptions{})
+	model := newLiveModelWithClockAndOptions("", cfg.Shell(), client, nil, ClientOptions{})
 	model.width, model.height = 96, 24
 	return model
 }

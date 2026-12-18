@@ -80,7 +80,7 @@ func TestRunMockRunsTheShellOnItsLifetime(t *testing.T) {
 	parent := context.WithValue(context.Background(), lifetimeKey{}, "parent")
 	recorder := &recordingTerminal{}
 
-	if err := runMock(&bytes.Buffer{}, config.Default(), ClientOptions{Context: parent}, recorder.terminal()); err != nil {
+	if err := runMock(&bytes.Buffer{}, defaultShell(), ClientOptions{Context: parent}, recorder.terminal()); err != nil {
 		t.Fatalf("runMock error = %v", err)
 	}
 

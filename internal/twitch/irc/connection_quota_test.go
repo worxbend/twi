@@ -44,7 +44,7 @@ func TestIRCAuthNoticeDefersToConfiguredRecovery(t *testing.T) {
 	for _, refreshAvailable := range []bool{false, true} {
 		t.Run(fmt.Sprint(refreshAvailable), func(t *testing.T) {
 			session := newManagedSession("reader", "oauth:old", nil, nil, nil)
-			client := &Client{now: time.Now}
+			client := &Client{now: time.Now, logger: noDebugLog{}}
 			if refreshAvailable {
 				client.recovery = authRecovery{refresh: func(context.Context, time.Time) (auth.RefreshResult, error) {
 					return auth.RefreshResult{}, nil

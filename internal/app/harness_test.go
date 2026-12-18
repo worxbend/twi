@@ -47,7 +47,7 @@ func newHarness(t testing.TB, model shellModel) *shellHarness {
 
 func newMockHarness(t testing.TB, channel string, cfg config.Config, clock reveal.Clock) *shellHarness {
 	t.Helper()
-	return &shellHarness{t: t, m: newMockModelWithClock(channel, cfg, clock)}
+	return &shellHarness{t: t, m: newMockModelWithClock(channel, cfg.Shell(), clock)}
 }
 
 func newLiveHarness(t testing.TB, channel string, cfg config.Config, client livechat.Source) *shellHarness {
@@ -62,7 +62,13 @@ func newLiveHarnessWithClock(t testing.TB, channel string, cfg config.Config, cl
 
 func newLiveHarnessWithOptions(t testing.TB, channel string, cfg config.Config, clock reveal.Clock, opts ClientOptions) *shellHarness {
 	t.Helper()
-	return &shellHarness{t: t, m: newLiveModelWithClockAndOptions(channel, cfg, nil, clock, opts)}
+	return &shellHarness{t: t, m: newLiveModelWithClockAndOptions(channel, cfg.Shell(), nil, clock, opts)}
+}
+
+// newSourceHarness is a live shell on #example over source, built with opts.
+func newSourceHarness(t testing.TB, source livechat.Source, opts ClientOptions) *shellHarness {
+	t.Helper()
+	return &shellHarness{t: t, m: newLiveModelWithClockAndOptions("example", defaultShell(), source, nil, opts)}
 }
 
 // mustShell is the one cast from tea.Model back to shellModel in the app
@@ -392,6 +398,13 @@ func harnessSeedSettled(h *shellHarness, messages []twitch.ChatMessage) {
 
 func harnessSetScroll(h *shellHarness, offset int) {
 	activeChannelState(h.m).timeline.scrollOffset = offset
+}
+
+// harnessUseSource swaps the shell's chat source for source, and its sender
+// for source when it can send, as a live shell built over source has them.
+func harnessUseSource(h *shellHarness, source livechat.Source) {
+	h.m.services.client = source
+	h.m.services.sender, _ = source.(livechat.Sender)
 }
 
 // harnessDropReveals discards the active channel's in-flight reveals, so

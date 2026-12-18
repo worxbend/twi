@@ -32,7 +32,7 @@ func TestDispatchEmitsOnlyMessagesTwiModels(t *testing.T) {
 		{"raw", ":tmi.twitch.tv 372 viewer :motd", []twitch.EventKind{twitch.EventRaw}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			client := &Client{now: func() time.Time { return now }}
+			client := &Client{now: func() time.Time { return now }, logger: noDebugLog{}}
 			var got []twitch.EventKind
 			client.dispatch(nil, func(event twitch.Event) { got = append(got, event.Kind) }, gempir.ParseMessage(tt.raw))
 			if !slices.Equal(got, tt.want) {

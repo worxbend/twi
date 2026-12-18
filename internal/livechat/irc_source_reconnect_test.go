@@ -10,7 +10,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -116,7 +115,7 @@ func TestIRCSourceKeepsHealthyChannelsWhenOneNeverBecomesReady(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		first := newFakeTwitchTransport(8)
 		queue := &transportQueue{transports: []twitch.ChatClient{first}}
-		client, err := NewIRCSource(context.Background(), queue.next, []string{"alpha", "typoo"}, nil, debuglog.Logger{})
+		client, err := NewIRCSource(context.Background(), queue.next, []string{"alpha", "typoo"}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -167,7 +166,7 @@ func TestIRCSourceReconnectsAfterALongOutage(t *testing.T) {
 				return nil, errors.New("dial tcp: network is unreachable")
 			}
 		}
-		client, err := NewIRCSource(context.Background(), factory, []string{"alpha"}, nil, debuglog.Logger{})
+		client, err := NewIRCSource(context.Background(), factory, []string{"alpha"}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

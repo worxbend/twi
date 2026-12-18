@@ -11,6 +11,7 @@ import (
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/goldentest"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/theme"
@@ -21,15 +22,13 @@ const messageRowGoldenText = "hello chat, how is everyone doing tonight? " +
 	"this line is long enough to wrap at a narrow content width, again and again"
 
 func TestMessageRowStringGolden(t *testing.T) {
-	useUTCLocal(t)
-
 	model := newMockModel("alpha", config.Default())
 	model.frames.lastFrameAt = time.UnixMilli(1600).UTC()
 	var out strings.Builder
 	for _, width := range []int{10, 20, 60} {
 		writeMessageRowGolden(t, &out, model, width)
 	}
-	assertViewGolden(t, filepath.Join("testdata", "message_row_string.golden"), out.String())
+	goldentest.Assert(t, filepath.Join("testdata", "message_row_string.golden"), out.String())
 }
 
 func writeMessageRowGolden(t *testing.T, out *strings.Builder, model shellModel, width int) {

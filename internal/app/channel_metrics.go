@@ -7,7 +7,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
-	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -99,7 +98,7 @@ func isOwnChannel(channel, username string) bool {
 func debugChannelMetricsFailed(m shellModel, kind string, err error) {
 	m.debugLogger.Log(context.Background(), debugEventChannelMetricsPollFailed,
 		slog.String("kind", kind),
-		debuglog.Err(debugKeyError, err),
+		slog.Any(debugKeyError, err),
 	)
 }
 

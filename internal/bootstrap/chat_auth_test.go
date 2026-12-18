@@ -206,8 +206,9 @@ func TestRotatedTokensAreRedactedFromDebugLog(t *testing.T) {
 	logger := debuglog.New(&buf, debuglog.Options{Enabled: true, Secrets: []secret.Secret{cfg.Twitch.OAuthToken, cfg.Twitch.RefreshToken}})
 	manager := w.newChatAuth(cfg, credentials.Resolution{}, logger)
 	ircCfg := liveIRCConfig(cfg, manager, newIRCAuth(manager, logger), logger)
-	// irc.NewClient derives its logger like this, before any refresh happens.
-	transportLogger := ircCfg.DebugLogger.WithSecrets(secret.NewSecret(ircCfg.OAuthToken))
+	// irc.NewClient registers its token like this, before any refresh happens.
+	transportLogger := ircCfg.DebugLogger
+	transportLogger.AddSecrets(secret.NewSecret(ircCfg.OAuthToken))
 
 	if _, err := ircCfg.RefreshOAuth(t.Context(), time.Now()); err != nil {
 		t.Fatalf("RefreshOAuth: %v", err)

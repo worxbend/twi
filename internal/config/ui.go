@@ -143,6 +143,26 @@ func (c Config) Identity() SessionIdentity {
 	return SessionIdentity{Login: c.Twitch.Username, Channels: slices.Clone(c.Chat.DefaultChannels)}
 }
 
+// ShellSettings is all the chat shell reads from a Config: the UI
+// preferences, the session identity, the per-channel scrollback and whether
+// the debug log records. It holds no credential, so the shell never holds a
+// token, a client secret or the config path.
+type ShellSettings struct {
+	UI       UIPreferences
+	Identity SessionIdentity
+	// ScrollbackLimit is Chat.ScrollbackLimit; nonpositive values use
+	// DefaultScrollbackLimit.
+	ScrollbackLimit int
+	// DebugLog is Debug.Enabled: the status bar shows that the session is
+	// being recorded to the debug log.
+	DebugLog bool
+}
+
+// Shell returns the settings of c the chat shell reads.
+func (c Config) Shell() ShellSettings {
+	return ShellSettings{UI: c.UI, Identity: c.Identity(), ScrollbackLimit: c.Chat.ScrollbackLimit, DebugLog: c.Debug.Enabled}
+}
+
 // PreferencesFile saves UI preferences to the config file at Config.Path.
 // A save rewrites only the UI preference keys. Every other line, channels,
 // account and credentials included, stays as the file has it, so a one-off

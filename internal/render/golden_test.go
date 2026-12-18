@@ -1,19 +1,16 @@
 package render
 
 import (
-	"flag"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/goldentest"
 	"github.com/worxbend/twi/internal/twitch"
 )
-
-var updateGolden = flag.Bool("update", false, "rewrite testdata goldens from the current renderer")
 
 const rowsGoldenPath = "testdata/rows.golden"
 
@@ -38,7 +35,6 @@ type goldenFixture struct {
 //
 //	go test ./internal/render -run TestRowsGolden -update
 func TestRowsGolden(t *testing.T) {
-	useUTCLocal(t)
 	var out strings.Builder
 	for _, layout := range []display.LayoutMode{display.LayoutInline, display.LayoutGrouped, display.LayoutCompact} {
 		for _, width := range []int{8, 24, 40, 80} {
@@ -48,7 +44,7 @@ func TestRowsGolden(t *testing.T) {
 			}
 		}
 	}
-	assertGolden(t, rowsGoldenPath, out.String())
+	goldentest.Assert(t, rowsGoldenPath, out.String())
 }
 
 // TestRowsFitRequestedWidth pins the UI-023 width budget: every layout, every
@@ -219,49 +215,10 @@ func goldenRef(ref twitch.AssetRef) string {
 	return fmt.Sprintf(" ref=%s:%s:%s", ref.Kind, ref.ID, ref.URL)
 }
 
-// useUTCLocal pins time.Local for the test, because timestampText formats in
-// the local zone. Render tests do not run in parallel, so the swap is safe.
-func useUTCLocal(t *testing.T) {
-	t.Helper()
-	saved := time.Local
+// TestMain pins time.Local to UTC for every test, because timestampText
+// formats in the local zone and the golden holds UTC times. It is set once
+// before any test runs, so no test swaps it under another.
+func TestMain(m *testing.M) {
 	time.Local = time.UTC
-	t.Cleanup(func() { time.Local = saved })
-}
-
-func assertGolden(t *testing.T, path, got string) {
-	t.Helper()
-	if *updateGolden {
-		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
-			t.Fatalf("write golden %s: %v", path, err)
-		}
-		return
-	}
-	want, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read golden %s: %v (create it with -update)", path, err)
-	}
-	if got == string(want) {
-		return
-	}
-	line, gotLine, wantLine := firstDifferentLine(got, string(want))
-	t.Fatalf("%s differs at line %d\n got: %s\nwant: %s\nregenerate with -update only for a deliberate render change", path, line, gotLine, wantLine)
-}
-
-func firstDifferentLine(got, want string) (line int, gotLine, wantLine string) {
-	gotLines := strings.Split(got, "\n")
-	wantLines := strings.Split(want, "\n")
-	for i := range max(len(gotLines), len(wantLines)) {
-		gotLine, wantLine = lineAt(gotLines, i), lineAt(wantLines, i)
-		if gotLine != wantLine {
-			return i + 1, gotLine, wantLine
-		}
-	}
-	return 0, "", ""
-}
-
-func lineAt(lines []string, i int) string {
-	if i < len(lines) {
-		return lines[i]
-	}
-	return "<missing>"
+	m.Run()
 }

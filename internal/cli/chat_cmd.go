@@ -121,7 +121,7 @@ func (r *runner) runMockChatContext(ctx context.Context, cfg config.Config, stdo
 		slog.Bool("mock", true),
 		slog.Int("channel_count", len(cfg.Chat.DefaultChannels)),
 	)
-	if err := shellExit(app.RunMockWithOptions(stdout, cfg, r.withNotifier(app.ClientOptions{DebugLogger: logger, Context: ctx, Preferences: cfg.PreferencesFile()}))); err != nil {
+	if err := shellExit(app.RunMockWithOptions(stdout, cfg.Shell(), r.withNotifier(app.ClientOptions{DebugLogger: logger, Context: ctx, Preferences: cfg.PreferencesFile()}))); err != nil {
 		newChatSessionLog(cfg, logger, stderr).shellFailed(ctx, "mock chat", err)
 		return exitInternal
 	}

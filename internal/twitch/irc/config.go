@@ -2,13 +2,26 @@ package irc
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
-	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/sendquota"
 )
+
+// DebugLogger is the debug log the client writes curated records to, and
+// the redaction the client adds each token it learns to; debuglog.Logger is
+// the one twi passes. A nil one logs nothing.
+type DebugLogger interface {
+	Log(ctx context.Context, event string, attrs ...slog.Attr)
+	AddSecrets(secrets ...secret.Secret)
+}
+
+type noDebugLog struct{}
+
+func (noDebugLog) Log(context.Context, string, ...slog.Attr) {}
+func (noDebugLog) AddSecrets(...secret.Secret)               {}
 
 // Config contains the credentials and channels needed to open a Twitch IRC
 // session. OAuthToken must be an IRC token with the oauth: prefix.
@@ -35,7 +48,7 @@ type Config struct {
 	Channels    []string
 	Buffer      int
 	Now         func() time.Time
-	DebugLogger debuglog.Logger
+	DebugLogger DebugLogger
 	// OnOAuthRefresh is called after a successful auth refresh and before the
 	// replacement IRC session connects. Callback errors are reported as
 	// redacted warnings and do not prevent reconnect with the refreshed token.

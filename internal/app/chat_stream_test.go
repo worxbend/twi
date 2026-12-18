@@ -182,7 +182,7 @@ func TestStreamCommandsExitImmediatelyOnLifetimeCancel(t *testing.T) {
 		}
 		lifetime, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		model := newLiveModelWithClockAndOptions("alpha", config.Default(), client, nil, ClientOptions{})
+		model := newLiveModelWithClockAndOptions("alpha", defaultShell(), client, nil, ClientOptions{})
 		model.lifetime = lifetime
 
 		cmds := []struct {
@@ -299,7 +299,7 @@ func newBatchPinModel() shellModel {
 	cfg := config.Default()
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
-	model := newShellModel("alpha", cfg, clock)
+	model := newShellModel("alpha", cfg.Shell(), clock)
 	model.width = 120
 	model.height = 40
 	model.frames.lastFrameAt = clock.now

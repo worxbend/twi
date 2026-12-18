@@ -40,7 +40,9 @@ type shellModel struct {
 // twitchServices is the Twitch wiring injected once when the shell is built.
 // A nil field leaves that feature off, which is how `twi chat --mock` runs.
 type twitchServices struct {
-	client         livechat.Source
+	client livechat.Source
+	// sender is ClientOptions.Sender, else client when it can send.
+	sender         livechat.Sender
 	systemNotifier SystemNotifier
 	// A nil session, or a nil port inside it, switches broadcast features off.
 	broadcast *broadcast.Session
@@ -48,7 +50,7 @@ type twitchServices struct {
 
 var _ tea.Model = shellModel{}
 
-// shellSettings is the shell's config with no credential, unlike config.Config.
+// shellSettings is what the shell keeps of its config.ShellSettings.
 type shellSettings struct {
 	prefs    config.UIPreferences
 	identity config.SessionIdentity
@@ -57,35 +59,34 @@ type shellSettings struct {
 }
 
 // newShellModel builds the shared mock and live shell so one display setting cannot be missed.
-func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellModel {
-	animationConfig := animationConfigFor(cfg.UI.AnimationMode)
-	channels := newChannelStateSet(
-		configuredChannels(channel, cfg.Chat.DefaultChannels),
-		animationConfig,
-		clock,
-		cfg.Chat.ScrollbackLimit,
-	)
+func newShellModel(channel string, shell config.ShellSettings, clock reveal.Clock) shellModel {
+	animationConfig := animationConfigFor(shell.UI.AnimationMode)
+	channels := newChannelStateSet(configuredChannels(channel, shell.Identity.Channels), animationConfig, clock, shell.ScrollbackLimit)
+	var now func() time.Time // nil throttles notifications on the wall clock
+	if clock != nil {
+		now = clock.Now
+	}
 	model := shellModel{
 		lifetime:       context.Background(),
 		channels:       channels,
-		settings:       shellSettings{prefs: cfg.UI, identity: cfg.Identity()},
-		notifications:  widget.NewSystemNotifications(clock),
+		settings:       shellSettings{prefs: shell.UI, identity: shell.Identity},
+		notifications:  widget.NewSystemNotifications(now),
 		channelOpMu:    new(sync.Mutex),
 		motion:         motionSetting{config: animationConfig},
-		mouseEnabled:   cfg.UI.EnableMouse,
-		showAvatars:    cfg.UI.AvatarMode.ShowsAvatars(),
-		debugRecording: cfg.Debug.Enabled,
+		mouseEnabled:   shell.UI.EnableMouse,
+		showAvatars:    shell.UI.AvatarMode.ShowsAvatars(),
+		debugRecording: shell.DebugLog,
 		display: displayState{
-			messageLayout:   display.NormalizeLayoutMode(string(cfg.UI.MessageLayout)),
-			badgeMode:       display.NormalizeBadgeMode(string(cfg.UI.BadgeMode)),
-			highlightEmotes: cfg.UI.HighlightEmotes,
-			fullUsername:    cfg.UI.FullUsername,
+			messageLayout:   display.NormalizeLayoutMode(string(shell.UI.MessageLayout)),
+			badgeMode:       display.NormalizeBadgeMode(string(shell.UI.BadgeMode)),
+			highlightEmotes: shell.UI.HighlightEmotes,
+			fullUsername:    shell.UI.FullUsername,
 		},
 		ticks:   new(tickScheduleState),
 		helpBar: new(helpMemo),
 		panes: paneState{
-			sidebarWidthOverride:  cfg.UI.SidebarWidth,
-			activityWidthOverride: cfg.UI.ActivityWidth,
+			sidebarWidthOverride:  shell.UI.SidebarWidth,
+			activityWidthOverride: shell.UI.ActivityWidth,
 		},
 		activity:        widget.NewActivityLog(),
 		width:           defaultShellWidth,
@@ -93,13 +94,13 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 		focus:           focusChat,
 		terminalFocused: true,
 	}
-	setTheme(&model, theme.Resolve(cfg.UI.ThemeName, theme.Palette(cfg.UI.ThemeCustom)))
+	setTheme(&model, theme.Resolve(shell.UI.ThemeName, theme.Palette(shell.UI.ThemeCustom)))
 	stampUpdate(&model)
 	return model
 }
 
-func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client livechat.Source, clock reveal.Clock, opts ClientOptions) shellModel {
-	model := newShellModel(channel, cfg, clock)
+func newLiveModelWithClockAndOptions(channel string, shell config.ShellSettings, client livechat.Source, clock reveal.Clock, opts ClientOptions) shellModel {
+	model := newShellModel(channel, shell, clock)
 	active := model.channels.activeState()
 	active.status = livechat.ConnectionState{
 		Status:  livechat.ConnectionConnecting,
@@ -112,8 +113,13 @@ func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client l
 	if opts.SourceDetail != "" {
 		model.sourceDetail = opts.SourceDetail
 	}
+	sender := opts.Sender
+	if sender == nil {
+		sender, _ = client.(livechat.Sender)
+	}
 	model.services = twitchServices{
 		client:         client,
+		sender:         sender,
 		systemNotifier: opts.SystemNotifier,
 		broadcast:      opts.Broadcast,
 	}
@@ -121,7 +127,7 @@ func newLiveModelWithClockAndOptions(channel string, cfg config.Config, client l
 	model.emotes.emoteEntries = make(map[string][]assets.EmoteEntry)
 	model.emotes.emoteLoadedID = make(map[string]string)
 	model.emotes.emotePendingID = make(map[string]string)
-	model.debugLogger = opts.DebugLogger
+	model.debugLogger = debugLog{opts.DebugLogger}
 	model.recorder = opts.Recorder
 	model.settings.saving = widget.NewPreferenceSaving(opts.Preferences)
 	return model

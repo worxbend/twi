@@ -6,9 +6,10 @@
 //
 // _test.go files are budgeted. A test file may have 800 lines, and the
 // function, parameter, method and field budgets apply to test code as they
-// do to production code. Only the per-package line total counts non-test
-// files alone. A task that adds or grows test code past a budget therefore
-// needs a budgets.json entry, written by re-running the ratchet at merge time.
+// do to production code. Only the per-package line total, and the package
+// functions a type's operation count includes, count non-test files alone. A
+// task that adds or grows test code past a budget therefore needs a
+// budgets.json entry, written by re-running the ratchet at merge time.
 //
 // A measurement over its budget needs an entry in testdata/budgets.json and
 // fails once it grows past that entry: split the code rather than raise the
@@ -56,6 +57,7 @@ const (
 	funcLinesBudget     = 60   // [func] FuncDecl body, closing brace line minus opening brace line
 	paramsBudget        = 5    // [params] parameters, receiver excluded; ctx counts
 	typeMethodsBudget   = 25   // [type-methods] distinct method names per named type
+	typeOpsBudget       = 60   // [type-ops] type-methods plus the non-test package functions whose first parameter is T or *T, per struct type
 	typeFieldsBudget    = 15   // [type-fields] struct fields; an embedded field counts 1
 	packageLinesBudget  = 3750 // [package-lines] non-test lines per directory
 )
@@ -194,21 +196,31 @@ func long() {
 	_ = 1
 	_ = 2
 }
+
+func fill(b *box[int], n int) {}
+
+type name string
+
+func (n name) String() string { return string(n) }
 `
 	const twin = "package demo\n\nfunc (b *box[T]) get(x, y int, rest ...string) T { return b.v }\n"
 	const xtest = "package demo_test\n\nfunc TestDemo(t *testing.T) {\n}\n"
+	const helper = "package demo\n\nfunc empty(b box[int]) {}\n"
 	got := measureSources(t, map[string]string{
 		"internal/demo/demo.go":       src,
 		"internal/demo/demo_other.go": twin,
 		"internal/demo/demo_test.go":  xtest,
+		"internal/demo/box_test.go":   helper,
 	})
 	want := map[string]measurement{
 		"file:internal/demo/demo.go":         {strings.Count(src, "\n"), fileLinesBudget},
 		"file:internal/demo/demo_test.go":    {strings.Count(xtest, "\n"), testFileLinesBudget},
+		"file:internal/demo/box_test.go":     {strings.Count(helper, "\n"), testFileLinesBudget},
 		"package-lines:internal/demo":        {strings.Count(src+twin, "\n"), packageLinesBudget},
 		"type-fields:internal/demo.wide":     {3, typeFieldsBudget},
 		"type-fields:internal/demo.box":      {1, typeFieldsBudget},
 		"type-methods:internal/demo.box":     {1, typeMethodsBudget},
+		"type-ops:internal/demo.box":         {2, typeOpsBudget},
 		"func:internal/demo.(*box).get":      {2, funcLinesBudget},
 		"params:internal/demo.(*box).get":    {3, paramsBudget},
 		"func:internal/demo.long":            {3, funcLinesBudget},
@@ -220,13 +232,17 @@ func long() {
 			t.Errorf("%s = %+v, want %+v", key, got[key], w)
 		}
 	}
+	// name is not a struct, so its method is no type operation.
+	if m, ok := got["type-ops:internal/demo.name"]; ok {
+		t.Errorf("type-ops:internal/demo.name = %+v, want no measurement", m)
+	}
 }
 
 // TestBudgetEngine runs the measurements and the ratchet on synthetic input,
 // so a broken engine cannot pass silently against the real tree.
 func TestBudgetEngine(t *testing.T) {
 	t.Parallel()
-	t.Run("measures lines, fields, methods and params", func(t *testing.T) {
+	t.Run("measures lines, fields, methods, operations and params", func(t *testing.T) {
 		t.Parallel()
 		assertBudgetEngineMeasures(t)
 	})
@@ -375,16 +391,21 @@ func writeBudgetFile(name string, file budgetFile) error {
 	return os.WriteFile(name, append(data, '\n'), 0o644)
 }
 
-// collector accumulates measurements across files. Method counts need every
-// file of a package first, so they are added by finish.
+// collector accumulates measurements across files. Method and operation
+// counts need every file of a package first, so they are added by finish.
 type collector struct {
 	fset     *token.FileSet
 	measured measurements
 	methods  map[string]map[string]bool // type-methods key -> distinct method names
+	funcs    map[string]map[string]bool // "scope.T" -> non-test package functions whose first parameter is T or *T
+	structs  map[string]bool            // "scope.T" of every struct type declaration
 }
 
 func newCollector() *collector {
-	return &collector{fset: token.NewFileSet(), measured: measurements{}, methods: map[string]map[string]bool{}}
+	return &collector{
+		fset: token.NewFileSet(), measured: measurements{}, methods: map[string]map[string]bool{},
+		funcs: map[string]map[string]bool{}, structs: map[string]bool{},
+	}
 }
 
 func (c *collector) measureTree(root string) error {
@@ -436,6 +457,9 @@ func (c *collector) measureFile(rel string, file *ast.File) {
 		switch decl := decl.(type) {
 		case *ast.FuncDecl:
 			c.measureFunc(scope, decl)
+			if !strings.HasSuffix(rel, "_test.go") {
+				c.addOperand(scope, decl)
+			}
 		case *ast.GenDecl:
 			c.measureStructs(scope, decl)
 		}
@@ -464,6 +488,7 @@ func (c *collector) measureStructs(scope string, decl *ast.GenDecl) {
 	for _, spec := range decl.Specs {
 		typeSpec := spec.(*ast.TypeSpec) // go/ast: every spec of a type GenDecl is a TypeSpec
 		if structType, ok := typeSpec.Type.(*ast.StructType); ok {
+			c.structs[scope+"."+typeSpec.Name.Name] = true
 			c.measured.keepLargest("type-fields:"+scope+"."+typeSpec.Name.Name,
 				structType.Fields.NumFields(), typeFieldsBudget)
 		}
@@ -479,9 +504,32 @@ func (c *collector) addMethod(key, name string) {
 	c.methods[key][name] = true
 }
 
+// addOperand counts a package function whose first parameter is T or *T as
+// an operation of T, the same as a method (ADR 0011 C6): moving a method to
+// a function that takes the type does not take it off the type.
+func (c *collector) addOperand(scope string, decl *ast.FuncDecl) {
+	if decl.Recv != nil || decl.Type.Params.NumFields() == 0 {
+		return
+	}
+	typ, _ := receiver(decl.Type.Params.List[0].Type)
+	key := scope + "." + typ
+	if c.funcs[key] == nil {
+		c.funcs[key] = map[string]bool{}
+	}
+	c.funcs[key][decl.Name.Name] = true
+}
+
+// finish adds the counts that need every file: methods per type, and the
+// operations of each struct type declared in the package.
 func (c *collector) finish() measurements {
 	for key, names := range c.methods {
 		c.measured.keepLargest(key, len(names), typeMethodsBudget)
+	}
+	for typ := range c.structs {
+		ops := len(c.methods["type-methods:"+typ]) + len(c.funcs[typ])
+		if ops > 0 {
+			c.measured.keepLargest("type-ops:"+typ, ops, typeOpsBudget)
+		}
 	}
 	return c.measured
 }

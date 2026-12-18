@@ -83,7 +83,7 @@ func TestSidebarKeepsTheSelectedChannelVisible(t *testing.T) {
 	for i := range cfg.Chat.DefaultChannels {
 		cfg.Chat.DefaultChannels[i] = fmt.Sprintf("channel%d", i)
 	}
-	h := newHarness(t, newShellModel("channel0", cfg, nil))
+	h := newHarness(t, newShellModel("channel0", cfg.Shell(), nil))
 	h.resize(120, 40)
 	h.m.panes.sidebarSelected = selected
 

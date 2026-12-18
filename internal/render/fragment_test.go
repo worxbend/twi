@@ -6,7 +6,6 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -113,7 +112,7 @@ func TestRowWidthMatchesPrintedWidthWithControls(t *testing.T) {
 	var plain string
 	for _, row := range rows {
 		plain += row.Plain()
-		printed := uniseg.StringWidth(ansi.Strip(row.TerminalString()))
+		printed := ansi.StringWidth(row.TerminalString())
 		if got := row.Width(); got != printed {
 			t.Fatalf("Row.Width() = %d, printed width = %d\nplain: %q\nstyled: %q",
 				got, printed, row.Plain(), row.TerminalString())

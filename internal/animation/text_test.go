@@ -6,9 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rivo/uniseg"
-
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 const (
@@ -42,7 +41,7 @@ func TestTextFramePreservesDisplayWidthAcrossFrames(t *testing.T) {
 
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
-			if got := uniseg.StringWidth(testCase.text); got != testCase.width {
+			if got := termtext.Width(testCase.text); got != testCase.width {
 				t.Fatalf("fixture width = %d, want %d", got, testCase.width)
 			}
 			for _, effect := range []TextEffect{EffectNone, EffectTypewriter, EffectGradientWave, EffectShimmer} {
@@ -169,7 +168,7 @@ func TestShimmerSweepsAHighlightAndRests(t *testing.T) {
 
 	highlighted := 0
 	resting := 0
-	for step := 0; step < uniseg.StringWidth(text)+shimmerRest; step++ {
+	for step := 0; step < termtext.Width(text)+shimmerRest; step++ {
 		cells := TextFrame(text, cfg, time.Duration(step)*cfg.Step)
 		if textPlain(cells) != text {
 			t.Fatalf("shimmer altered the text at step %d: %q", step, textPlain(cells))
@@ -198,7 +197,7 @@ func TestBounceTravelsBothWaysAndLeavesATrail(t *testing.T) {
 	for step := range 24 {
 		cells := TextFrame("◆", cfg, time.Duration(step)*cfg.Step)
 		plain := textPlain(cells)
-		positions = append(positions, uniseg.StringWidth(plain[:strings.Index(plain, "◆")]))
+		positions = append(positions, termtext.Width(plain[:strings.Index(plain, "◆")]))
 		if strings.Count(plain, "◆") > 1 {
 			trailed = true
 		}

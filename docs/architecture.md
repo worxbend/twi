@@ -68,7 +68,7 @@ support package; production code must not import it.
 | `internal/assets` | Presentation | L3 | Emote metadata index for autocomplete. |
 | `internal/notify` | Presentation | L3 | Desktop notifications. The shell decides the text and reaches this package through its `SystemNotifier` port. |
 | `internal/chatservice` | Chat | L2 | Live transport sessions: readiness, bounded ingestion, reconnect, gap accounting. |
-| `internal/livechat` | Chat | L2 | Source and Sender ports the UI reads and sends through, the optional source capabilities the UI discovers by type assertion (`ChannelJoiner`, `ModerationSource`, `Reconnector` and the like), plus the adapters over chatservice and local history. |
+| `internal/livechat` | Chat | L2 | Source and Sender ports the UI reads and sends through, the optional source capabilities the UI discovers by type assertion (`ChannelJoiner`, `ModerationSource`, `Reconnector` and the like), plus the adapters over chatservice and local history. The shell sends through the `Sender` its options carry (the acknowledged Helix sender under `--allow-send`), else through the source when it is a `Sender`. |
 | `internal/twitch` | Chat | L1 | Chat domain model and the ports through which twi reaches Twitch. |
 | `internal/twitch/irc` | Chat | L3 | IRC adapter: twi's own managed session, with go-twitch-irc as its message parser. |
 | `internal/twitch/eventsub` | Chat | L3 | EventSub WebSocket chat reader. |
@@ -121,7 +121,7 @@ The app consumes normalized messages and app-facing interfaces. It does not impo
 
 ## Message Flow
 
-Live chat starts in `internal/cli`, which loads config, resolves credentials, and validates OAuth when reachable. It takes the IRC transport and the Twitch API and asset clients from the `cli.Dependencies` that `internal/bootstrap` builds, then hands app-facing options to `internal/app`.
+Live chat starts in `internal/cli`, which loads config, resolves credentials, and validates OAuth when reachable. It takes the IRC transport and the Twitch API and asset clients from the `cli.Dependencies` that `internal/bootstrap` builds, then hands `internal/app` the credential-free `config.ShellSettings` (`Config.Shell()`) and app-facing options.
 
 `internal/twitch/irc` converts IRC callbacks into normalized chat messages, notices, moderation events, room state, connection state, and send results. Raw tags are retained for redacted diagnostics, not for main chat rendering.
 
@@ -149,7 +149,7 @@ Saved credentials are Unix-only. The restrictive credential file uses a private 
 
 ## Debug Flow
 
-Debug logs are JSON lines written only when explicitly enabled. Callers send curated fields through `internal/debuglog`; auth, config, storage, transport, asset, and render code must not dump raw private data. Debug-log files are opened by `debuglog.OpenFile` (`internal/debuglog/file.go`), which refuses a symlink at the final path, a non-regular file, and a file group or other may access, before writing; `internal/cli` only picks the path and the secrets to redact.
+Debug logs are JSON lines written only when explicitly enabled. Callers send curated fields through `internal/debuglog`; auth, config, storage, transport, asset, and render code must not dump raw private data. `internal/app`, `internal/livechat` and `internal/twitch/irc` do not import it: each logs through its own `DebugLogger` interface, which a nil logger turns into a no-op, and `internal/cli` and `internal/bootstrap` pass the `debuglog.Logger`. Debug-log files are opened by `debuglog.OpenFile` (`internal/debuglog/file.go`), which refuses a symlink at the final path, a non-regular file, and a file group or other may access, before writing; `internal/cli` only picks the path and the secrets to redact.
 
 ## Extension Points
 

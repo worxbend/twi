@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/chatservice"
-	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/twitch"
 	"github.com/worxbend/twi/internal/twitch/twitchtest"
 )
@@ -34,7 +33,7 @@ func TestSharedIRCServiceReconnectReplaysRuntimeChannels(t *testing.T) {
 			}
 			return second, nil
 		}
-		client, err := NewIRCSource(t.Context(), factory, []string{"alpha"}, nil, debuglog.Logger{})
+		client, err := NewIRCSource(t.Context(), factory, []string{"alpha"}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -124,7 +123,7 @@ func TestSharedIRCServiceStartsWithChannelPicker(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		reader := newFakeTwitchTransport(8)
-		client, err := NewIRCSource(t.Context(), func(context.Context) (twitch.ChatClient, error) { return reader, nil }, nil, nil, debuglog.Logger{})
+		client, err := NewIRCSource(t.Context(), func(context.Context) (twitch.ChatClient, error) { return reader, nil }, nil, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -162,7 +161,7 @@ func TestSharedSourceCloseCancelsBlockedManualReconnect(t *testing.T) {
 			}
 			return blocked, nil
 		}
-		source, err := NewIRCSource(t.Context(), factory, []string{"alpha"}, nil, debuglog.Logger{})
+		source, err := NewIRCSource(t.Context(), factory, []string{"alpha"}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -404,7 +403,7 @@ func TestIRCRejoinPanicBecomesConnectionFailure(t *testing.T) {
 			}
 			return replacement, nil
 		}
-		client, err := NewIRCSource(t.Context(), factory, []string{"alpha"}, nil, debuglog.Logger{})
+		client, err := NewIRCSource(t.Context(), factory, []string{"alpha"}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

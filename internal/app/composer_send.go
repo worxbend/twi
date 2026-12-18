@@ -35,7 +35,7 @@ func queueComposerSend(m *shellModel) tea.Cmd {
 		}
 		return nil
 	}
-	if _, canSend := m.services.client.(livechat.Sender); !canSend {
+	if m.services.sender == nil {
 		state.sending.report(composerSendFailed, "send unavailable for this chat source")
 		return nil
 	}
@@ -59,7 +59,7 @@ func queueComposerSend(m *shellModel) tea.Cmd {
 	state.composer.clearDraft()
 	state.composer.replyTo = nil
 	state.sending.report(composerSendQueued, fmt.Sprintf("queued for #%s", channel))
-	debugSendQueued(*m, state.sending.queue[len(state.sending.queue)-1])
+	debugSend(*m, debugEventSendQueued, state.sending.queue[len(state.sending.queue)-1])
 	return startNextComposerSend(m, state)
 }
 
@@ -82,9 +82,9 @@ func startNextComposerSend(m *shellModel, state *channelState) tea.Cmd {
 	if next.Action {
 		state.sending.feedback = "sending action to #" + next.Channel
 	}
-	debugSendStart(*m, next)
-	client, canSend := m.services.client.(livechat.Sender)
-	if !canSend {
+	debugSend(*m, debugEventSendStart, next)
+	sender := m.services.sender
+	if sender == nil {
 		return func() tea.Msg {
 			return composerSendCompletedMsg{id: next.ID, err: fmt.Errorf("send unavailable for this chat source")}
 		}
@@ -100,7 +100,7 @@ func startNextComposerSend(m *shellModel, state *channelState) tea.Cmd {
 		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
 
-		result, err := client.Send(ctx, req)
+		result, err := sender.Send(ctx, req)
 		return composerSendCompletedMsg{id: next.ID, result: result, err: err}
 	}
 }

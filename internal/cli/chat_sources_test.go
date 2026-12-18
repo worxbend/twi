@@ -138,25 +138,13 @@ func TestLiveChatAllowSendRedactsSenderRotatedTokens(t *testing.T) {
 }
 
 // The acknowledged Helix sender refuses /me before reaching the delivery
-// service, and ircSendingSource routes every send through it.
+// service.
 func TestAcknowledgedSenderRefusesActions(t *testing.T) {
 	t.Parallel()
-	sender := &acknowledgedSender{}
-	tests := []struct {
-		name   string
-		source livechat.Sender
-	}{
-		{name: "acknowledged sender", source: sender},
-		{name: "irc sending source", source: &ircSendingSource{sender: sender}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result, err := tt.source.Send(t.Context(), livechat.SendRequest{Channel: "alpha", Text: "waves", Action: true})
+	result, err := (&acknowledgedSender{}).Send(t.Context(), livechat.SendRequest{Channel: "alpha", Text: "waves", Action: true})
 
-			if err == nil || err.Error() != "acknowledged Helix sender does not support /me actions" || result != (livechat.SendResult{}) {
-				t.Fatalf("Send(action) = %+v, %v; want empty result and the /me refusal", result, err)
-			}
-		})
+	if err == nil || err.Error() != "acknowledged Helix sender does not support /me actions" || result != (livechat.SendResult{}) {
+		t.Fatalf("Send(action) = %+v, %v; want empty result and the /me refusal", result, err)
 	}
 }
 
@@ -291,7 +279,7 @@ func newClosingDelivery(t *testing.T, closed *int) *producer.Service {
 	return delivery
 }
 
-func TestAcknowledgedSenderCloseNilSafeAndWrappers(t *testing.T) {
+func TestAcknowledgedSenderCloseIsNilSafeAndOnce(t *testing.T) {
 	t.Parallel()
 	var nilSender *acknowledgedSender
 	if err := nilSender.Close(); err != nil {
@@ -300,32 +288,48 @@ func TestAcknowledgedSenderCloseNilSafeAndWrappers(t *testing.T) {
 	if err := (&acknowledgedSender{}).Close(); err != nil {
 		t.Fatalf("zero acknowledgedSender.Close() = %v", err)
 	}
-
-	var hClosed, sClosed, iClosed int
-	hSource := &historySendingSource{acknowledgedSender: &acknowledgedSender{delivery: newClosingDelivery(t, &hClosed)}}
-	sSource := &serviceSendingSource{acknowledgedSender: &acknowledgedSender{delivery: newClosingDelivery(t, &sClosed)}}
-	iSource := &ircSendingSource{sender: &acknowledgedSender{delivery: newClosingDelivery(t, &iClosed)}}
-	if err := errors.Join(hSource.Close(), sSource.Close(), iSource.Close()); err != nil {
-		t.Fatalf("wrapper Close = %v", err)
-	}
-	if hClosed != 1 || sClosed != 1 || iClosed != 1 {
-		t.Fatalf("close counts = (%d, %d, %d), want (1, 1, 1)", hClosed, sClosed, iClosed)
+	closed := 0
+	sender := &acknowledgedSender{delivery: newClosingDelivery(t, &closed)}
+	if err := errors.Join(sender.Close(), sender.Close()); err != nil || closed != 1 {
+		t.Fatalf("Close twice = %v, closed %d times; want nil and once", err, closed)
 	}
 }
 
-func TestWithAcknowledgedSendsClosesSenderWhenSourceIsNotIRC(t *testing.T) {
+// ARCH-5: live IRC chat with --allow-send hands the UI its chat source as
+// is and the acknowledged sender as ClientOptions.Sender, whatever the
+// source is, and closes the sender once the shell has ended.
+func TestLiveChatPassesTheAcknowledgedSender(t *testing.T) {
 	t.Parallel()
+	r := newTestRunner(t, "TWI_TWITCH_CLIENT_ID=client", "TWI_TWITCH_OAUTH_TOKEN=oauth:sessiontoken")
+	r.installValidLiveTokenValidator(t, "viewer")
+	source := livechattest.NewFake(1)
+	r.newChatSource = func(context.Context, config.Config, *runtimeauth.Manager, debuglog.Logger, livechat.Recorder) (livechat.Source, error) {
+		return source, nil
+	}
 	closed := 0
-	r := newTestRunner(t)
 	r.openDelivery = func(context.Context, config.Config, credentials.Resolution, DeliverySettings) (*producer.Service, error) {
 		return newClosingDelivery(t, &closed), nil
 	}
-	var stderr bytes.Buffer
+	var shown livechat.Source
+	var gotOpts app.ClientOptions
+	r.runLiveChat = func(_ io.Writer, _ config.Config, client livechat.Source, opts app.ClientOptions) error {
+		shown, gotOpts = client, opts
+		if closed != 0 {
+			t.Error("the sender closed before the shell ended")
+		}
+		return nil
+	}
 
-	source, code := r.withAcknowledgedSends(t.Context(), livechattest.NewFake(1), sendAccount{cfg: config.Default()}, newChatSessionLog(config.Default(), debuglog.Logger{}, &stderr))
+	run := runCLI(t, r, "chat", "--allow-send", "--config", t.TempDir()+"/missing.toml", "--channel", "someone")
 
-	if source != nil || code != exitUsage || closed != 1 {
-		t.Fatalf("withAcknowledgedSends = %v, %d, closed=%d; want nil, exitUsage, closed=1", source, code, closed)
+	if run.code != 0 {
+		t.Fatalf("code = %d, want 0; stderr=%q", run.code, run.stderr)
+	}
+	if shown != livechat.Source(source) {
+		t.Fatalf("the UI got %T, want the chat source itself", shown)
+	}
+	if _, ok := gotOpts.Sender.(*acknowledgedSender); !ok || closed != 1 {
+		t.Fatalf("Sender = %T, closed %d times; want the acknowledged sender, closed once", gotOpts.Sender, closed)
 	}
 }
 
@@ -364,6 +368,9 @@ func TestHistoryAndServiceChatWireClientOptionsAndCloseSender(t *testing.T) {
 			}
 			if closed != 1 {
 				t.Fatalf("sender closed = %d, want 1", closed)
+			}
+			if _, ok := gotOpts.Sender.(*acknowledgedSender); !ok {
+				t.Fatalf("Sender = %T, want the acknowledged sender", gotOpts.Sender)
 			}
 			if _, ok := gotOpts.SystemNotifier.(stubSystemNotifier); !ok {
 				t.Fatalf("SystemNotifier = %T, want stubSystemNotifier", gotOpts.SystemNotifier)

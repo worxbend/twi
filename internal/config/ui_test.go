@@ -1,8 +1,10 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -125,6 +127,27 @@ func TestIdentityIsTheLoginAndAnIndependentChannelList(t *testing.T) {
 	identity.Channels[0] = "changed"
 	if cfg.Chat.DefaultChannels[0] != "alpha" {
 		t.Fatal("changing Identity().Channels changed the Config")
+	}
+}
+
+// Shell carries what the chat shell reads, and neither a credential nor a
+// file path.
+func TestShellIsTheUIIdentityScrollbackAndDebugFlag(t *testing.T) {
+	cfg := Default()
+	cfg.Path = "/private/config.toml"
+	cfg.Twitch = TwitchConfig{Username: "viewer", OAuthToken: "oauth:shell-secret", RefreshToken: "refresh-secret", ClientID: "client", ClientSecret: "client-secret"}
+	cfg.Chat = ChatSettings{DefaultChannels: []string{"alpha", "beta"}, ScrollbackLimit: 42}
+	cfg.UI.ThemeName = "nord"
+	cfg.Debug = DebugConfig{Enabled: true, LogPath: "/private/debug.log"}
+
+	shell := cfg.Shell()
+
+	want := ShellSettings{UI: cfg.UI, Identity: SessionIdentity{Login: "viewer", Channels: []string{"alpha", "beta"}}, ScrollbackLimit: 42, DebugLog: true}
+	if !reflect.DeepEqual(shell, want) {
+		t.Fatalf("Shell() = %+v, want %+v", shell, want)
+	}
+	if printed := fmt.Sprintf("%#v", shell); strings.Contains(printed, "secret") || strings.Contains(printed, "/private") {
+		t.Fatalf("Shell() carries a credential or a path: %s", printed)
 	}
 }
 

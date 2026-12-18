@@ -17,7 +17,6 @@ import (
 // the next Update must.
 func TestViewIsPureWithoutFrameTicks(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		useUTCLocal(t)
 		cfg := config.Default()
 		cfg.UI.AnimationMode = display.MotionOff
 		h := newLiveHarness(t, "example", cfg, nil)

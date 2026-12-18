@@ -14,6 +14,7 @@ import (
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
+	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -64,14 +65,17 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 		fmt.Fprintf(stderr, "start Twitch IRC chat: %s\n", redactChatError(cfg, err))
 		return exitInternal
 	}
+	var sender livechat.Sender
 	if opts.allowSend {
-		var code exitCode
-		if client, code = r.withAcknowledgedSends(ctx, client, sendAccount{cfg: cfg, status: status, session: account}, session); code != exitOK {
+		acknowledged, code := r.acknowledgedSends(ctx, client, sendAccount{cfg: cfg, status: status, session: account}, session)
+		if acknowledged == nil {
 			return code
 		}
+		defer func() { _ = acknowledged.Close() }()
+		sender = acknowledged
 	}
 	options := r.newLiveClientOptions(cfg, account.Token)
-	options.DebugLogger, options.Context, options.Recorder = logger, ctx, capture
+	options.DebugLogger, options.Context, options.Recorder, options.Sender = logger, ctx, capture, sender
 	if err := r.runLiveChat(stdout, cfg, client, options); err != nil {
 		session.shellFailed(ctx, "live chat", err)
 		return exitInternal

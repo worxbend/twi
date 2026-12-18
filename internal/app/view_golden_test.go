@@ -1,23 +1,14 @@
 package app
 
 import (
-	"flag"
-	"fmt"
-	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/goldentest"
 )
-
-var updateViewGoldens = flag.Bool("update", false, "rewrite testdata/views and testdata/status_line goldens")
-
-// maxReportedDiffLines bounds the mismatch report so a shifted frame does
-// not flood the test log.
-const maxReportedDiffLines = 12
 
 // viewGoldenScene renders one whole frame, ANSI styling stripped.
 type viewGoldenScene struct {
@@ -32,12 +23,10 @@ type viewGoldenScene struct {
 //
 // only for a deliberate visual change, and review the diff.
 func TestViewGolden(t *testing.T) {
-	useUTCLocal(t)
-
 	for _, scene := range viewGoldenScenes() {
 		t.Run(scene.name, func(t *testing.T) {
 			path := filepath.Join("testdata", "views", scene.name+".txt")
-			assertViewGolden(t, path, scene.render(t))
+			goldentest.Assert(t, path, scene.render(t))
 		})
 	}
 }
@@ -130,61 +119,4 @@ func sceneCategoryPicker(t *testing.T) string {
 	loadStreamInfo(&h.m, broadcast.ChannelInfo{GameName: "Software"})
 	h.run(openCategoryPicker(&h.m))
 	return h.view()
-}
-
-func assertViewGolden(t *testing.T, path, got string) {
-	t.Helper()
-	if *updateViewGoldens {
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatalf("MkdirAll(%q) error = %v", filepath.Dir(path), err)
-		}
-		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
-			t.Fatalf("WriteFile(%q) error = %v", path, err)
-		}
-		return
-	}
-	want, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("ReadFile(%q) error = %v (create it with -update)", path, err)
-	}
-	if got != string(want) {
-		t.Fatalf("%s differs (-want +got):\n%s\nregenerate with -update only for a deliberate visual change",
-			path, lineDiff(string(want), got))
-	}
-}
-
-// lineDiff lists the lines that differ between want and got, by line number.
-func lineDiff(want, got string) string {
-	wantLines := strings.Split(want, "\n")
-	gotLines := strings.Split(got, "\n")
-	var report strings.Builder
-	reported := 0
-	for i := range max(len(wantLines), len(gotLines)) {
-		wantLine, gotLine := lineOrMissing(wantLines, i), lineOrMissing(gotLines, i)
-		if wantLine == gotLine {
-			continue
-		}
-		if reported == maxReportedDiffLines {
-			report.WriteString("... more differing lines omitted\n")
-			break
-		}
-		fmt.Fprintf(&report, "line %d:\n- %s\n+ %s\n", i+1, wantLine, gotLine)
-		reported++
-	}
-	return report.String()
-}
-
-func lineOrMissing(lines []string, i int) string {
-	if i < len(lines) {
-		return lines[i]
-	}
-	return "<missing>"
-}
-
-func TestLineDiffReportsOnlyChangedLines(t *testing.T) {
-	got := lineDiff("a\nb\nc", "a\nB\nc\nd")
-	want := "line 2:\n- b\n+ B\nline 4:\n- <missing>\n+ d\n"
-	if got != want {
-		t.Fatalf("lineDiff() = %q, want %q", got, want)
-	}
 }

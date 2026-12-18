@@ -22,20 +22,20 @@ import (
 // optional app services and diagnostics. When stdout is not an interactive
 // terminal, it writes the initial Bubble Tea view and exits so tests and
 // redirected commands do not block waiting for keyboard input.
-func RunMockWithOptions(w io.Writer, cfg config.Config, opts ClientOptions) error {
-	return runMock(w, cfg, opts, processTerminal())
+func RunMockWithOptions(w io.Writer, shell config.ShellSettings, opts ClientOptions) error {
+	return runMock(w, shell, opts, processTerminal())
 }
 
-func runMock(w io.Writer, cfg config.Config, opts ClientOptions, terminal shellTerminal) error {
+func runMock(w io.Writer, shell config.ShellSettings, opts ClientOptions, terminal shellTerminal) error {
 	channel := "mock"
-	if len(cfg.Chat.DefaultChannels) > 0 {
-		channel = cfg.Chat.DefaultChannels[0]
+	if len(shell.Identity.Channels) > 0 {
+		channel = shell.Identity.Channels[0]
 	}
 
-	model := newMockModelWithClock(channel, cfg, nil)
-	model.debugLogger = opts.DebugLogger
+	model := newMockModelWithClock(channel, shell, nil)
+	model.debugLogger = debugLog{opts.DebugLogger}
 	model.settings.saving = widget.NewPreferenceSaving(opts.Preferences)
-	debugAppStart(model, "mock", len(configuredChannels(channel, cfg.Chat.DefaultChannels)))
+	debugAppStart(model, "mock")
 	source := newMockChatSource(incomingMockMessages(activeChannelName(model), mockConnectedAt))
 	defer source.Close()
 	model.services.client = source
@@ -46,9 +46,9 @@ func runMock(w io.Writer, cfg config.Config, opts ClientOptions, terminal shellT
 // mockConnectedAt is when the mock session claims to have connected.
 var mockConnectedAt = time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)
 
-func newMockModelWithClock(channel string, cfg config.Config, clock reveal.Clock) shellModel {
+func newMockModelWithClock(channel string, shell config.ShellSettings, clock reveal.Clock) shellModel {
 	connectedAt := mockConnectedAt
-	model := newShellModel(channel, cfg, clock)
+	model := newShellModel(channel, shell, clock)
 	channels := model.channels
 	for _, channelName := range channels.channelNames() {
 		state := channels.ensure(channelName)

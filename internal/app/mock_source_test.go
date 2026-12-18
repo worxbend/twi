@@ -70,7 +70,7 @@ func TestMockShellShowsMessagesFromItsSource(t *testing.T) {
 		h := newMockHarness(t, "example", cfg, nil)
 		source := newMockChatSource(incomingMockMessages("example", mockConnectedAt))
 		defer source.Close()
-		h.m.services.client = source
+		harnessUseSource(h, source)
 
 		h.send(nextClientMessageCommand(h.m)())
 

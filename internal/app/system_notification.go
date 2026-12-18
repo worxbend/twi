@@ -2,9 +2,9 @@ package app
 
 import (
 	"context"
+	"log/slog"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/worxbend/twi/internal/debuglog"
 )
 
 const terminalBell = "\a"
@@ -12,7 +12,7 @@ const terminalBell = "\a"
 // systemNotificationCommand delivers notification off the update loop. A
 // nil notifier delivers nothing. When the notifier fails while the shell is
 // still running, the command rings the terminal bell instead.
-func systemNotificationCommand(lifetime context.Context, notifier SystemNotifier, logger debuglog.Logger, notification SystemNotification) tea.Cmd {
+func systemNotificationCommand(lifetime context.Context, notifier SystemNotifier, logger DebugLogger, notification SystemNotification) tea.Cmd {
 	if notifier == nil {
 		return nil
 	}
@@ -24,7 +24,7 @@ func systemNotificationCommand(lifetime context.Context, notifier SystemNotifier
 		if err == nil {
 			return nil
 		}
-		logger.Log(ctx, debugEventNotifyFailed, debuglog.Err(debugKeyError, err))
+		logger.Log(ctx, debugEventNotifyFailed, slog.Any(debugKeyError, err))
 		if ctx.Err() != nil {
 			return nil
 		}

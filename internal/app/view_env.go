@@ -9,7 +9,6 @@ import (
 	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
-	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -30,7 +29,7 @@ type viewEnv struct {
 type shellEnv struct {
 	services                  twitchServices
 	settings                  shellSettings
-	debugLogger               debuglog.Logger
+	debugLogger               debugLog
 	terminalOutput            io.Writer
 	lifetime                  context.Context
 	recorder                  RecordingFailures

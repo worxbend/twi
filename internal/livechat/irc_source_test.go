@@ -63,7 +63,7 @@ func (q *transportQueue) next(context.Context) (twitch.ChatClient, error) {
 func startServiceIRCClient(t *testing.T, recorder Recorder, transports ...twitch.ChatClient) *IRCSource {
 	t.Helper()
 	queue := &transportQueue{transports: transports}
-	client, err := NewIRCSource(context.Background(), queue.next, []string{"alpha"}, recorder, debuglog.Logger{})
+	client, err := NewIRCSource(context.Background(), queue.next, []string{"alpha"}, recorder, nil)
 	if err != nil {
 		t.Fatalf("NewIRCSource error = %v", err)
 	}
@@ -420,7 +420,7 @@ func TestServiceIRCClientRejectsReconnectWhileOneIsInFlight(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		factory := &blockingFactory{blockAt: 2, entered: make(chan struct{}), release: make(chan struct{})}
 		factory.transports = []twitch.ChatClient{newFakeTwitchTransport(4), newFakeTwitchTransport(4)}
-		client, err := NewIRCSource(context.Background(), factory.next, []string{"alpha"}, nil, debuglog.Logger{})
+		client, err := NewIRCSource(context.Background(), factory.next, []string{"alpha"}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -630,7 +630,7 @@ func TestServiceIRCClientReconnectClosesOldTransportFirstAndCanRetry(t *testing.
 		first := factory.queueTransport(newFakeTwitchTransport(4))
 		factory.queueError(errors.New("dial failed access_token=secret-token&client_secret=super-secret"))
 		second := factory.queueTransport(newFakeTwitchTransport(4))
-		client, err := NewIRCSource(context.Background(), factory.newTransport, []string{"alpha"}, nil, debuglog.Logger{})
+		client, err := NewIRCSource(context.Background(), factory.newTransport, []string{"alpha"}, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -746,7 +746,7 @@ func TestIRCSourceReplaysJoinAndPartAcrossRacedTransportSwap(t *testing.T) {
 
 func TestNewIRCSourceRejectsNilFactory(t *testing.T) {
 	t.Parallel()
-	client, err := NewIRCSource(context.Background(), nil, []string{"alpha"}, nil, debuglog.Logger{})
+	client, err := NewIRCSource(context.Background(), nil, []string{"alpha"}, nil, nil)
 	if err == nil || client != nil {
 		t.Fatalf("NewIRCSource(nil factory) = %v, %v; want error", client, err)
 	}

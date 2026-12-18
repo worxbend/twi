@@ -3,7 +3,7 @@ package animation
 import (
 	"strings"
 
-	"github.com/rivo/uniseg"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 // textPlain returns the unstyled text of a frame, which is what the label
@@ -18,5 +18,5 @@ func textPlain(cells []TextCell) string {
 
 // textWidth returns the display width of a frame in terminal cells.
 func textWidth(cells []TextCell) int {
-	return uniseg.StringWidth(textPlain(cells))
+	return termtext.Width(textPlain(cells))
 }

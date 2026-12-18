@@ -18,18 +18,18 @@ import (
 // in harness_test.go, beside the harness method that wraps it.
 
 func newLiveModelWithClock(channel string, cfg config.Config, client livechat.Source, clock reveal.Clock) shellModel {
-	return newLiveModelWithClockAndOptions(channel, cfg, client, clock, ClientOptions{})
+	return newLiveModelWithClockAndOptions(channel, cfg.Shell(), client, clock, ClientOptions{})
 }
 
 // newTestShellModel builds a model through the production constructor, so a
 // test gets the same invariants (channel set, row cache, lifetime) the shell
 // relies on. Use it instead of a shellModel literal.
 func newTestShellModel() shellModel {
-	return newShellModel("chat", config.Default(), nil)
+	return newShellModel("chat", defaultShell(), nil)
 }
 
 func newMockModel(channel string, cfg config.Config) shellModel {
-	return newMockModelWithClock(channel, cfg, nil)
+	return newMockModelWithClock(channel, cfg.Shell(), nil)
 }
 
 // chatArrived is one chat message delivered to Update. The live read batches
@@ -72,3 +72,7 @@ func documentedKeys() map[string]bool {
 	}
 	return keys
 }
+
+// defaultShell is what a shell built from config.Default() reads: no config
+// file, no flags and no environment.
+func defaultShell() config.ShellSettings { return config.Default().Shell() }

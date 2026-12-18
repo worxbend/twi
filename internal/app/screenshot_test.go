@@ -11,6 +11,7 @@ import (
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
+	"github.com/worxbend/twi/internal/goldentest"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -25,8 +26,8 @@ var screenshotDir = filepath.Join("..", "..", "docs", "assets", "screenshots")
 // the README and the microsite.
 //
 // It is a generator, not an assertion, so it is skipped unless
-// TWI_WRITE_SCREENSHOTS=1 - CI must never write into the working tree. Run it
-// with:
+// TWI_WRITE_SCREENSHOTS=1, -update or TWI_UPDATE_GOLDENS=1 asks for it - CI
+// must never write into the working tree. Run it with:
 //
 //	TWI_WRITE_SCREENSHOTS=1 go test -count=1 ./internal/app -run TestWriteDocsScreenshots
 //
@@ -34,9 +35,8 @@ var screenshotDir = filepath.Join("..", "..", "docs", "assets", "screenshots")
 // screenshots true to what twi prints, and TestDocsScreenshotsAreCurrent
 // fails when a committed one falls behind.
 func TestWriteDocsScreenshots(t *testing.T) {
-	useUTCLocal(t)
-	if os.Getenv("TWI_WRITE_SCREENSHOTS") != "1" {
-		t.Skip("set TWI_WRITE_SCREENSHOTS=1 to regenerate docs screenshots")
+	if os.Getenv("TWI_WRITE_SCREENSHOTS") != "1" && !goldentest.Updating() {
+		t.Skip("set TWI_WRITE_SCREENSHOTS=1 (or run with -update or TWI_UPDATE_GOLDENS=1) to regenerate docs screenshots")
 	}
 
 	if err := os.MkdirAll(screenshotDir, 0o755); err != nil {
@@ -56,8 +56,6 @@ func TestWriteDocsScreenshots(t *testing.T) {
 // TestWriteDocsScreenshots does and compares it with the committed SVG, so
 // the docs cannot drift from what twi draws.
 func TestDocsScreenshotsAreCurrent(t *testing.T) {
-	useUTCLocal(t)
-
 	for _, shot := range screenshotScenes() {
 		t.Run(shot.name, func(t *testing.T) {
 			path := filepath.Join(screenshotDir, shot.name+".svg")

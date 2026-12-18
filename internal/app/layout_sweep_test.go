@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -66,11 +67,13 @@ func sweepSurfaces() []sweepSurface {
 // TestViewShapeSweep draws every surface at every sweep size and checks the
 // frame contract: exactly max(height, 1) lines, none wider than
 // max(width, 1) cells, the same bytes on a second draw, and no escape
-// sequence cut short.
+// sequence cut short. Each surface has its own harness, so they run in
+// parallel.
 func TestViewShapeSweep(t *testing.T) {
 	for _, layout := range []string{"inline", "grouped"} {
 		for _, surface := range sweepSurfaces() {
 			t.Run(layout+"/"+surface.name, func(t *testing.T) {
+				t.Parallel()
 				h := newScreenshotHarness(t, "claude", layout, 132, 30)
 				h.press(surface.keys...)
 				if !surface.reached(h) {
@@ -102,38 +105,56 @@ func TestViewShapeSweep(t *testing.T) {
 // widget.JoinColumns zips without measuring, from 1x1 to 218x70. Every line
 // must be exactly the window's width, and so must every row before the
 // canvas is painted: the paint fallback would pad a short row at its end,
-// hiding a column one cell short that shifts the columns after it.
+// hiding a column one cell short that shifts the columns after it. Each
+// width has its own harness, so the widths run in parallel.
 func TestDashboardSweepDrawsExactWidthLines(t *testing.T) {
+	var drawn, zipped atomic.Int64
+	t.Run("width", func(t *testing.T) {
+		for width := 1; width <= 220; width += 7 {
+			if raceEnabled && width > 120 {
+				break
+			}
+			t.Run(fmt.Sprint(width), func(t *testing.T) {
+				t.Parallel()
+				h := dashboardSweepHarness(t)
+				var failures []string
+				sizes := 0
+				for height := 1; height <= 70; height += 3 {
+					if raceEnabled && height > 45 {
+						break
+					}
+					sizes++
+					if problem := frameShapeProblem(h, width, height, true); problem != "" {
+						failures = append(failures, fmt.Sprintf("%dx%d: %s", width, height, problem))
+					}
+					if problem := unpaintedRowsProblem(harnessDashboardRows(h), width, height); problem != "" {
+						failures = append(failures, fmt.Sprintf("%dx%d before paint: %s", width, height, problem))
+					}
+					if layout := harnessLayout(h); layout.sidebarWidth > 0 && layout.activityWidth > 0 {
+						zipped.Add(1)
+					}
+				}
+				drawn.Add(int64(sizes))
+				reportShapeFailures(t, failures, sizes)
+			})
+		}
+	})
+	if zipped.Load() == 0 {
+		t.Fatalf("no size of %d showed both columns", drawn.Load())
+	}
+}
+
+// dashboardSweepHarness is the 80x30 dashboard with the activity column
+// asked for, which then stands beside the chat from 48 columns, not only
+// from the automatic 100.
+func dashboardSweepHarness(t *testing.T) *shellHarness {
+	t.Helper()
 	h := newScreenshotHarness(t, "claude", "inline", 80, 30)
-	// Asked for, the activity column stands beside the chat from 48 columns,
-	// not only from the automatic 100.
 	h.press(tea.KeyPressMsg{Code: tea.KeySpace}, tea.KeyPressMsg{Text: "a"})
 	if layout := harnessLayout(h); layout.sidebarWidth == 0 || layout.activityWidth == 0 {
 		t.Fatalf("80x30 sidebar is %d cells and activity %d, want both shown", layout.sidebarWidth, layout.activityWidth)
 	}
-	var failures []string
-	drawn, zipped := 0, 0
-	for width := 1; width <= 220; width += 7 {
-		for height := 1; height <= 70; height += 3 {
-			if raceEnabled && (width > 120 || height > 45) {
-				continue
-			}
-			drawn++
-			if problem := frameShapeProblem(h, width, height, true); problem != "" {
-				failures = append(failures, fmt.Sprintf("%dx%d: %s", width, height, problem))
-			}
-			if problem := unpaintedRowsProblem(harnessDashboardRows(h), width, height); problem != "" {
-				failures = append(failures, fmt.Sprintf("%dx%d before paint: %s", width, height, problem))
-			}
-			if layout := harnessLayout(h); layout.sidebarWidth > 0 && layout.activityWidth > 0 {
-				zipped++
-			}
-		}
-	}
-	reportShapeFailures(t, failures, drawn)
-	if zipped == 0 {
-		t.Fatalf("no size of %d showed both columns", drawn)
-	}
+	return h
 }
 
 // unpaintedRowsProblem describes the first way rows miss an exact width by

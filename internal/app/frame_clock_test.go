@@ -116,7 +116,7 @@ func frameEmptyModel(mode display.MotionMode) shellModel {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = mode
 	cfg.Chat.DefaultChannels = nil
-	return newShellModel("", cfg, nil)
+	return newShellModel("", cfg.Shell(), nil)
 }
 
 func framePaletteModel(mode display.MotionMode, done bool) shellModel {

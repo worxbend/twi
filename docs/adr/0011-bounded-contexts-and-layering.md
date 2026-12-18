@@ -101,8 +101,8 @@ history storage change and must respect ADR 0007 and ADR 0008.
 | L0 Kernel | `secret`, `textsafe`, `emoji`, `termtext`, `display`, `paths`, `privatefs`, `automation` | Stdlib only, plus `golang.org/x/sys` (`privatefs`) and `github.com/charmbracelet/x/ansi` (`termtext`, for cell width and grapheme segmentation only). `emoji` reads emoji presentation from a table generated from pinned Unicode data, not from a library. No internal imports except `secret` from others in L0, and `secret` -> `textsafe` (`Redactor.RedactDisplay` strips terminal controls before redacting, T-183). `automation` imports nothing internal. |
 | L1 Domain | `twitch` (chat model), `auth` value types (`Credential`, `SavedCredential`, `Scope`, `RefreshResult`, `TokenIdentity`, `TokenValidationResult`, `AuthorizationGrant`) | May import L0. No I/O packages (`net`, `net/http`, `os/exec`, `database/sql`) in `twitch`. |
 | L2 Application | `chatservice`, `livechat`, `capture`, `producer`, `credentials`, `runtimeauth`, `runtimeapp`, `broadcast`, `history` (root: domain values, ports, policy), `history/replay`, `automation/fromtwitch` (pure translation, no I/O) | May import L0, L1, and other L2 packages by declared edge (table below). Never imports adapters (L3) except through ports defined in L2 (declared exception: `credentials` -> `config` for `TwitchConfig`; the earlier `credentials` -> `storage` sentinel exception was closed by moving `auth.ErrUnsupportedCredentialPlatform` to L1). Never imports UI (L4), composition (L5), `charm.land/*`, `modernc.org/sqlite`, `github.com/gempir/*` or `github.com/coder/websocket`. |
-| L3 Adapters | `twitch/irc`, `twitch/helix`, `twitch/eventsub`, `twitch/eventstream`, `twitch/jsonbody`, `auth` OAuth protocol files (`oauth.go`, `device.go`, `tokenendpoint.go`), `history/sqlite`, `storage`, `output`, `notify`, `config`, `debuglog`, `sendquota`, `assets` (emote metadata, public asset cache), `doctor` (read-only diagnostics) | Implement L2 ports. May import L0, L1, and the L2 package whose port they implement (for its types only). Never import UI or composition. Adapters do not import each other except: anyone may import `twitch/jsonbody` and `twitch/eventstream`; `twitch/irc` and `twitch/eventsub` may import `sendquota` (permits), and `twitch/irc` `debuglog` (logger); `doctor` may import `config` (read-only checks). |
-| L4 Presentation | `app`, `app/*` subpackages, `render`, `reveal`, `animation`, `theme` | May import L0, L1 and L2 ports (`livechat`, `broadcast`). Never imports L3 or L5, with four declared exceptions for `app` and `app/widget` only, as their rows list: `config` (UI preference types), `debuglog` (Logger, `app`), `assets` (`EmoteIndex`), `notify` (`Throttle` only, a pure rate limit, `app/widget`; delivery goes through app's `SystemNotifier` port, T-125). `app/<sub>` never imports `app`. |
+| L3 Adapters | `twitch/irc`, `twitch/helix`, `twitch/eventsub`, `twitch/eventstream`, `twitch/jsonbody`, `auth` OAuth protocol files (`oauth.go`, `device.go`, `tokenendpoint.go`), `history/sqlite`, `storage`, `output`, `notify`, `config`, `debuglog`, `sendquota`, `assets` (emote metadata, public asset cache), `doctor` (read-only diagnostics) | Implement L2 ports. May import L0, L1, and the L2 package whose port they implement (for its types only). Never import UI or composition. Adapters do not import each other except: anyone may import `twitch/jsonbody` and `twitch/eventstream`; `twitch/irc` and `twitch/eventsub` may import `sendquota` (permits); `doctor` may import `config` (read-only checks). |
+| L4 Presentation | `app`, `app/*` subpackages, `render`, `reveal`, `animation`, `theme` | May import L0, L1 and L2 ports (`livechat`, `broadcast`). Never imports L3 or L5, with three declared exceptions for `app` and `app/widget` only, as their rows list: `config` (UI preference types; `app` takes `config.ShellSettings`, never `config.Config`), `assets` (`EmoteIndex`), `notify` (`Throttle` only, a pure rate limit, `app/widget`; delivery goes through app's `SystemNotifier` port, T-125). `app/<sub>` never imports `app`. |
 | L5 Composition | `bootstrap`, `cli`, `cli/parse`, `cli/account`, `cli/dataflags`, `cli/historycmd`, `cmd/twi` | `bootstrap` wires adapters into application services and into `cli.Dependencies`. `cli` parses flags and maps errors to exit codes. It imports L2 and L4 entry points (`app.RunClientWithOptions` and `app.RunMockWithOptions`, `theme` presets for the `profile` command) and its own port types, never L3 except `config`, `output`, `debuglog` and `doctor` (enforced since T-132; `storage` since T-205, see Composition root). `cli/parse` and `cli/account` hold the shared flag parser and the login, logout, account and setup commands (T-132); `cli/dataflags` holds what the data commands share and `cli/historycmd` the history commands (MT-08). `cli` never imports `bootstrap`: bootstrap imports cli, and the reverse edge is a cycle. `cmd/twi` imports `cli` and `bootstrap` only. Nothing else imports L5. |
 
 Amendment 2026-12-18: `termtext` measures and segments text with
@@ -153,8 +153,9 @@ now. The reason is one segmentation model, not upstream maintenance.
   already linked through x/ansi; it becomes a direct requirement, not a new
   module.
 - The `reveal` row keeps its uniseg deny. `termtext`, `textsafe`, `emoji` and
-  `display` stay separate packages. uniseg stays a direct requirement in
-  `go.mod` only because tests still use it as a width oracle.
+  `display` stay separate packages. Since MT-16 no test imports uniseg
+  either: the width oracles measure with `termtext` and x/ansi, so uniseg is
+  an `// indirect` requirement that lipgloss pulls in.
 
 Known compromises:
 
@@ -296,7 +297,7 @@ uax29 (`github.com/clipperhouse/uax29/v2`), x/sys, x/sync and x/term
 | `twitch` | none | none | `auth` (after T-120), any adapter, `net`, `net/http`, `encoding/json/...` (v1, json/v2 and jsontext), gempir |
 | `auth` | `secret`, `textsafe`, `twitch/jsonbody` | none | UI, L2, L5 |
 | `chatservice` | `twitch`, `auth` (identity values, T-120) | none | UI, `livechat`, `capture`, `history`, adapters |
-| `livechat` | `twitch`, `auth` (identity values, T-120), `chatservice`, `history` (ports only), `automation`, `secret`, `debuglog` (Logger, declared exception as for `app`) | none | `app`, `render`, `theme`, `animation`, `charm.land/*`, `history/sqlite`, `twitch/irc\|helix\|eventsub` |
+| `livechat` | `twitch`, `auth` (identity values, T-120), `chatservice`, `history` (ports only), `automation`, `secret` | none | `app`, `render`, `theme`, `animation`, `charm.land/*`, `history/sqlite`, `twitch/irc\|helix\|eventsub` |
 | `capture` | `chatservice`, `history`, `automation`, `automation/fromtwitch`, `twitch` | none | UI, `cli`, `history/sqlite`, adapters |
 | `producer` | `twitch`, `auth` (identity values, T-120), `automation`, `textsafe` | none | `runtimeauth`, `sendquota` (both edges removed by T-110), UI, `cli` |
 | `credentials` | `auth`, `secret`, `twitch`, `config` (`TwitchConfig` in `Resolve`) | none | UI, `cli`, `storage`, `twitch/irc\|helix` |
@@ -307,7 +308,7 @@ uax29 (`github.com/clipperhouse/uax29/v2`), x/sys, x/sync and x/term
 | `history/replay` | `history` | none | `history/sqlite`, UI, `cli` |
 | `history/sqlite` | `history`, `automation`, `privatefs` | modernc sqlite, x/sys (free-space check) | UI, `cli`, `chatservice` |
 | `doctor` | `config`, `auth` (`TokenValidator`), `paths` (cache directory), `secret` (redacts check details) | x/sys (writable-directory check) | `render`, `animation`, `theme`, `charm.land/*` |
-| `twitch/irc` | `twitch`, `auth`, `secret`, `textsafe`, `twitch/eventstream`, `debuglog` (logger), `sendquota` (permits) | gempir, uax29 (wire-length truncation) | UI, L2 except `twitch`, `config`, `storage`, `history`, `cli` |
+| `twitch/irc` | `twitch`, `auth`, `secret`, `textsafe`, `twitch/eventstream`, `sendquota` (permits) | gempir, uax29 (wire-length truncation) | UI, L2 except `twitch`, `config`, `storage`, `history`, `cli` |
 | `twitch/eventsub` | `twitch`, `auth`, `textsafe`, `twitch/eventstream`, `sendquota` (permits) | coder/websocket | UI, L2 except `twitch`, `config`, `storage`, `history`, `cli` |
 | `twitch/helix` | `twitch`, `auth`, `secret`, `textsafe`, `twitch/jsonbody`, `broadcast` (the ports it implements, T-120) | none | UI, L2 except `twitch` and `broadcast`, `config`, `storage`, `history`, `cli` |
 | `twitch/eventstream`, `twitch/jsonbody` | `twitch` (eventstream only) | none | everything else |
@@ -323,9 +324,9 @@ uax29 (`github.com/clipperhouse/uax29/v2`), x/sys, x/sync and x/term
 | `render` | `twitch`, `theme`, `textsafe`, `emoji`, `termtext`, `display` | lipgloss, x/ansi | `animation`, `reveal`, `app`, L2, adapters |
 | `reveal` | `render`, `termtext` (reveal units are its clusters), `display` | none | `app`, bubbletea, uniseg |
 | `animation` | `theme`, `termtext`, `display` | lipgloss | `render`, bubbletea, `app` |
-| `app` | `termtext`, `textsafe`, `display`, `twitch`, `livechat`, `broadcast`, `render`, `reveal`, `animation`, `theme`, `config` (UI preference types only), `debuglog`, `assets` (`EmoteIndex`, declared exception), `app/timeline` (T-139), `app/widget`, `app/chrome` | bubbletea, lipgloss, x/ansi, x/term (`IsTerminal`) | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
+| `app` | `termtext`, `textsafe`, `display`, `twitch`, `livechat`, `broadcast`, `render`, `reveal`, `animation`, `theme`, `config` (`ShellSettings` and UI preference types only; `shell_config_test.go` fails a non-test file that names `config.Config`), `assets` (`EmoteIndex`, declared exception), `app/timeline` (T-139), `app/widget`, `app/chrome` | bubbletea, lipgloss, x/ansi, x/term (`IsTerminal`) | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
 | `app/timeline` | `twitch`, `broadcast` (`Follower` for `Roster.ApplyFollowers`), `render`, `reveal` (T-139) | none | `app`, bubbletea (also through an import), lipgloss (its own import; `render` may) |
-| `app/widget` | `twitch`, `livechat`, `broadcast`, `render`, `reveal`, `theme`, `config`, `assets`, `notify`, `secret`, `termtext`, `textsafe`, `display`, `app/timeline` | bubbletea, lipgloss, x/ansi | `app`, `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
+| `app/widget` | `twitch`, `livechat`, `broadcast`, `render`, `theme`, `config`, `assets`, `notify`, `secret`, `termtext`, `textsafe`, `display`, `app/timeline` | bubbletea, lipgloss, x/ansi | `app`, `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
 | `app/chrome` | `app/widget`, `livechat` (`ConnectionStatus`), `theme`, `termtext`, `display` (`MotionMode`) | lipgloss, x/ansi | `app`, `animation`, `debuglog`, `config`, `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
 | other `app/<sub>` | none until the package has its own row here and in archtest, which fails a package without one | none | `app` |
 | `cli` | `secret`, `textsafe`, `paths`, `automation` (L0); `twitch`, `auth` (L1); `chatservice`, `livechat`, `capture`, `producer`, `credentials`, `runtimeauth`, `history`, `history/replay`, `automation/fromtwitch` (L2 entry points); `app` (`RunClientWithOptions` and `RunMockWithOptions` entries), `theme` (presets for `profile`), `config`, `output`, `debuglog`, `doctor`, `cli/parse`, `cli/account`, `cli/dataflags`, `cli/historycmd` | x/term (`IsTerminal`) | `bootstrap` (cycle), `animation`, `twitch/irc\|helix\|eventsub`, `history/sqlite`, `storage` (since T-205), `sendquota`, `assets`, `notify`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
@@ -373,8 +374,8 @@ T-099 allowed the edge instead of moving the sanitiser out (plan 9.3 #4).
 T-095 moved the chat sources from `app` to `livechat`, and the translation
 went with them: `livechat` may import `automation/fromtwitch` until T-097's
 `capture.Recorder` observes `chatservice.Event` directly and the import
-leaves `livechat`. The IRC source logs failed rejoins, so `livechat` may also
-import `debuglog` for its `Logger`, the same declared exception `app` has.
+leaves `livechat`. The IRC source logs failed rejoins; `livechat` imported `debuglog` for its
+`Logger` until MT-16 gave it a consumer-owned `DebugLogger`.
 The history source first read local history through a livechat-owned
 `HistoryFeed`, because `history` still linked SQLite; T-101 kept it, since
 `livechat -> history` would have made `app` reach `modernc.org/sqlite`
@@ -508,7 +509,13 @@ ADR:
   file <= 800, function body <= 60, methods per type <= 25, fields per struct
   <= 15, parameters per function <= 5, non-test lines per package <= 3,750
   (4,000 until iteration 5 lowered it to just above the largest package
-  without an entry).
+  without an entry), and operations per struct type <= 60
+  (`type-ops:<pkg>.<T>`, MT-16): its distinct method names plus the
+  package's non-test functions whose first parameter is `T` or `*T`.
+  Checkpoint C6 is measured on `type-ops`, not `type-methods`: `app` keeps
+  most `shellModel` behaviour in free functions over `*shellModel`, which a
+  method count does not see, so turning a method into such a function no
+  longer lowers the measure.
 - `coupling_test.go` (MT-11) counts, in the same walk, how often the
   `internal/app` tests outside `harness_test.go` reach past `shellHarness`
   into the model: `.m` selectors, `shellModel` type assertions,
@@ -521,6 +528,20 @@ ADR:
 
 Entries only ratchet down. A task that earns a lower value lowers the entry in
 the same commit.
+
+Amendment 2026-12-18 (MT-16): `app`, `livechat` and `twitch/irc` no longer
+import `debuglog`. Each owns the logger interface it uses: `app.DebugLogger`
+(`Log`, `Enabled`), `livechat.DebugLogger` (`Log`) and `irc.DebugLogger`
+(`Log`, `AddSecrets`), and each treats a nil logger as a no-op;
+`debuglog.Logger` satisfies all three and `cli` and `bootstrap` pass it.
+`app/widget` no longer imports `reveal`: `NewSystemNotifications` takes a
+`now func() time.Time`. `app` takes `config.ShellSettings` (`Config.Shell()`:
+UI preferences, session identity, scrollback limit and the debug flag, no
+credential) instead of `config.Config`, and an archtest check keeps
+`config.Config` out of its non-test files. `app.ClientOptions.Sender` carries
+the sender the composer submits through, so `cli` hands the acknowledged
+Helix sender to the shell instead of wrapping the source in a type per
+source kind.
 
 Amendment 2026-12-18 (MT-11), test-only modules: a third-party module that
 only tests use still needs a home. `github.com/google/jsonschema-go` is

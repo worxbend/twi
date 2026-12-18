@@ -17,7 +17,7 @@ func echoRetentionModel() shellModel {
 	cfg.UI.AnimationMode = "off"
 	cfg.Chat.ScrollbackLimit = 32
 	cfg.Chat.DefaultChannels = []string{"alpha"}
-	return newShellModel("alpha", cfg, nil)
+	return newShellModel("alpha", cfg.Shell(), nil)
 }
 func TestLocalEchoTrackingRemainsBounded(t *testing.T) {
 	for _, acknowledged := range []bool{false, true} {

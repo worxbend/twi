@@ -6,7 +6,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/worxbend/twi/internal/debuglog"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -50,10 +49,29 @@ const (
 	debugEventReconnectCompleted = "app.reconnect.completed"
 )
 
-func debugAppStart(m shellModel, source string, channels int) {
+// DebugLogger is the debug log the shell writes curated records to;
+// debuglog.Logger is the one twi passes, and it redacts every record.
+// Enabled lets a hot path skip building attributes nobody writes.
+type DebugLogger interface {
+	Log(ctx context.Context, event string, attrs ...slog.Attr)
+	Enabled() bool
+}
+
+// debugLog is the shell's DebugLogger; a nil one, or the zero value, logs nothing.
+type debugLog struct{ logger DebugLogger }
+
+func (l debugLog) Log(ctx context.Context, event string, attrs ...slog.Attr) {
+	if l.logger != nil {
+		l.logger.Log(ctx, event, attrs...)
+	}
+}
+
+func (l debugLog) Enabled() bool { return l.logger != nil && l.logger.Enabled() }
+
+func debugAppStart(m shellModel, source string) {
 	m.debugLogger.Log(context.Background(), debugEventAppStart,
 		slog.String("source", source),
-		slog.Int("channels", channels),
+		slog.Int("channels", m.channels.channelCount()),
 		slog.String("animation_mode", string(m.motion.mode())),
 		slog.Bool("mouse_enabled", m.mouseEnabled),
 	)
@@ -73,12 +91,8 @@ func debugConnectionState(m shellModel, event string, state livechat.ConnectionS
 	m.debugLogger.Log(context.Background(), event, connectionStateDebugAttrs(state)...)
 }
 
-func debugSendQueued(m shellModel, send queuedComposerSend) {
-	m.debugLogger.Log(context.Background(), debugEventSendQueued, queuedSendDebugAttrs(send)...)
-}
-
-func debugSendStart(m shellModel, send queuedComposerSend) {
-	m.debugLogger.Log(context.Background(), debugEventSendStart, queuedSendDebugAttrs(send)...)
+func debugSend(m shellModel, event string, send queuedComposerSend) {
+	m.debugLogger.Log(context.Background(), event, queuedSendDebugAttrs(send)...)
 }
 
 func debugSendComplete(m shellModel, send queuedComposerSend, result livechat.SendResult, err error) {
@@ -87,31 +101,17 @@ func debugSendComplete(m shellModel, send queuedComposerSend, result livechat.Se
 	m.debugLogger.Log(context.Background(), debugEventSendComplete, attrs...)
 }
 
-func debugChannelOpened(m shellModel, channel string) {
-	m.debugLogger.Log(context.Background(), debugEventChannelOpened,
+func debugChannelChange(m shellModel, event, channel string) {
+	m.debugLogger.Log(context.Background(), event,
 		slog.String(debugKeyChannel, channel),
 		slog.Int("open_channels", m.channels.channelCount()),
 	)
 }
 
-func debugChannelClosed(m shellModel, channel string) {
-	m.debugLogger.Log(context.Background(), debugEventChannelClosed,
+func debugChannelOpFailed(m shellModel, event, channel string, err error) {
+	m.debugLogger.Log(context.Background(), event,
 		slog.String(debugKeyChannel, channel),
-		slog.Int("open_channels", m.channels.channelCount()),
-	)
-}
-
-func debugChannelJoinFailed(m shellModel, channel string, err error) {
-	m.debugLogger.Log(context.Background(), debugEventChannelJoinFailed,
-		slog.String(debugKeyChannel, channel),
-		debuglog.Err(debugKeyError, err),
-	)
-}
-
-func debugChannelPartFailed(m shellModel, channel string, err error) {
-	m.debugLogger.Log(context.Background(), debugEventChannelPartFailed,
-		slog.String(debugKeyChannel, channel),
-		debuglog.Err(debugKeyError, err),
+		slog.Any(debugKeyError, err),
 	)
 }
 
@@ -123,7 +123,7 @@ func connectionStateDebugAttrs(state livechat.ConnectionState) []slog.Attr {
 		slog.Bool(debugKeyHasError, state.Err != nil),
 	}
 	if state.Err != nil {
-		attrs = append(attrs, debuglog.Err(debugKeyError, state.Err))
+		attrs = append(attrs, slog.Any(debugKeyError, state.Err))
 	}
 	if !state.At.IsZero() {
 		attrs = append(attrs, slog.Time("at", state.At))
@@ -179,7 +179,7 @@ func sendResultDebugAttrs(result livechat.SendResult, err error) []slog.Attr {
 		attrs = append(attrs, slog.Time("accepted_at", result.AcceptedAt))
 	}
 	if err != nil {
-		attrs = append(attrs, debuglog.Err(debugKeyError, err))
+		attrs = append(attrs, slog.Any(debugKeyError, err))
 	}
 	return attrs
 }

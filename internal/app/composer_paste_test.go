@@ -15,7 +15,7 @@ func composerTestModel(t *testing.T) shellModel {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
-	model := newMockModelWithClock("example", cfg, clock)
+	model := newMockModelWithClock("example", cfg.Shell(), clock)
 	model.focus = focusComposer
 	return model
 }

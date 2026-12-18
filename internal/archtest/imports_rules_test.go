@@ -84,11 +84,12 @@ var productionRules = []rule{
 		pkgs: []string{"internal/livechat"},
 		allow: []string{
 			"internal/twitch", "internal/auth", "internal/chatservice", "internal/history",
-			"internal/automation", "internal/secret", "internal/debuglog",
+			"internal/automation", "internal/secret",
 		},
 		denyExternal: innerLayerDeny, transitive: true,
 		why: "ADR 0011 L2: livechat feeds the TUI but never imports UI packages, history/sqlite or Twitch adapters; " +
-			"it hands events to its Recorder port, which capture implements without being imported (T-097)",
+			"it hands events to its Recorder port, which capture implements without being imported (T-097), " +
+			"and logs through its own DebugLogger, not debuglog",
 	},
 	{
 		pkgs: []string{"internal/livechat/livechattest"}, allow: []string{"internal/livechat", "internal/twitch"},
@@ -173,13 +174,14 @@ var productionRules = []rule{
 		pkgs: []string{"internal/twitch/irc"},
 		allow: []string{
 			"internal/twitch", "internal/auth", "internal/secret", "internal/textsafe",
-			"internal/twitch/eventstream", "internal/debuglog", "internal/sendquota",
+			"internal/twitch/eventstream", "internal/sendquota",
 		},
 		allowThirdParty: []string{"github.com/gempir/go-twitch-irc/...", uax29},
 		denyExternal:    []string{"net/http", "net/url"},
 		why: "ADR 0011 L3 + NET-008: the IRC adapter speaks IRC only; " +
 			"OAuth token refresh belongs to runtimeauth, never a second HTTP client here. " +
-			"Wire-length truncation segments with uax29, the clusters x/ansi uses",
+			"Wire-length truncation segments with uax29, the clusters x/ansi uses. " +
+			"It logs through its own DebugLogger, not debuglog",
 	},
 	{
 		pkgs: []string{"internal/twitch/eventsub"},
@@ -301,18 +303,18 @@ var productionRules = []rule{
 		allow: []string{
 			"internal/termtext", "internal/textsafe", "internal/display", "internal/twitch",
 			"internal/livechat", "internal/broadcast", "internal/render", "internal/reveal", "internal/animation",
-			"internal/theme", "internal/config", "internal/debuglog", "internal/assets",
+			"internal/theme", "internal/config", "internal/assets",
 			"internal/app/timeline", "internal/app/widget", "internal/app/chrome",
 		},
 		allowThirdParty: []string{bubbletea, lipgloss, xansi, xterm},
 		denyExternal:    adapterLibs, transitive: true,
-		why: "ADR 0011 L4: the TUI consumes livechat and broadcast ports; never cli, storage, history, " +
-			"output, SQLite or Twitch adapters, nor their libraries through any import",
+		why: "ADR 0011 L4: the TUI consumes livechat and broadcast ports and owns its DebugLogger; never cli, " +
+			"debuglog, storage, history, output, SQLite or Twitch adapters, nor their libraries through any import",
 	},
 	{
 		pkgs: []string{"internal/app/widget"},
 		allow: []string{
-			"internal/twitch", "internal/livechat", "internal/broadcast", "internal/render", "internal/reveal",
+			"internal/twitch", "internal/livechat", "internal/broadcast", "internal/render",
 			"internal/theme", "internal/config", "internal/assets", "internal/notify", "internal/secret",
 			"internal/termtext", "internal/textsafe", "internal/display", "internal/app/timeline",
 		},

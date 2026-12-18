@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/livechat"
+	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -108,7 +109,7 @@ func (r *readOnlyChatSource) Close() error                                      
 
 func TestReadOnlySourceCannotQueueSendAndKeepsDraft(t *testing.T) {
 	h := keymapHarness(t)
-	h.m.services.client = &readOnlyChatSource{}
+	harnessUseSource(h, &readOnlyChatSource{})
 	focusComposerByKey(h)
 	h.setComposer("draft stays")
 	cmd := queueComposerSend(&h.m)
@@ -132,5 +133,56 @@ func TestClosedStreamsPreserveActionableFailure(t *testing.T) {
 		if got := h.status(); got.Status != livechat.ConnectionFailed || got.Detail != failed.Detail || got.Err != failed.Err {
 			t.Fatalf("failure overwritten: %#v", got)
 		}
+	}
+}
+
+// TestComposerSendsThroughTheSenderOption pins ARCH-5: ClientOptions.Sender
+// sends what the composer submits, the source sends when no Sender is given
+// and it can, and only with neither is sending unavailable.
+func TestComposerSendsThroughTheSenderOption(t *testing.T) {
+	for _, tt := range []struct {
+		name           string
+		source, option bool // the source can send; the options carry a Sender
+		want           string
+	}{
+		{name: "option over a read-only source", option: true, want: "option"},
+		{name: "option over a sending source", source: true, option: true, want: "option"},
+		{name: "sending source", source: true, want: "source"},
+		{name: "neither", want: "nobody"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			sendingSource, option := livechattest.NewFake(1), livechattest.NewFake(1)
+			var source livechat.Source = &readOnlyChatSource{}
+			if tt.source {
+				source = sendingSource
+			}
+			var opts ClientOptions
+			if tt.option {
+				opts.Sender = option
+			}
+			h := newSourceHarness(t, source, opts)
+			placeholder := map[bool]string{true: "Message #example", false: "Read-only history #example"}[tt.want != "nobody"]
+			if view := h.view(); !strings.Contains(view, placeholder) {
+				t.Fatalf("composer placeholder is not %q:\n%s", placeholder, view)
+			}
+			focusComposerByKey(h)
+			h.setComposer("hello")
+
+			h.run(h.press(tea.KeyPressMsg{Code: tea.KeyEnter}))
+
+			got := "nobody"
+			switch {
+			case len(option.SentRequests()) == 1 && len(sendingSource.SentRequests()) == 0:
+				got = "option"
+			case len(sendingSource.SentRequests()) == 1 && len(option.SentRequests()) == 0:
+				got = "source"
+			}
+			if got != tt.want {
+				t.Fatalf("sent by %s (option %d, source %d requests), want %s", got, len(option.SentRequests()), len(sendingSource.SentRequests()), tt.want)
+			}
+			if tt.want == "nobody" && (h.sending().feedback != "send unavailable for this chat source" || h.composer() != "hello") {
+				t.Fatalf("feedback = %q, draft %q; want send unavailable and the draft kept", h.sending().feedback, h.composer())
+			}
+		})
 	}
 }

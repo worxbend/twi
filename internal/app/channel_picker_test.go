@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/goldentest"
 )
 
 // openChannelPickerModel builds a shell with the channel picker open over a
@@ -306,8 +307,6 @@ func TestChannelPickerFetchesTheFollowListOnce(t *testing.T) {
 //
 //	go test ./internal/app -run TestChannelPickerViewGolden -update
 func TestChannelPickerViewGolden(t *testing.T) {
-	useUTCLocal(t)
-
 	follows := []broadcast.FollowedChannel{
 		{BroadcasterLogin: "gamma", BroadcasterName: "GammaTV"},
 		{BroadcasterLogin: "delta", BroadcasterName: "Delta Streams"},
@@ -325,7 +324,7 @@ func TestChannelPickerViewGolden(t *testing.T) {
 			h.m.followedChannels.Channels = follows[:count]
 			leaderPress(h, leaderChannelPickerRune)
 
-			assertViewGolden(t, filepath.Join("testdata", "views", name+".txt"), h.view())
+			goldentest.Assert(t, filepath.Join("testdata", "views", name+".txt"), h.view())
 		})
 	}
 }

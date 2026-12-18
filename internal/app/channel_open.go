@@ -31,7 +31,7 @@ func openChannel(m *shellModel, channel string) tea.Cmd {
 			Text: fmt.Sprintf("opened #%s", name),
 		})
 	}
-	debugChannelOpened(*m, name)
+	debugChannelChange(*m, debugEventChannelOpened, name)
 	return cmd
 }
 
@@ -53,7 +53,7 @@ func closeChannel(m *shellModel, channel string) tea.Cmd {
 	})
 	clampSidebarSelection(m)
 	m.after.refreshActiveChannel()
-	debugChannelClosed(*m, name)
+	debugChannelChange(*m, debugEventChannelClosed, name)
 	return cmd
 }
 
@@ -78,7 +78,7 @@ type channelTransportOpFailedMsg struct {
 // joinChannelOnTransport returns the join command, or nil when the transport
 // cannot join; then the channel's status says so instead.
 func joinChannelOnTransport(m *shellModel, channel string) tea.Cmd {
-	cmd := runChannelTransportOp(*m, channel, "join", livechat.ChannelJoiner.JoinChannel, debugChannelJoinFailed)
+	cmd := runChannelTransportOp(*m, channel, "join", livechat.ChannelJoiner.JoinChannel, debugEventChannelJoinFailed)
 	if cmd == nil {
 		state := m.channels.statusOf(channel)
 		state.Detail = liveJoinUnavailableDetail
@@ -88,16 +88,17 @@ func joinChannelOnTransport(m *shellModel, channel string) tea.Cmd {
 }
 
 func partChannelOnTransport(m shellModel, channel string) tea.Cmd {
-	return runChannelTransportOp(m, channel, "part", livechat.ChannelJoiner.PartChannel, debugChannelPartFailed)
+	return runChannelTransportOp(m, channel, "part", livechat.ChannelJoiner.PartChannel, debugEventChannelPartFailed)
 }
 
-// runChannelTransportOp runs op on the transport and reports a failure as
-// channelTransportOpFailedMsg. It is nil when the transport cannot join.
+// runChannelTransportOp runs op on the transport, logging a failure as
+// failedEvent and reporting it as channelTransportOpFailedMsg. It is nil
+// when the transport cannot join.
 func runChannelTransportOp(
 	m shellModel,
 	channel, name string,
 	op func(livechat.ChannelJoiner, context.Context, string) error,
-	onErr func(shellModel, string, error),
+	failedEvent string,
 ) tea.Cmd {
 	joiner, ok := m.services.client.(livechat.ChannelJoiner)
 	if !ok {
@@ -114,7 +115,7 @@ func runChannelTransportOp(
 		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
 		defer cancel()
 		if err := op(joiner, ctx, channel); err != nil {
-			onErr(m, channel, err)
+			debugChannelOpFailed(m, failedEvent, channel, err)
 			return channelTransportOpFailedMsg{channel: channel, op: name, err: err, opened: opened}
 		}
 		return nil

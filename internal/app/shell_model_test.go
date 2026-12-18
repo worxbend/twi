@@ -100,7 +100,7 @@ func TestMockAndLiveModelsAgreeOnConfigDerivedState(t *testing.T) {
 	cfg.UI.FullUsername = true
 	cfg.UI.AnimationMode = "off"
 
-	mock := newMockModelWithClock("example", cfg, nil)
+	mock := newMockModelWithClock("example", cfg.Shell(), nil)
 	live := newLiveModelWithClock("example", cfg, nil, nil)
 
 	if mock.display.messageLayout != live.display.messageLayout {

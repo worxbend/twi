@@ -139,7 +139,7 @@ func TestModerationTargetsNamedChannelNotActive(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	cfg.Chat.DefaultChannels = []string{"example", "other"}
 	clock := &appFakeClock{now: time.Date(2026, 7, 2, 20, 0, 0, 0, time.UTC)}
-	model := newMockModelWithClock("example", cfg, clock)
+	model := newMockModelWithClock("example", cfg.Shell(), clock)
 
 	active := model.channels.ensure("example")
 	active.timeline.seedSettled([]twitch.ChatMessage{

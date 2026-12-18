@@ -55,7 +55,7 @@ func buildWorkloadFrom(
 	for i := range workload.channels {
 		cfg.Chat.DefaultChannels[i] = fmt.Sprintf("channel%d", i)
 	}
-	model := newShellModel(cfg.Chat.DefaultChannels[0], cfg, clock)
+	model := newShellModel(cfg.Chat.DefaultChannels[0], cfg.Shell(), clock)
 	model.width, model.height = 120, 40
 	model.frames.lastFrameAt = at
 	for _, channel := range cfg.Chat.DefaultChannels {
