@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -23,7 +24,7 @@ type helpMemo struct {
 }
 
 func helpView(m shellModel, width, height int) string {
-	if m.channels == nil {
+	if m.helpBar == nil {
 		return renderHelp(m, width, height)
 	}
 	key := helpKey{
@@ -35,19 +36,23 @@ func helpView(m shellModel, width, height int) string {
 		focus:    m.focus,
 		tokens:   tokens(m),
 	}
-	if m.channels.help.ok && m.channels.help.key == key {
-		return m.channels.help.text
+	if m.helpBar.ok && m.helpBar.key == key {
+		return m.helpBar.text
 	}
 	text := renderHelp(m, width, height)
-	m.channels.help = helpMemo{key: key, text: text, ok: true}
+	*m.helpBar = helpMemo{key: key, text: text, ok: true}
 	return text
 }
 
 func renderHelp(m shellModel, width, height int) string {
-	return widget.RenderHelpBar(helpLines(m, width, height), width, tokens(m))
+	return chrome.RenderHelpBar(helpRows(m, height), width, tokens(m))
 }
 
-func helpLines(m shellModel, width, height int) []string {
+// helpRows is what the help bar shows: the compact footer with the chat
+// source, the keys of a surface while it has them (they appear on no other
+// help surface), or the expanded help, one row per group. Display toggles go
+// last so navigation keys survive on short terminals.
+func helpRows(m shellModel, height int) []chrome.HelpRow {
 	if height <= 0 {
 		return nil
 	}
@@ -56,45 +61,18 @@ func helpLines(m shellModel, width, height int) []string {
 		source = "chat source"
 	}
 	if !m.helpExpanded {
-		if width < 20 {
-			return []string{" ^p | tab"}
-		}
-		if width < 38 {
-			return []string{" ctrl+p palette | tab focus"}
-		}
-		// A surface with keys of its own names them while it has the keys;
-		// they appear on no other help surface.
 		if context := keyContextFor(m.overlays.active, m.activeTab, m.focus); context != widget.KeyContextGlobal {
-			return []string{widget.ContextHelpLine(context)}
+			return []chrome.HelpRow{{Entries: widget.ContextHelpEntries(context)}}
 		}
-		line := widget.CompactHelpLine()
-		if width >= 112 {
-			line += " | " + source
-		}
-		return []string{line}
+		return []chrome.HelpRow{{Entries: widget.CompactFooter, Badge: source}}
 	}
-
-	var lines []string
-	if width < 38 {
-		// Below 38 columns fall back to a hand-picked set of core keys.
-		lines = []string{
-			" ctrl+p: commands",
-			" i/esc | tab | jk",
-			" ?: help | ctrl+c: quit",
-		}
-	} else {
-		// Wide help is generated from widget.KeyBindings; display toggles go last so
-		// navigation keys survive truncation on short terminals.
-		lines = []string{
-			widget.HelpGroupLine(widget.KeyGroupChat),
-			widget.HelpGroupLine(widget.KeyGroupChannels),
-			widget.HelpGroupLine(widget.KeyGroupView),
-			widget.HelpGroupLine(widget.KeyGroupSession) + " | " + source,
-			widget.HelpGroupLine(widget.KeyGroupDisplay),
+	groups := []widget.KeyGroup{widget.KeyGroupChat, widget.KeyGroupChannels, widget.KeyGroupView, widget.KeyGroupSession, widget.KeyGroupDisplay}
+	rows := make([]chrome.HelpRow, len(groups))
+	for index, group := range groups {
+		rows[index].Entries = widget.HelpGroupEntries(group)
+		if group == widget.KeyGroupSession {
+			rows[index].Badge = source
 		}
 	}
-	if len(lines) > height {
-		return lines[:height]
-	}
-	return lines
+	return rows[:min(len(rows), height)]
 }

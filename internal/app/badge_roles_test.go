@@ -97,7 +97,7 @@ func TestBadgeRolesInMentionStrip(t *testing.T) {
 			if tt.wantGlyphSet != "" {
 				glyph, _ = render.BadgeGlyph(tt.wantGlyphSet)
 			}
-			if want := "[" + glyph + "alice]"; !strings.Contains(h.view(), want) {
+			if want := " " + glyph + "alice "; !strings.Contains(h.view(), want) {
 				t.Fatalf("mention strip does not show %q:\n%s", want, h.view())
 			}
 		})

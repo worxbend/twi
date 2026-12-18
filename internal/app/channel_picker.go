@@ -14,10 +14,12 @@ import (
 )
 
 const (
-	// channelPickerKeyHint names the key that opens the picker. The empty chat
-	// state, the no-channel notice and the command palette share it. The
+	// channelPickerKeyHint names the key that opens the picker, the leader
+	// chord handleLeaderKey dispatches. The empty chat state, the no-channel
+	// notice, the command palette and the sidebar's footer share it; the
+	// footer reads its wording from widget.KeyBindings by this name. The
 	// picker header does not: it always shows the prompt and the typed query.
-	channelPickerKeyHint = "space c"
+	channelPickerKeyHint = "space " + string(leaderChannelPickerRune)
 	// channelPickerTallHeight is two rows taller than the other strips: the
 	// picker lists channels rather than a few commands, so it takes the extra
 	// rows where the terminal can spare them.
@@ -232,13 +234,14 @@ func channelPickerView(m shellModel, layout shellLayout) string {
 
 func channelPickerRows(m shellModel, width, height int) widget.FilterListRows {
 	picker := m.overlays.channelPicker
-	header := widget.QueryHeader("Open channel", picker.Query)
 	entries := channelPickerEntries(m)
 	view := widget.FilterListView{
-		Header:   header,
-		Status:   picker.status(m.followedChannels),
-		Labels:   make([]string, len(entries)),
-		Selected: picker.Selected,
+		Query:       picker.Query,
+		Placeholder: "channel name",
+		Count:       widget.Count(len(entries), "channel", "channels"),
+		Status:      picker.status(m.followedChannels),
+		Labels:      make([]string, len(entries)),
+		Selected:    picker.Selected,
 		// Any typed name gets a row of its own, so the list is empty only
 		// before anything is typed.
 		Empty: "no open or followed channels - type a name",

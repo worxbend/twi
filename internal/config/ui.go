@@ -116,7 +116,8 @@ type UIPreferences struct {
 	// BadgeMode selects how badges render beside a username: "glyph",
 	// "text", or "off".
 	BadgeMode display.BadgeMode
-	// HighlightEmotes draws emotes and emoji on a tinted chip background.
+	// HighlightEmotes draws emotes on a tinted chip background. Emoji never
+	// get a chip.
 	HighlightEmotes bool
 	// FullUsername appends the login when it differs from the display name.
 	FullUsername bool

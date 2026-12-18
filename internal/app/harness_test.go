@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
@@ -230,6 +231,11 @@ func (h *shellHarness) statusLineAt(width int) string {
 	return statusLine(h.m, width)
 }
 
+// harnessStatusSnapshot is what the status bar shows for h right now.
+func harnessStatusSnapshot(h *shellHarness) chrome.StatusSnapshot {
+	return h.m.statusSnapshot()
+}
+
 func (h *shellHarness) scroll() int {
 	return activeChannelState(h.m).timeline.scrollOffset
 }
@@ -322,11 +328,29 @@ func harnessDraw(h *shellHarness) tea.View {
 	return h.m.View()
 }
 
+// harnessActivePill is label drawn as the active tab: the one pill on the
+// accent fill, in bold. The pill text alone does not say which tab is
+// active, so tests look for its styling in the raw frame.
+func harnessActivePill(h *shellHarness, label string) string {
+	return widget.StyledText(label, h.m.theme.focus.pillFG, tokens(h.m).Accent, true)
+}
+
+// harnessShowsActiveTab reports whether the frame draws label as the active
+// tab.
+func harnessShowsActiveTab(h *shellHarness, label string) bool {
+	return strings.Contains(harnessDraw(h).Content, harnessActivePill(h, label))
+}
+
 // harnessLayout is the pane layout of the current window size: the pane
 // widths and heights a test asserts on, and what a mouse hit-test reads to
 // map a screen row to chat content.
 func harnessLayout(h *shellHarness) shellLayout {
 	return h.m.layout()
+}
+
+// harnessComposer is the composer as the current layout draws it, styled.
+func harnessComposer(h *shellHarness) string {
+	return composerView(h.m, h.m.layout())
 }
 
 // harnessDashboardRows is the dashboard frame before View paints the canvas.
@@ -373,6 +397,14 @@ func harnessSetScroll(h *shellHarness, offset int) {
 // every message renders settled.
 func harnessDropReveals(h *shellHarness) {
 	activeChannelState(h.m).timeline.dropReveals()
+}
+
+// harnessColdDraw drops the active channel's row cache and every chat
+// viewport, then draws: the frame a warm one must match.
+func harnessColdDraw(h *shellHarness) string {
+	activeChannelState(h.m).timeline.rowCache = newChatRowCache()
+	invalidateChatViewports(&h.m)
+	return harnessDraw(h).Content
 }
 
 func harnessActiveRoster(h *shellHarness) *timeline.Roster {

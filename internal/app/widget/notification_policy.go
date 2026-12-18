@@ -107,7 +107,9 @@ func humanizeSystemEventID(eventID string) string {
 	return strings.Join(parts, " ")
 }
 
-func systemNotificationSummary(notification SystemNotification) string {
+// SystemNotificationSummary is notification as one line: "Title: Body",
+// or whichever of the two is set, once when they match.
+func SystemNotificationSummary(notification SystemNotification) string {
 	summary := strings.TrimSpace(notification.Title)
 	body := strings.TrimSpace(notification.Body)
 	if body == "" {

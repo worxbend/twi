@@ -18,6 +18,7 @@
       picker = $('twPicker'), opts = $('twOpts'), pickerHead = $('twPickerHead'),
       draft = $('twDraft'), reply = $('twReply'), composer = $('twComposer'),
       status = $('twStatus'), chatName = $('twChatName'), foot = $('twFoot'),
+      footChan = $('twFootChan'), chip = $('twWho'), actCount = $('twActCount'),
       keycaps = $('twKeys'), sideCount = $('twSideCount'),
       stepEls = $('twSteps').children, toggle = $('twToggle'), note = $('twNote');
 
@@ -30,6 +31,9 @@
   /* playing: a sequence is running now. userPaused: the reader chose Play or
      Pause with the button; scrolling away only stops playing. */
   var run = 0, playing = false, visible = true, userPaused = reduced;
+  /* The activity title counts every entry, as twi's does; adjacent joins
+     share one row, "+N joined", the way twi collapses them on screen. */
+  var actTotal = 0, joinRun = null;
 
   function guard(id) { if (id !== run || !playing) throw STOP; }
   function wait(ms, id) {
@@ -84,26 +88,60 @@
     r.appendChild(document.createTextNode(text));
     rows.appendChild(r);
   }
-  function actRow(text) {
-    var r = el('div', 'tw-act-row', text);
+  function countActivity() {
+    actTotal++;
+    actCount.textContent = String(actTotal);
+  }
+  function actRow(minute, glyph, text) {
+    countActivity();
+    joinRun = null;
+    var r = el('div', 'tw-act-row', clock(minute) + ' ' + glyph + ' ' + text);
     act.appendChild(r);
     while (act.children.length > 9) act.removeChild(act.firstChild);
+    return r;
+  }
+  function joinRow(minute, name) {
+    if (!joinRun) {
+      joinRun = { row: actRow(minute, '→', name + ' joined'), count: 1 };
+      return;
+    }
+    countActivity();
+    joinRun.count++;
+    joinRun.row.textContent = clock(minute) + ' → +' + joinRun.count + ' joined';
   }
   function channelRow(name, active) {
     var r = el('div', 'tw-ch' + (active ? ' on' : ''));
-    r.appendChild(document.createTextNode((active ? '> ' : '  ') + '#' + name));
-    if (active) r.appendChild(el('span', 'x', '✕'));
+    r.appendChild(el('span', 'edge', active ? '▌' : ' '));
+    r.appendChild(el('span', 'dot', ' ● '));
+    r.appendChild(document.createTextNode('#' + name));
     chans.appendChild(r);
   }
-  function showOpts(sel) {
+  /* Open channels list first, then follows, as twi's picker does. */
+  function showOpts(sel, open) {
     clear(opts);
-    for (var i = 0; i < FOLLOWS.length; i++) {
-      opts.appendChild(el('div', 'tw-opt' + (i === sel ? ' on' : ''), '#' + FOLLOWS[i] + ' · followed'));
+    var names = open ? [open] : [];
+    for (var i = 0; i < FOLLOWS.length; i++) if (FOLLOWS[i] !== open) names.push(FOLLOWS[i]);
+    for (var k = 0; k < names.length; k++) {
+      var note = names[k] === open ? ' · open' : ' · followed';
+      opts.appendChild(el('div', 'tw-opt' + (k === sel ? ' on' : ''), '#' + names[k] + note));
     }
+    pickerHead.textContent = names.length + ' channels';
+  }
+  function showLoading() {
+    clear(opts);
+    opts.appendChild(el('div', 'tw-opt', 'loading follows...'));
+    pickerHead.textContent = '0 channels';
+  }
+  function openChannel(name, chatters) {
+    chatName.textContent = ' · #' + name + ' · ' + chatters + ' chatters';
+    chip.textContent = '@you · #' + name;
+    footChan.textContent = '#' + name;
+    placeholder('Message #' + name + '…');
   }
 
   function reset() {
     clear(rows); clear(act); clear(chans); clear(opts); keysOff();
+    actTotal = 0; joinRun = null; actCount.textContent = '0';
     var empty = el('div', 'tw-empty');
     empty.appendChild(el('b', null, 'No channels open.'));
     empty.appendChild(el('div', null, '/channels or space c to open one'));
@@ -114,9 +152,11 @@
     composer.classList.remove('focus');
     reply.hidden = true;
     chatName.textContent = '';
+    chip.textContent = '@you';
     status.textContent = 'no channel open';
+    footChan.textContent = 'no channel';
     foot.textContent = 'ready';
-    sideCount.textContent = '01';
+    sideCount.textContent = '1';
     placeholder('/channels to open a channel…');
   }
 
@@ -134,11 +174,10 @@
     await wait(700, id);
     keysOff();
     placeholder('');
-    showOpts(0);
-    pickerHead.textContent = 'Open channel: loading follows…';
+    showLoading();
     picker.hidden = false;
     await wait(700, id);
-    pickerHead.textContent = 'Open channel (enter=open, esc=cancel)';
+    showOpts(0);
 
     // 3 — choose one
     step(2);
@@ -152,10 +191,9 @@
     picker.hidden = true;
     composer.classList.remove('focus');
     clear(rows);
-    chatName.textContent = ' · #kbdgremlin · 👥 6';
-    status.textContent = 'LIVE 0:42 viewers=118 followers=2.4k | #kbdgremlin connected | channels=1';
-    placeholder('Message #kbdgremlin…');
-    actRow(clock(2) + ' · opened #kbdgremlin');
+    openChannel('kbdgremlin', 6);
+    status.textContent = '● LIVE 0:42 · 118 viewers · ● connected · channels 1';
+    actRow(2, '·', 'opened #kbdgremlin');
     var script = [
       ['a', 'rowan', 'ok that build actually compiles now'],
       ['b', 'juno', 'first try? in this economy'],
@@ -164,7 +202,7 @@
     ];
     for (var s = 0; s < script.length; s++) {
       chatRow(script[s][0], script[s][1], script[s][2]);
-      actRow(clock(s + 3) + ' ⇄ ' + script[s][1] + ' joined');
+      if (s < 2) joinRow(s + 3, script[s][1]); // each speaker joins once
       await wait(620, id);
     }
 
@@ -183,7 +221,7 @@
     keys(['space', 'c']);
     await wait(560, id);
     keysOff();
-    showOpts(3);
+    showOpts(3, 'kbdgremlin');
     picker.hidden = false;
     await wait(800, id);
     keys(['enter']);
@@ -193,11 +231,10 @@
     clear(chans);
     channelRow('kbdgremlin', false);
     channelRow('lofi_dev', true);
-    sideCount.textContent = '02';
-    chatName.textContent = ' · #lofi_dev · 👥 3';
-    status.textContent = 'LIVE 0:44 viewers=118 | #lofi_dev connected | channels=2';
-    placeholder('Message #lofi_dev…');
-    actRow(clock(7) + ' · opened #lofi_dev');
+    sideCount.textContent = '2';
+    openChannel('lofi_dev', 3);
+    status.textContent = '● LIVE 0:44 · 118 viewers · ● connected · channels 2';
+    actRow(7, '·', 'opened #lofi_dev');
     clear(rows);
     chatRow('a', 'mira', 'anyone else running this in a tiling wm');
     await wait(700, id);

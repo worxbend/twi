@@ -12,58 +12,64 @@ import (
 	"github.com/worxbend/twi/internal/termtext"
 )
 
-func TestComposerUsesOpenCodeInspiredSurfaceAnatomy(t *testing.T) {
+func TestComposerIsARoundedInputCard(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
 	h.resize(88, 20)
 	focusComposerByKey(h)
 	h.setComposer("hello chat")
 	layout := harnessLayout(h)
 
-	view := ansi.Strip(composerView(h.m, layout))
-	if got, want := lineCount(view), 4; got != want {
+	view := ansi.Strip(harnessComposer(h))
+	if got, want := lineCount(view), 3; got != want {
 		t.Fatalf("composer height = %d, want %d:\n%s", got, want, view)
 	}
 	assertLinesExactWidth(t, view, layout.width)
-	for _, want := range []string{"▌", "hello chat", "█", "Chat", "#alpha", "ready"} {
-		if !strings.Contains(view, want) {
-			t.Fatalf("composer missing %q:\n%s", want, view)
+	rows := strings.Split(view, "\n")
+	for index, want := range []string{"╭─", "┃ hello chat█", "╰─ #alpha · ready ─"} {
+		if !strings.HasPrefix(rows[index], want) {
+			t.Fatalf("composer row %d = %q, want it to start %q", index, rows[index], want)
 		}
 	}
-	for _, boxBorder := range []string{"┌", "┐", "└", "┘", "─"} {
-		if strings.Contains(view, boxBorder) {
-			t.Fatalf("composer retained full box border %q:\n%s", boxBorder, view)
-		}
+	if !strings.HasSuffix(rows[0], "╮") || !strings.HasSuffix(rows[1], "│") || !strings.HasSuffix(rows[2], "╯") {
+		t.Fatalf("composer card is not closed on the right:\n%s", view)
+	}
+	if strings.ContainsAny(view, "✉⌨") || strings.Contains(view, "Chat ·") {
+		t.Fatalf("composer still draws the old mail footer:\n%s", view)
 	}
 }
 
+// TestComposerFocusCueIsAGlyph checks that focus changes the card by more
+// than color: the left edge turns heavy as the frame lights up.
 func TestComposerFocusCueIsAGlyph(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
 	h.resize(72, 18)
-	layout := harnessLayout(h)
 
-	unfocused := ansi.Strip(composerView(h.m, layout))
-	if strings.Contains(unfocused, "▌") || !strings.Contains(unfocused, "│") {
-		t.Fatalf("unfocused composer rail = %q, want │ and not ▌", unfocused)
+	idle := harnessComposer(h)
+	if plain := ansi.Strip(idle); strings.Contains(plain, "┃") || !strings.HasPrefix(strings.Split(plain, "\n")[1], "│") {
+		t.Fatalf("idle composer = %q, want a light │ edge and no ┃", plain)
 	}
 	focusComposerByKey(h)
-	focused := ansi.Strip(composerView(h.m, layout))
-	if !strings.Contains(focused, "▌") || strings.Contains(focused, "│") {
-		t.Fatalf("focused composer rail = %q, want ▌ and not │", focused)
+	focused := harnessComposer(h)
+	if plain := ansi.Strip(focused); !strings.HasPrefix(strings.Split(plain, "\n")[1], "┃") {
+		t.Fatalf("focused composer = %q, want a heavy ┃ edge", plain)
+	}
+	idleTop, focusedTop := strings.Split(idle, "\n")[0], strings.Split(focused, "\n")[0]
+	if ansi.Strip(idleTop) != ansi.Strip(focusedTop) || idleTop == focusedTop {
+		t.Fatal("focus should light the frame without changing its top border's text")
 	}
 }
 
 func TestComposerFocusSwapsPlaceholderForBlockCursor(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
 	h.resize(72, 18)
-	layout := harnessLayout(h)
 
-	unfocused := ansi.Strip(composerView(h.m, layout))
+	unfocused := ansi.Strip(harnessComposer(h))
 	if !strings.Contains(unfocused, "Message #alpha…") || strings.Contains(unfocused, "█") {
 		t.Fatalf("unfocused composer should show placeholder without cursor:\n%s", unfocused)
 	}
 
 	focusComposerByKey(h)
-	focused := ansi.Strip(composerView(h.m, layout))
+	focused := ansi.Strip(harnessComposer(h))
 	if strings.Contains(focused, "Message #alpha…") || !strings.Contains(focused, "█") {
 		t.Fatalf("focused empty composer should show only the block cursor:\n%s", focused)
 	}
@@ -73,12 +79,11 @@ func TestComposerCursorBlinksFromSharedFrameClock(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
 	h.resize(72, 18)
 	focusComposerByKey(h)
-	layout := harnessLayout(h)
 
 	h.m.frames.lastFrameAt = time.UnixMilli(1000)
-	visible := ansi.Strip(composerView(h.m, layout))
+	visible := ansi.Strip(harnessComposer(h))
 	h.m.frames.lastFrameAt = time.UnixMilli(1500)
-	hidden := ansi.Strip(composerView(h.m, layout))
+	hidden := ansi.Strip(harnessComposer(h))
 	if !strings.Contains(visible, "█") || strings.Contains(hidden, "█") {
 		t.Fatalf("cursor blink states incorrect:\nvisible:\n%s\nhidden:\n%s", visible, hidden)
 	}
@@ -93,7 +98,7 @@ func TestComposerKeepsLongUnicodeDraftTailBesideCursor(t *testing.T) {
 	focusComposerByKey(h)
 	h.setComposer(strings.Repeat("old-", 12) + "latest 😀")
 
-	view := ansi.Strip(composerView(h.m, harnessLayout(h)))
+	view := ansi.Strip(harnessComposer(h))
 	if !strings.Contains(view, "latest 😀█") {
 		t.Fatalf("composer did not keep the draft tail beside its cursor:\n%s", view)
 	}
@@ -117,14 +122,17 @@ func TestComposerShowsReplyAndSendStateInSurface(t *testing.T) {
 	h.setReply(&composerReplyContext{MessageID: "parent", Author: "viewer", Text: "question for chat"})
 	h.sending().state = composerSendRateLimited
 
-	view := ansi.Strip(composerView(h.m, harnessLayout(h)))
-	for _, want := range []string{"Replying to viewer", "question for chat", "thanks!", "rate limited"} {
+	view := ansi.Strip(harnessComposer(h))
+	for _, want := range []string{"↩ Replying to @viewer · question for chat", " esc ", "thanks!", "rate limited"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("reply composer missing %q:\n%s", want, view)
 		}
 	}
-	if got, want := lineCount(view), 5; got != want {
+	if got, want := lineCount(view), 4; got != want {
 		t.Fatalf("reply composer height = %d, want %d:\n%s", got, want, view)
+	}
+	if rows := strings.Split(view, "\n"); !strings.Contains(rows[1], "Replying to") || !strings.Contains(rows[2], "thanks!") {
+		t.Fatalf("reply chip is not the row above the draft:\n%s", view)
 	}
 }
 
@@ -135,7 +143,7 @@ func TestComposerCompactsWithoutOverflow(t *testing.T) {
 		focusComposerByKey(h)
 		h.setComposer("hello 😀 表")
 		layout := harnessLayout(h)
-		view := ansi.Strip(composerView(h.m, layout))
+		view := ansi.Strip(harnessComposer(h))
 
 		if got := lineCount(view); got != layout.composerHeight {
 			t.Fatalf("width %d composer height = %d, want %d:\n%s", width, got, layout.composerHeight, view)
@@ -154,7 +162,7 @@ func TestComposerUsesReadableFallbackAtBoundaryWidths(t *testing.T) {
 		if layout.composerFramed {
 			t.Fatalf("width %d composerFramed = true, want readable plain fallback", width)
 		}
-		if view := ansi.Strip(composerView(h.m, layout)); !strings.Contains(view, "ello") || !strings.Contains(view, "█") {
+		if view := ansi.Strip(harnessComposer(h)); !strings.Contains(view, "ello") || !strings.Contains(view, "█") {
 			t.Fatalf("width %d fallback hid the draft:\n%s", width, view)
 		}
 	}
@@ -163,8 +171,8 @@ func TestComposerUsesReadableFallbackAtBoundaryWidths(t *testing.T) {
 	h.resize(8, 8)
 	focusComposerByKey(h)
 	h.setComposer("hello")
-	if layout := harnessLayout(h); !layout.composerFramed || !strings.Contains(composerView(h.m, layout), "█") {
-		t.Fatalf("width 8 should use the compact surface with a cursor:\n%s", composerView(h.m, layout))
+	if layout := harnessLayout(h); !layout.composerFramed || !strings.Contains(harnessComposer(h), "█") {
+		t.Fatalf("width 8 should use the compact surface with a cursor:\n%s", harnessComposer(h))
 	}
 }
 
@@ -174,7 +182,7 @@ func TestPlainComposerKeepsLongDraftTailVisible(t *testing.T) {
 		h.resize(width, 8)
 		focusComposerByKey(h)
 		h.setComposer("old-old-newest")
-		view := ansi.Strip(composerView(h.m, harnessLayout(h)))
+		view := ansi.Strip(harnessComposer(h))
 		if !strings.Contains(view, "est█") || strings.Contains(view, "old-") {
 			t.Fatalf("width %d plain fallback did not keep the draft tail visible:\n%s", width, view)
 		}
@@ -188,14 +196,60 @@ func TestCompactComposerKeepsReplyContextVisible(t *testing.T) {
 	h.setComposer("reply draft")
 	h.setReply(&composerReplyContext{MessageID: "parent", Author: "viewer", Text: "original message"})
 	layout := harnessLayout(h)
-	if layout.composerHeight != 3 {
-		t.Fatalf("compact composer height = %d, want 3", layout.composerHeight)
+	if layout.composerHeight != composerCompactHeight {
+		t.Fatalf("compact composer height = %d, want %d", layout.composerHeight, composerCompactHeight)
 	}
 
-	view := ansi.Strip(composerView(h.m, layout))
-	for _, want := range []string{"Replying to viewer", "reply draft", "Chat", "#alpha"} {
-		if !strings.Contains(view, want) {
-			t.Fatalf("compact reply composer missing %q:\n%s", want, view)
+	view := ansi.Strip(harnessComposer(h))
+	rows := strings.Split(view, "\n")
+	if !strings.Contains(rows[0], "reply draft") || !strings.HasPrefix(rows[1], "╰─  ↩ Replying to @viewer") {
+		t.Fatalf("compact reply composer = draft then the reply chip in the bottom border, got:\n%s", view)
+	}
+	if !strings.HasSuffix(rows[1], " esc  ╯") || !strings.Contains(rows[1], "…") {
+		t.Fatalf("compact reply chip should be cut with … and keep its esc keycap:\n%s", view)
+	}
+}
+
+// TestComposerIsCompactOnShortTerminals pins the compact card at 16 rows
+// and below: one draft row over the bottom border, so a 48x10 terminal
+// still shows three rows of chat.
+func TestComposerIsCompactOnShortTerminals(t *testing.T) {
+	for height := 6; height <= 24; height++ {
+		h := newMockHarness(t, "alpha", config.Default(), nil)
+		h.resize(48, height)
+		h.setReply(&composerReplyContext{MessageID: "parent", Author: "viewer", Text: "original"})
+		want := composerCardHeight + 1
+		if height <= composerCompactMaxHeight {
+			want = composerCompactHeight
+		}
+		if got := harnessLayout(h).composerHeight; got != want {
+			t.Fatalf("height %d composer = %d rows, want %d", height, got, want)
+		}
+	}
+	h := newScreenshotHarness(t, "claude", "grouped", 48, 10)
+	layout := harnessLayout(h)
+	if layout.chat.contentHeight < 3 {
+		t.Fatalf("48x10 chat shows %d rows, want at least 3", layout.chat.contentHeight)
+	}
+	view := ansi.Strip(harnessComposer(h))
+	if rows := strings.Split(view, "\n"); len(rows) != 2 || strings.TrimSpace(strings.Trim(rows[0], "│")) == "" {
+		t.Fatalf("compact composer should be a draft row and the bottom border with no blank row:\n%s", view)
+	}
+}
+
+// TestComposerFooterColorsTheSendState pins the bottom border's chips: the
+// channel, then the send state in its own color.
+func TestComposerFooterColorsTheSendState(t *testing.T) {
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	tok := tokens(h.m)
+	for state, want := range map[composerSendState]string{
+		"": tok.SuccessText, composerSendQueued: tok.WarningText, composerSendSending: tok.WarningText,
+		composerSendSucceeded: tok.SuccessText, composerSendFailed: tok.ErrorText, composerSendRateLimited: tok.ErrorText,
+	} {
+		h.sending().state = state
+		runs := composerMetadataSegments(h.m)
+		if runs[0].Text != "#alpha" || runs[len(runs)-1].Foreground != want {
+			t.Fatalf("state %v footer = %+v, want #alpha and the state in %s", state, runs, want)
 		}
 	}
 }
@@ -276,7 +330,7 @@ func TestComposerKeepsCursorAfterKeycapAtTheEdge(t *testing.T) {
 	h.setComposer(strings.Repeat("x", 80) + keycapOne)
 
 	layout := harnessLayout(h)
-	view := ansi.Strip(composerView(h.m, layout))
+	view := ansi.Strip(harnessComposer(h))
 	if !strings.Contains(view, keycapOne+"█") {
 		t.Fatalf("composer dropped the cursor after a keycap draft tail:\n%s", view)
 	}

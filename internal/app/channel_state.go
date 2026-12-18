@@ -24,19 +24,6 @@ type channelStateSet struct {
 	// sidebar; it exists only so every view and key handler still has a
 	// *channelState to read from while nothing is open.
 	placeholder *channelState
-	// ink is the SGR lipgloss would wrap around an already-sized frame.
-	// View copies share this set, so the pair survives an Update.
-	ink *canvasInk
-	// help is the last help strip. It changes with the theme, focus, and
-	// size, not with incoming chat, so a steady frame can reuse it.
-	help helpMemo
-}
-
-// canvasInk is the foreground/background wrap for one theme.
-type canvasInk struct {
-	fg, bg string
-	prefix string
-	suffix string
 }
 
 type channelState struct {

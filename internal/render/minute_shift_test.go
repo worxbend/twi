@@ -2,6 +2,7 @@ package render
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -45,7 +46,7 @@ func TestMinuteShiftMatchesTimestampWidths(t *testing.T) {
 	}
 }
 
-// TestLabelWidthsMatchDrawnText holds the label widths SameWidths compares
+// TestLabelWidthsMatchDrawnText holds the label widths sameWidthsAt compares
 // to the text the labels draw.
 func TestLabelWidthsMatchDrawnText(t *testing.T) {
 	check := func(label fmt.Stringer, width int) {
@@ -91,23 +92,14 @@ type minuteCase struct {
 	step time.Duration
 }
 
-// fastRowCountUnchanged is the check chatViewport.refreshMetaBucket makes
-// before it renders a message again. A grouped header that draws author meta
-// keeps its rows when every clock label keeps its width. Any other row first
-// rules out timestamps that keep their width, then, inline, asks
-// RowCountUnchangedAcrossMinute of the rows drawn at the old minute.
-func fastRowCountUnchanged(c minuteCase, oldRows []Row, oldMeta, newMeta AuthorMeta) (unchanged, ruledOutByLabel bool) {
-	if c.opts.RendersAuthorMeta() {
-		same := TimeKeyOf(c.msg, oldMeta).SameWidths(TimeKeyOf(c.msg, newMeta))
-		return same, same
+// labelsKeepWidths reports whether every clock label c draws keeps its
+// width from oldMeta to newMeta: the first of KeepsRowCount's checks, which
+// needs no layout arithmetic.
+func labelsKeepWidths(c minuteCase, oldMeta, newMeta AuthorMeta) bool {
+	if !c.opts.RendersAuthorMeta() {
+		oldMeta, newMeta = AuthorMeta{Now: oldMeta.Now}, AuthorMeta{Now: newMeta.Now}
 	}
-	if !NewMinuteShift(oldMeta.Now, newMeta.Now).TimestampWidthChanged(c.msg.Timestamp) {
-		return true, true
-	}
-	if c.opts.layout() == display.LayoutGrouped {
-		return false, false
-	}
-	return RowCountUnchangedAcrossMinute(oldRows, c.opts.Width, c.msg.Timestamp, newMeta.Now), false
+	return timeKeyOf(c.msg.Timestamp, &oldMeta).sameWidthsAt(c.msg.Timestamp, &newMeta)
 }
 
 // TestFastRowCountCheckAgreesWithFullRender is the table the minute-boundary
@@ -116,11 +108,14 @@ func fastRowCountUnchanged(c minuteCase, oldRows []Row, oldMeta, newMeta AuthorM
 // timestamps and follow and seen ages placed so each move crosses a unit or
 // digit-count boundary: "now" to "1m", "4m" to the clock time, "9m" to
 // "10m", "59m" to "1h", "9h" to "10h", "23h" to "1d", "9d" to "10d", "29d"
-// to "1mo", "11mo" to "1y" and "9y" to "10y". Whenever the fast check says
-// a message keeps its row count, rendering it again must agree, and a label
-// that keeps its width must never send a row to the full check.
+// to "1mo", "11mo" to "1y" and "9y" to "10y". Whenever KeepsRowCount says a
+// message keeps its row count, rendering it again must agree, and whenever
+// Retime redraws a header in place it must draw exactly the rows Rows does.
+// A label that keeps its width must never fail KeepsRowCount, and some
+// headers must keep their count only because they fit on one row. Inline
+// rows, continuations among them, must keep their count at every move.
 func TestFastRowCountCheckAgreesWithFullRender(t *testing.T) {
-	ruledOut, fullChecks, changed := 0, 0, 0
+	ruledOut, fitted, changed, retimed := 0, 0, 0, 0
 	for _, c := range minuteCases() {
 		oldMeta, newMeta := c.meta, c.meta
 		oldMeta.Now = minuteCaseNow
@@ -128,27 +123,35 @@ func TestFastRowCountCheckAgreesWithFullRender(t *testing.T) {
 		oldOpts, newOpts := c.opts, c.opts
 		oldOpts.Meta, newOpts.Meta = oldMeta, newMeta
 		oldRows, newRows := Rows(c.msg, oldOpts), Rows(c.msg, newOpts)
-		unchanged, byLabel := fastRowCountUnchanged(c, oldRows, oldMeta, newMeta)
+		was := AuthorKeyOf(c.msg, oldOpts)
+		keeps, byLabel := KeepsRowCount(&c.msg, &newOpts, was), labelsKeepWidths(c, oldMeta, newMeta)
 		name := fmt.Sprintf("%s width=%d msg=%s stamp=%s meta=%+v step=%s",
 			c.opts.layout(), c.opts.Width, c.msg.ID, oldMeta.Now.Sub(c.msg.Timestamp), c.meta, c.step)
-		if unchanged && len(oldRows) != len(newRows) {
-			t.Fatalf("%s: fast check kept %d rows, full render %d", name, len(oldRows), len(newRows))
-		}
-		if byLabel && c.opts.layout() == display.LayoutInline &&
-			!RowCountUnchangedAcrossMinute(oldRows, c.opts.Width, c.msg.Timestamp, newMeta.Now) {
-			t.Fatalf("%s: label check kept the rows, RowCountUnchangedAcrossMinute did not", name)
-		}
-		if byLabel {
+		switch {
+		case keeps && len(oldRows) != len(newRows):
+			t.Fatalf("%s: KeepsRowCount kept %d rows, full render %d", name, len(oldRows), len(newRows))
+		case byLabel && !keeps:
+			t.Fatalf("%s: every label kept its width, but KeepsRowCount sent the header to a full render", name)
+		case c.opts.layout() == display.LayoutInline && !keeps:
+			t.Fatalf("%s: an inline row failed KeepsRowCount", name)
+		case byLabel:
 			ruledOut++
-		} else {
-			fullChecks++
+		case keeps:
+			fitted++
 		}
 		if len(oldRows) != len(newRows) {
 			changed++
 		}
+		if rows, ok := Retime(oldRows, c.msg, newOpts, was); ok {
+			retimed++
+			if !reflect.DeepEqual(rows, newRows) {
+				t.Fatalf("%s: Retime drew\n%#v\nRows drew\n%#v", name, rows, newRows)
+			}
+		}
 	}
-	if ruledOut == 0 || fullChecks == 0 || changed == 0 {
-		t.Fatalf("table too weak: %d ruled out by label width, %d full checks, %d row count changes", ruledOut, fullChecks, changed)
+	if ruledOut == 0 || fitted == 0 || changed == 0 || retimed == 0 {
+		t.Fatalf("table too weak: %d ruled out by label width, %d kept by fitting one row, %d row count changes, %d retimed",
+			ruledOut, fitted, changed, retimed)
 	}
 }
 
@@ -161,6 +164,9 @@ func minuteCases() []minuteCase {
 		{ID: "unicode", AuthorLogin: "viewer12", DisplayName: "Viewer12", Text: "chat line 1999 with Unicode 視聴者 😀 and representative words wrapping in a narrow pane"},
 		{ID: "long-name", AuthorLogin: "longusername_here", DisplayName: "LongUsername_Here", Text: "supercalifragilisticexpialidociousword next"},
 		{ID: "lines", AuthorLogin: "alice", DisplayName: "Alice", Text: "line one\nline two with @mention 😀 end"},
+		{ID: "badges", AuthorLogin: "modguy", DisplayName: "視聴者", Text: "badged", Badges: []twitch.Badge{
+			{SetID: "moderator", ID: "1"}, {SetID: "subscriber", ID: "12", Info: "13"},
+		}},
 	}
 	// Timestamps and author ages sit 30 seconds short of a boundary or
 	// clear of one, so a minute forward crosses some labels into a new
@@ -192,6 +198,13 @@ func minuteCases() []minuteCase {
 			opts := DefaultOptions(width)
 			opts.Assets = FallbackAssetOptions()
 			opts.Layout = layout
+			// An inline continuation draws the clock too, without the name.
+			opts.ContinuesGroup = layout == display.LayoutInline && width%3 == 0
+			// Logins beside names and text badges widen some headers.
+			opts.FullUsername = width%4 == 0
+			if width%20 == 0 {
+				opts.Badges = display.BadgeModeText
+			}
 			for _, msg := range messages {
 				for _, stamp := range stamps {
 					msg.Timestamp = minuteCaseNow.Add(-stamp)

@@ -268,6 +268,9 @@ func changeLeaf(t *testing.T, field reflect.Value) {
 		field.SetBool(!field.Bool())
 	case reflect.Int:
 		field.SetInt(field.Int() + 1)
+	case reflect.Pointer:
+		// A set compares by identity: any new pointer is a new set.
+		field.Set(reflect.New(field.Type().Elem()))
 	default:
 		t.Fatalf("no rule to change a %s setting", field.Kind())
 	}
@@ -483,7 +486,7 @@ func TestStyledLinesFollowTheBlockKey(t *testing.T) {
 	message := twitch.ChatMessage{ID: "m-1", Text: "hi"}
 	opts := render.DefaultOptions(40)
 	cache.seed(message, opts, []render.Row{{}, {}})
-	wide := styledBlockKey{rowWidth: 40, background: "#111111", gutter: 4}
+	wide := styledBlockKey{rowWidth: 40, background: "#111111", rail: "#222222"}
 	cache.storeStyled("m-1", wide, 0, "row 0")
 	cache.storeStyled("m-1", wide, 1, "row 1")
 	cache.storeStyled("m-1", wide, 2, "past the rows")

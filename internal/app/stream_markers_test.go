@@ -19,9 +19,9 @@ func TestTabSwitchAltThreeOpensMiscTab(t *testing.T) {
 	if h.m.activeTab != tabMarkers {
 		t.Fatalf("activeTab after alt+3 = %v, want tabMarkers", h.m.activeTab)
 	}
-	view := harnessDraw(h).Content
-	if !strings.Contains(view, "*3:Misc") {
-		t.Fatalf("view missing active misc tab marker:\n%s", view)
+	view := h.view()
+	if !harnessShowsActiveTab(h, " 3 Misc ") {
+		t.Fatalf("view missing active misc tab pill:\n%s", view)
 	}
 	if !strings.Contains(view, "Unavailable") {
 		t.Fatalf("view with no markerManager should show unavailable message:\n%s", view)

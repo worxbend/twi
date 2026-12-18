@@ -24,6 +24,7 @@ func TestRecordActivityFromMessageClassifiesRaidsAndSubs(t *testing.T) {
 		Channel:       "example",
 		Type:          twitch.MessageTypeNotice,
 		SystemEventID: "resub",
+		DisplayName:   "ViewerName",
 		Text:          "ViewerName subscribed for 6 months!",
 	})
 	// Plain chat and twi's own generic "system" banners are not activity.
@@ -38,6 +39,39 @@ func TestRecordActivityFromMessageClassifiesRaidsAndSubs(t *testing.T) {
 	}
 	if activity.Entries[0].At != time.Date(2026, 7, 14, 20, 0, 0, 0, time.UTC) {
 		t.Fatalf("entry[0].At = %v, want message timestamp preserved", activity.Entries[0].At)
+	}
+	// The channel is the entry's own field, so the text leaves out the
+	// notification title's "in #example". Twitch's sentence leads when it
+	// names the actor; otherwise the event's label comes first.
+	if got, want := activity.Entries[0].Text, "Raid: RaiderName is raiding with 42 viewers!"; got != want {
+		t.Fatalf("raid text = %q, want %q", got, want)
+	}
+	if got := activity.Entries[1]; got.Text != "ViewerName subscribed for 6 months!" || got.Actor != "ViewerName" {
+		t.Fatalf("resub entry = %#v, want Twitch's sentence and actor ViewerName", got)
+	}
+}
+
+// TestRecordMembershipKeepsKindAndActor pins the fields the activity column
+// collapses runs by: each logged join or part carries its membership kind
+// and login, and the burst summary carries no kind, so no run absorbs it.
+func TestRecordMembershipKeepsKindAndActor(t *testing.T) {
+	activity := widget.NewActivityLog()
+	at := time.Date(2026, 7, 14, 20, 0, 0, 0, time.UTC)
+	activity.RecordMembership("example", twitch.MembershipEvent{Type: twitch.MembershipPart, Login: "leaver", At: at})
+	for i := range widget.MembershipActivityBurst {
+		activity.RecordMembership("example", twitch.MembershipEvent{Type: twitch.MembershipJoin, Login: "joiner" + strconv.Itoa(i), At: at})
+	}
+
+	first := activity.Entries[0]
+	if first.Membership != twitch.MembershipPart || first.Actor != "leaver" || first.Text != "leaver left" {
+		t.Fatalf("part entry = %#v, want kind part, actor and text for leaver", first)
+	}
+	if second := activity.Entries[1]; second.Membership != twitch.MembershipJoin || second.Actor != "joiner0" {
+		t.Fatalf("join entry = %#v, want kind join and actor joiner0", second)
+	}
+	last := activity.Entries[len(activity.Entries)-1]
+	if last.Text != "+1 more joined/left" || last.Membership != "" {
+		t.Fatalf("burst summary = %#v, want \"+1 more joined/left\" with no membership kind", last)
 	}
 }
 
@@ -62,8 +96,8 @@ func TestRecordActivityFromMessageClassifiesCheers(t *testing.T) {
 	if entry.Kind != widget.ActivityCheer || entry.Channel != "example" {
 		t.Fatalf("entry = %#v, want Kind=cheer in #example", entry)
 	}
-	if entry.Text != "Cheerer cheered 100 bits" {
-		t.Fatalf("entry.Text = %q, want %q", entry.Text, "Cheerer cheered 100 bits")
+	if entry.Text != "Cheerer cheered 100 bits" || entry.Actor != "Cheerer" {
+		t.Fatalf("entry = %#v, want text %q and actor Cheerer", entry, "Cheerer cheered 100 bits")
 	}
 }
 
@@ -100,8 +134,8 @@ func TestApplyNewFollowerActivityDetectsNewFollowersAfterBaseline(t *testing.T) 
 	if len(activity.Entries) != 1 {
 		t.Fatalf("activityLog = %#v, want 1 new-follower entry", activity.Entries)
 	}
-	if activity.Entries[0].Kind != widget.ActivityFollow || activity.Entries[0].Text != "Second followed" {
-		t.Fatalf("entry = %#v, want Kind=follow Text=\"Second followed\"", activity.Entries[0])
+	if got := activity.Entries[0]; got.Kind != widget.ActivityFollow || got.Text != "Second followed" || got.Actor != "Second" {
+		t.Fatalf("entry = %#v, want Kind=follow Text=\"Second followed\" Actor=Second", got)
 	}
 
 	// Polling again with the same data must not re-report the same follower.

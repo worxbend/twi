@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/theme"
@@ -41,7 +42,7 @@ func writeMessageRowGolden(t *testing.T, out *strings.Builder, model shellModel,
 	if len(rows) < 3 || len(noticeRows) == 0 {
 		t.Fatalf("width %d: chat rows %d notice rows %d, want at least 3 and 1", width, len(rows), len(noticeRows))
 	}
-	block := chatRowBlock{message: &message, rows: rows, groupEnd: true}
+	block := chatRowBlock{message: &message, rows: rows}
 	noticeBlock := chatRowBlock{message: &notice, rows: noticeRows}
 	animating := block
 	animating.animating = true
@@ -60,8 +61,7 @@ func writeMessageRowGolden(t *testing.T, out *strings.Builder, model shellModel,
 	phase := gradientPhase(model, railGradientSteps)
 	for _, tc := range cases {
 		colors := paintBlock(model, tc.block, tc.block.groupIndex, phase)
-		colors.muted = model.theme.Muted
-		line := messageRowColored(tc.block, tc.index, tc.row, width, colors)
+		line := messageRowColored(tc.block, tc.row, width, colors)
 		fmt.Fprintf(out, "=== width %d %s\n%q\n", width, tc.name, line)
 	}
 }
@@ -77,7 +77,6 @@ func TestAnimatingStyledRowFollowsText(t *testing.T) {
 	style := chatLineStyle{
 		rowWidth: 40,
 		colors:   paintBlock(h.m, block, 0, gradientPhase(h.m, railGradientSteps)),
-		muted:    h.m.theme.Muted,
 	}
 	first := styledChatLine(h.m, block, 0, partial, style)
 	grown := render.Row{Fragments: []render.Fragment{{Kind: render.FragmentText, Text: "hello"}}}
@@ -87,24 +86,26 @@ func TestAnimatingStyledRowFollowsText(t *testing.T) {
 	}
 }
 
-func TestStyledRowCornerFollowsNewHead(t *testing.T) {
+// TestTrimmedHeadDrawsItsAuthorAgain pins the inline group rhythm across a
+// trim: a continuation draws no name while its group's first message is
+// retained, and draws it again once that message is trimmed and it becomes
+// the first message on screen.
+func TestTrimmedHeadDrawsItsAuthorAgain(t *testing.T) {
 	cfg := config.Default()
 	cfg.UI.AnimationMode = "off"
+	cfg.UI.MessageLayout = display.LayoutInline
 	cfg.Chat.ScrollbackLimit = 2
 	h := newMockHarness(t, "alpha", cfg, nil)
 	h.resize(100, 40)
 	harnessSeedSettled(h, nil)
-	h.send(chatArrived(namedChatMessage("alpha", "alice", "alice", "short")))
-	h.send(chatArrived(namedChatMessage("alpha", "bob", "bob", "BOBSTART "+strings.Repeat("word ", 30))))
-	before := chatRowContaining(t, h.chatRows(), "BOBSTART")
-	if strings.Contains(before, "╭") {
-		t.Fatalf("bob's first content row already opened the corner before trim: %q", ansi.Strip(before))
+	h.send(chatArrived(namedChatMessage("alpha", "alice-1", "alice", "first")))
+	h.send(chatArrived(namedChatMessage("alpha", "alice-2", "alice", "SECOND")))
+	if before := ansi.Strip(chatRowContaining(t, h.chatRows(), "SECOND")); strings.Contains(before, "alice") {
+		t.Fatalf("a continuation repeats its author: %q", before)
 	}
-	h.send(chatArrived(namedChatMessage("alpha", "cara", "cara", "tail")))
-	after := chatRowContaining(t, h.chatRows(), "BOBSTART")
-	if !strings.Contains(after, "╭") {
-		t.Fatalf("bob's row kept the old rail after becoming the head\nbefore %q\nafter  %q",
-			ansi.Strip(before), ansi.Strip(after))
+	h.send(chatArrived(namedChatMessage("alpha", "bob-1", "bob", "third")))
+	if after := ansi.Strip(chatRowContaining(t, h.chatRows(), "SECOND")); !strings.Contains(after, "alice: SECOND") {
+		t.Fatalf("the new head did not draw its author: %q", after)
 	}
 }
 
@@ -115,12 +116,13 @@ func namedChatMessage(channel, id, author, text string) twitch.ChatMessage {
 	return message
 }
 
-// TestPaintBlockTintsAuthoredBlocks pins an authored block's colors to the
-// tint formula: its stripe mixed toward the author's identity color by
-// messageGroupTint, and the border mixed toward it by messageRailTint. A
-// shell with no channel open has no row cache and computes the mix
-// directly. An open channel serves it from its cache, which must follow a
-// theme change rather than return the old palette's mix.
+// TestPaintBlockTintsAuthoredBlocks pins an authored block's card colors:
+// the pane surface tinted toward the author's identity color by
+// widget.CardTint (less on odd groups), and an accent bar in
+// that identity color. A shell with no channel open has
+// no row cache and computes the mix directly. An open channel serves it from
+// its cache, which must follow a theme change rather than return the old
+// palette's mix.
 func TestPaintBlockTintsAuthoredBlocks(t *testing.T) {
 	message := namedChatMessage("alpha", "m-1", "alice", "hello")
 	block := chatRowBlock{message: &message}
@@ -148,12 +150,8 @@ func TestPaintBlockTintsAuthoredBlocks(t *testing.T) {
 			palette := tc.model.theme.Palette
 			author := theme.IdentityColor(message.AuthorKey(), []string{palette.Background, palette.Surface}, palette.Foreground)
 			phase := gradientPhase(tc.model, railGradientSteps)
-			for index, base := range []string{palette.Background, palette.Surface} {
-				want := blockColors{
-					background:  theme.Mix(base, author, messageGroupTint),
-					rail:        theme.Mix(palette.Border, author, messageRailTint),
-					authorColor: author,
-				}
+			for index := range 2 {
+				want := blockColors{background: widget.CardTint(palette.Surface, author, index == 1), rail: author}
 				// The first pass can fill the cache; the second reads it.
 				for pass := range 2 {
 					if got := paintBlock(tc.model, block, index, phase); got != want {

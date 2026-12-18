@@ -101,7 +101,7 @@ func TestLiveShellKeepsPerChannelHistoryStatusUnreadAndSwitching(t *testing.T) {
 	assertChannelHistoriesIsolated(t, h)
 
 	view := h.view()
-	for _, want := range []string{"#alpha connected", "alpha connected", "unread=1", "alpha active history"} {
+	for _, want := range []string{"#alpha ", "● connected", "alpha connected", "1 unread", "alpha active history"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("active alpha view missing %q:\n%s", want, view)
 		}
@@ -120,12 +120,12 @@ func TestLiveShellKeepsPerChannelHistoryStatusUnreadAndSwitching(t *testing.T) {
 		t.Fatalf("beta unread after activation = %d, want 0", got)
 	}
 	view = h.view()
-	for _, want := range []string{"#beta reconnecting", "beta reconnecting", "beta inactive history"} {
+	for _, want := range []string{"#beta ", "● reconnecting", "beta reconnecting", "beta inactive history"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("active beta view missing %q:\n%s", want, view)
 		}
 	}
-	if strings.Contains(view, "alpha active history") || strings.Contains(view, "unread=1") {
+	if strings.Contains(view, "alpha active history") || strings.Contains(view, "1 unread") {
 		t.Fatalf("alpha history or stale unread leaked into beta view:\n%s", view)
 	}
 
@@ -178,7 +178,7 @@ func TestLiveShellRoutesInactiveMessagesWithoutStealingFocusOrScroll(t *testing.
 		t.Fatalf("beta message channel = %q, want normalized %q", got, want)
 	}
 	view := h.view()
-	if !strings.Contains(view, "unread=1") {
+	if !strings.Contains(view, "1 unread") {
 		t.Fatalf("active view missing unread indicator:\n%s", view)
 	}
 	if strings.Contains(view, "beta stays inactive") {

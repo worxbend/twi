@@ -27,10 +27,14 @@ type Settings struct {
 	// differs from the login by more than capitalization, so localized or
 	// stylized display names stay traceable to a real account.
 	FullUsername bool
-	// HighlightEmotes draws emotes on EmoteChip and emoji on EmojiChip so they
-	// separate from surrounding text. The washes are not a contrast check;
-	// EmoteOnChip and EmojiOnChip are.
+	// HighlightEmotes draws emotes on EmoteChip so they separate from
+	// surrounding text. The wash is not a contrast check; EmoteOnChip is.
+	// Emoji never get a chip: a pictograph on a wash reads as a blank box
+	// where the font has no glyph for it.
 	HighlightEmotes bool
+	// Emotes names the emotes a word of plain text is drawn as. Nil draws
+	// only the emotes a message tags itself.
+	Emotes *EmoteNames
 	// Tokens are the design tokens fragments are styled from. Zero means
 	// theme.For(Palette).
 	Tokens theme.Tokens
@@ -64,7 +68,8 @@ func (o Options) badgeMode() display.BadgeMode {
 }
 
 // AssetOptions controls fixed placeholder widths for the text fallbacks
-// (avatars, badges, emotes, and emoji always render as text).
+// (avatars, badges, emotes, and emoji always render as text). A zero emote
+// or emoji width draws the text at its own width.
 type AssetOptions struct {
 	ShowAvatars      bool
 	AvatarWidthCells int
@@ -73,14 +78,14 @@ type AssetOptions struct {
 	EmojiWidthCells  int
 }
 
-// FallbackAssetOptions returns visually intentional text fallbacks that
-// reserve stable widths for future avatar, badge, emote, and emoji images.
+// FallbackAssetOptions returns the text fallbacks Rows draws: fixed-width
+// avatar and emoji cells, and emotes at their name's own width, so a run of
+// repeated emotes keeps single-space gaps.
 func FallbackAssetOptions() AssetOptions {
 	return AssetOptions{
 		ShowAvatars:      true,
 		AvatarWidthCells: 5,
 		BadgeWidthCells:  6,
-		EmoteWidthCells:  6,
 		EmojiWidthCells:  2,
 	}
 }
@@ -106,18 +111,23 @@ func (o AssetOptions) withFallbackWidths() AssetOptions {
 // clamped to the renderable range, the default palette, fallback asset
 // widths, the design tokens and the stylesheet resolved from them.
 func (o Options) normalized() Options {
-	if o.Width <= 0 {
-		o.Width = defaultWidth
-	}
-	if o.Width < MinimumWidth {
-		o.Width = MinimumWidth
-	}
+	o = o.measured()
 	if o.Palette == (theme.Palette{}) {
 		o.Palette = theme.DefaultPalette()
 	}
-	o.Assets = o.Assets.withFallbackWidths()
 	resolved := resolveStyles(styleInputs{tokens: o.Tokens, palette: o.Palette, highlight: o.HighlightEmotes})
 	o.Tokens = resolved.tokens
 	o.styles = &resolved.sheet
+	return o
+}
+
+// measured is o with the width and asset widths Rows lays out with, the
+// part of normalized that row counting needs. It resolves no styles.
+func (o Options) measured() Options {
+	if o.Width <= 0 {
+		o.Width = defaultWidth
+	}
+	o.Width = max(o.Width, MinimumWidth)
+	o.Assets = o.Assets.withFallbackWidths()
 	return o
 }

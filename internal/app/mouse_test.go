@@ -15,7 +15,8 @@ func TestClickTabBarSwitchesTabs(t *testing.T) {
 		t.Fatalf("initial tab = %v, want chat", h.m.activeTab)
 	}
 
-	// "2:Stream Info" starts after " *1:Chat" plus the two-space join.
+	// The " 2 Stream Info " pill spans cells 9-23, after " 1 Chat " and a
+	// one-cell gap.
 	harnessLeftClick(h, 12, 0)
 	if h.m.activeTab != tabStreamInfo {
 		t.Fatalf("tab after clicking Stream Info = %v, want stream info", h.m.activeTab)
@@ -260,6 +261,44 @@ func TestOverlayClickIndexReplaysTheRenderedWindow(t *testing.T) {
 		index, inside, valid := overlayClickIndex(tea.Mouse{Y: test.y}, 10, test.pane, list)
 		if inside != test.inside || valid != test.valid || (valid && index != test.index) {
 			t.Errorf("%s: got (%d, %v, %v), want (%d, %v, %v)", test.name, index, inside, valid, test.index, test.inside, test.valid)
+		}
+	}
+}
+
+// TestChatRegionStartsPastTheGutter: from paneGutterMinWidth a blank column
+// stands between the panes, and the mouse hit test reads the same layout the
+// renderer draws: the chat frame's corner is the first chat cell, the gutter
+// left of it is not chat.
+func TestChatRegionStartsPastTheGutter(t *testing.T) {
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "off"
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta", "gamma"}
+	h := newMockHarness(t, "alpha", cfg, nil)
+	h.resize(132, 30)
+
+	layout := harnessLayout(h)
+	if layout.gutter != 1 || layout.sidebarWidth <= 0 || layout.activityWidth <= 0 {
+		t.Fatalf("test setup: want a sidebar, an activity column and a gutter, got %+v", layout)
+	}
+	top := layout.tabBarHeight + layout.statusHeight
+	cells := []rune(strings.Split(h.view(), "\n")[top])
+	left, right := layout.chatLeft(), layout.chatLeft()+layout.chatWidth
+	for _, cell := range []struct {
+		x      int
+		glyph  rune
+		inChat bool
+	}{
+		{x: left - 1, glyph: ' ', inChat: false},
+		{x: left, glyph: '╭', inChat: true},
+		{x: right - 1, glyph: '╮', inChat: true},
+		{x: right, glyph: ' ', inChat: false},
+		{x: right + 1, glyph: '╭', inChat: false},
+	} {
+		if got := cells[cell.x]; got != cell.glyph {
+			t.Errorf("cell %d of the pane title row = %q, want %q", cell.x, got, cell.glyph)
+		}
+		if got := mouseInChatRegion(tea.Mouse{X: cell.x, Y: top}, layout); got != cell.inChat {
+			t.Errorf("mouseInChatRegion(x=%d) = %v, want %v", cell.x, got, cell.inChat)
 		}
 	}
 }

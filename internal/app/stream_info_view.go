@@ -1,17 +1,12 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/termtext"
 )
-
-// streamInfoTitleRow heads the tab's placeholder states (loading, error,
-// unavailable) the same way the field list is headed when loaded.
-const streamInfoTitleRow = " Stream Info"
 
 func bodyFormContentWidth(layout shellLayout) int {
 	if layout.body.framed {
@@ -42,18 +37,19 @@ func streamInfoView(m shellModel, layout shellLayout) string {
 	return renderBodyFormPane(m, layout, paneStreamInfo, "Stream Info", lines)
 }
 
-func broadcastUnavailableLines(header string) []widget.FormLine {
+// broadcastUnavailableLines is a broadcast tab without Twitch API access.
+func broadcastUnavailableLines() []widget.FormLine {
 	return []widget.FormLine{
-		{Text: header, Kind: widget.FormHeader},
 		{Text: " Unavailable: requires Twitch API credentials (client ID + OAuth token).", Kind: widget.FormError},
 		{Text: " Run `twi login` to grant channel:manage:broadcast, then restart twi.", Kind: widget.FormQuiet},
 	}
 }
 
-func broadcastLoadFailedLines(header, errText, shortcut string, width int) []widget.FormLine {
-	// Twitch API error bodies run past one line; wrap them rather than
-	// cut off the actionable part.
-	lines := append(widget.FormLines(widget.FormHeader, header), widget.FormLines(widget.FormError, termtext.WrapIndented("Load failed: "+errText, " ", width)...)...)
+// broadcastLoadFailedLines is a broadcast tab whose load failed. Twitch API
+// error bodies run past one line; they are wrapped rather than cut off
+// before the actionable part.
+func broadcastLoadFailedLines(errText, shortcut string, width int) []widget.FormLine {
+	lines := widget.FormLines(widget.FormError, termtext.WrapIndented("Load failed: "+errText, " ", width)...)
 	return append(lines, widget.FormLine{Text: " Reopen the tab (" + shortcut + ") to retry.", Kind: widget.FormQuiet})
 }
 
@@ -62,14 +58,16 @@ func streamInfoLines(m shellModel, width, height int) []widget.FormLine {
 		return nil
 	}
 
+	// The pane's title already names the tab and the help bar lists its
+	// keys, so no row inside repeats either.
 	var lines []widget.FormLine
 	switch {
 	case !m.services.broadcast.Has(broadcast.FeatureChannelInfo):
-		lines = broadcastUnavailableLines(streamInfoTitleRow)
+		lines = broadcastUnavailableLines()
 	case m.streamInfo.load.status == asyncInFlight && !m.streamInfo.loaded:
-		lines = []widget.FormLine{{Text: streamInfoTitleRow, Kind: widget.FormHeader}, {Text: " Loading current stream info...", Kind: widget.FormQuiet}}
+		lines = widget.FormLines(widget.FormQuiet, " Loading current stream info...")
 	case m.streamInfo.load.status == asyncFailed:
-		lines = broadcastLoadFailedLines(streamInfoTitleRow, m.streamInfo.load.err, "alt+2", width)
+		lines = broadcastLoadFailedLines(m.streamInfo.load.err, "alt+2", width)
 	default:
 		lines = streamInfoFieldLines(m, width)
 	}
@@ -77,31 +75,27 @@ func streamInfoLines(m shellModel, width, height int) []widget.FormLine {
 	return widget.PadFormLines(lines, width, height)
 }
 
+// streamInfoFieldLines is the fields as a key/value table, the selected one
+// marked and, while it is edited, showing the draft with a cursor; then the
+// save's progress or outcome, if any, under a blank row.
 func streamInfoFieldLines(m shellModel, width int) []widget.FormLine {
-	var lines []widget.FormLine
+	fields := make([]widget.Field, streamInfoFieldCount)
+	for field := range streamInfoFieldCount {
+		fields[field] = widget.Field{Key: streamInfoFieldLabels[field], Value: m.streamInfo.values[field]}
+	}
+	if m.streamInfo.editing {
+		fields[m.streamInfo.selected].Value = m.streamInfo.editor.String() + "█"
+	}
+	lines := append(widget.FieldRows(fields, int(m.streamInfo.selected), width), widget.FormLine{})
 	switch m.streamInfo.save.status {
 	case asyncInFlight:
-		lines = widget.FormLines(widget.FormHeader, " Stream Info (saving...)")
+		return append(lines, widget.FormLine{Text: " saving...", Kind: widget.FormQuiet})
 	case asyncFailed:
-		lines = widget.FormLines(widget.FormError, termtext.WrapIndented("Stream Info: save failed: "+m.streamInfo.save.err, " ", width)...)
+		return append(lines, widget.FormLines(widget.FormError, termtext.WrapIndented("save failed: "+m.streamInfo.save.err, " ", width)...)...)
 	case asyncNoChange:
-		lines = widget.FormLines(widget.FormHeader, " Stream Info: no changes to save")
+		return append(lines, widget.FormLine{Text: " no changes to save", Kind: widget.FormQuiet})
 	case asyncSucceeded:
-		lines = widget.FormLines(widget.FormSuccess, " Stream Info: saved")
-	default:
-		lines = widget.FormLines(widget.FormHeader, " Stream Info (enter=edit/select category, ctrl+s=save, esc=dismiss)")
+		return append(lines, widget.FormLine{Text: " saved", Kind: widget.FormSuccess})
 	}
-
-	for field := range streamInfoFieldCount {
-		prefix, kind := "  ", widget.FormField
-		value := m.streamInfo.values[field]
-		if m.streamInfo.selected == field {
-			prefix, kind = widget.PickerSelectedPrefix, widget.FormSelected
-			if m.streamInfo.editing {
-				value = m.streamInfo.editor.String() + "█"
-			}
-		}
-		lines = append(lines, widget.FormLine{Text: fmt.Sprintf("%s%s: %s", prefix, streamInfoFieldLabels[field], value), Kind: kind})
-	}
-	return lines
+	return lines[:len(lines)-1]
 }

@@ -1,30 +1,30 @@
-┌─ 🎨 Themes ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Select a theme — the preview applies live                                                                                        │
-│                                                                                                                                  │
-│   catppuccin-latte      ██████████████                                                                                           │
-│   catppuccin-macchiato  ██████████████                                                                                           │
-│   catppuccin-mocha      ██████████████                                                                                           │
-│   claude (active)       ██████████████                                                                                           │
-│   cobalt2               ██████████████                                                                                           │
-│   codex                 ██████████████                                                                                           │
-│   cyberpunk             ██████████████                                                                                           │
-│   deep-ocean            ██████████████                                                                                           │
-│   dracula               ██████████████                                                                                           │
-│   emerald-noir          ██████████████                                                                                           │
-│   everforest            ██████████████                                                                                           │
-│   github-light          ██████████████                                                                                           │
-│ ❯ gruvbox               ██████████████                                                                                           │
-│   gruvbox-light         ██████████████                                                                                           │
-│   horizon               ██████████████                                                                                           │
-│   hotline               ██████████████                                                                                           │
-│   kanagawa              ██████████████                                                                                           │
-│   magma                 ██████████████                                                                                           │
-│   matrix                ██████████████                                                                                           │
-│   midnight-ember        ██████████████                                                                                           │
-│   mint-noir             ██████████████                                                                                           │
-│   mono                  ██████████████                                                                                           │
-│   monokai               ██████████████                                                                                           │
-│   neon-tokyo            ██████████████                                                                                           │
-│   night-owl             ██████████████                                                                                           │
-│ ↑/↓ move · home/end jump · enter save · esc cancel                                                                               │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+╭─ ◐ Themes ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Select a theme                          23/58  ╭─ Preview · gruvbox · dark ────────────────────────────────────────────────────╮ │
+│                                                │  1 Chat   2 Stream Info   3 Misc                                 #pixelforge  │ │
+│   catppuccin-latte      light  ██████████████  │   ● LIVE  1:37:00 · 1,284 viewers · ● connected      mem 38MB · chat 1.4KB/s  │ │
+│   catppuccin-macchiato  dark   ██████████████  │                                                                               │ │
+│   catppuccin-mocha      dark   ██████████████  │ ▎ nova_dev  20:15                                                             │ │
+│   claude (active)       dark   ██████████████  │ ▎ finally a chat client that lives in my terminal                             │ │
+│   cobalt2               dark   ██████████████  │                                                                               │ │
+│   codex                 dark   ██████████████  │ ▎ SyntaxError  20:17                                                          │ │
+│   cyberpunk             dark   ██████████████  │ ▎ @nova_dev agreed, the swatches sold me                                      │ │
+│   deep-ocean            dark   ██████████████  │                                                                               │ │
+│   dracula               dark   ██████████████  │  20:20 ★ synthwave raided with 42 viewers                                     │ │
+│   emerald-noir          dark   ██████████████  │                                                                               │ │
+│   everforest            dark   ██████████████  │ ╭───────────────────────────────────────────────────────────────────────────╮ │ │
+│   github-light          light  ██████████████  │ ┃ gg, that palette is clean█                                                │ │ │
+│ ❯ gruvbox               dark   ██████████████  │ ╰─ #pixelforge · ready ─────────────────────────────────────────────────────╯ │ │
+│   gruvbox-light         light  ██████████████  │                                                                               │ │
+│   horizon               dark   ██████████████  │  ██  background #282828   ██  foreground #ebdbb2   ██  accent     #fe8019     │ │
+│   hotline               dark   ██████████████  │  ██  muted      #928374   ██  border     #3c3836   ██  surface    #32302f     │ │
+│   kanagawa              dark   ██████████████  │  ██  warning    #fabd2f   ██  error      #fb4934   ██  success    #b8bb26     │ │
+│   magma                 dark   ██████████████  │                                                                               │ │
+│   matrix                dark   ██████████████  │                                                                               │ │
+│   midnight-ember        dark   ██████████████  │                                                                               │ │
+│   mint-noir             dark   ██████████████  │                                                                               │ │
+│   mono                  dark   ██████████████  │                                                                               │ │
+│   monokai               dark   ██████████████  │                                                                               │ │
+│   neon-tokyo            dark   ██████████████  │                                                                               │ │
+│   night-owl             dark   ██████████████  ╰───────────────────────────────────────────────────────────────────────────────╯ │
+│   ↑/↓ move  home/end jump  enter save  esc cancel                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

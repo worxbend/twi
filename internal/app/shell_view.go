@@ -35,7 +35,7 @@ func viewContent(m shellModel) string {
 		return panel.view(m, layout)
 	}
 	rows := dashboardRows(m, layout, panel)
-	return paintCanvas(rows, layout.width, max(m.height, 1), canvasPaint{fg: env.palette.Foreground, bg: env.tokens.Canvas}, m.channels)
+	return paintCanvas(rows, layout.width, max(m.height, 1), m.theme.canvas)
 }
 
 // dashboardRows stacks the regions layout sized, top to bottom, with the
@@ -50,12 +50,12 @@ func dashboardRows(m shellModel, layout shellLayout, panel overlayPanel) string 
 		regions = append(regions, statusLine(m, layout.width))
 	}
 	if layout.chat.height > 0 {
-		chat := chatView(m, layout)
+		chat, gutter := chatView(m, layout), paneGutter(m, layout)
 		if layout.sidebarWidth > 0 {
-			chat = widget.JoinColumns(sidebarView(m, layout), chat)
+			chat = widget.JoinColumnsWith(sidebarView(m, layout), gutter, chat)
 		}
 		if layout.activityWidth > 0 {
-			chat = widget.JoinColumns(chat, activityLogView(m, layout))
+			chat = widget.JoinColumnsWith(chat, gutter, activityLogView(m, layout))
 		}
 		regions = append(regions, chat)
 	}
@@ -74,35 +74,61 @@ func dashboardRows(m shellModel, layout shellLayout, panel overlayPanel) string 
 	return strings.Join(regions, "\n")
 }
 
-// canvasPaint is the frame foreground and background applied to every cell.
-type canvasPaint struct {
-	fg string
-	bg string
+// paneGutter is the blank canvas cell layout sets between side-by-side
+// panes, or "" when it sets none.
+func paneGutter(m shellModel, layout shellLayout) string {
+	if layout.gutter == 0 {
+		return ""
+	}
+	if ink := m.theme.canvas; ink.ok {
+		return ink.gutter
+	}
+	return widget.BackgroundSpaces(layout.gutter, tokens(m).Canvas)
+}
+
+// canvasInk is the frame foreground and background applied to every cell,
+// and the SGR lipgloss wraps one line in them with: prefix and suffix, and
+// gutter, one blank cell in it. ok is false when lipgloss draws none.
+type canvasInk struct {
+	fg, bg                 string
+	prefix, suffix, gutter string
+	ok                     bool
+}
+
+// newCanvasInk formats the SGR once per palette (activeTheme.canvas), so
+// no frame asks lipgloss for it again.
+func newCanvasInk(fg, bg string) canvasInk {
+	ink := canvasInk{fg: fg, bg: bg}
+	if fg == "" || bg == "" {
+		return ink
+	}
+	sentinel := lipgloss.NewStyle().Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render("\x00")
+	if prefix, suffix, ok := strings.Cut(sentinel, "\x00"); ok {
+		ink.prefix, ink.suffix, ink.gutter, ink.ok = prefix, suffix, prefix+" "+suffix, true
+	}
+	return ink
 }
 
 // paintCanvas applies the frame foreground and background. An already-sized
 // frame only needs that SGR around each line, far cheaper than Lip Gloss
 // walking every cell; any other frame is clipped first, never wrapped.
-func paintCanvas(content string, width, height int, paint canvasPaint, channels *channelStateSet) string {
-	if painted, ok := paintSizedCanvas(content, width, height, paint, channels); ok {
+func paintCanvas(content string, width, height int, ink canvasInk) string {
+	if painted, ok := paintSizedCanvas(content, width, height, ink); ok {
 		return painted
 	}
 	return lipgloss.NewStyle().
 		Width(width).
 		Height(height).
-		Background(lipgloss.Color(paint.bg)).
-		Foreground(lipgloss.Color(paint.fg)).
+		Background(lipgloss.Color(ink.bg)).
+		Foreground(lipgloss.Color(ink.fg)).
 		Render(widget.ClipBlock(content, width, height))
 }
 
-func paintSizedCanvas(content string, width, height int, paint canvasPaint, channels *channelStateSet) (string, bool) {
-	if height <= 0 || width <= 0 {
+func paintSizedCanvas(content string, width, height int, ink canvasInk) (string, bool) {
+	if height <= 0 || width <= 0 || !ink.ok {
 		return "", false
 	}
-	prefix, suffix, ok := canvasSGR(channels, paint.fg, paint.bg)
-	if !ok {
-		return "", false
-	}
+	prefix, suffix := ink.prefix, ink.suffix
 	// The fallback pads lines narrower than width and clips wider ones.
 	lines := 0
 	for line := range strings.SplitSeq(content, "\n") {
@@ -127,20 +153,4 @@ func paintSizedCanvas(content string, width, height int, paint canvasPaint, chan
 		b.WriteString(suffix)
 	}
 	return b.String(), true
-}
-
-func canvasSGR(channels *channelStateSet, fg, bg string) (string, string, bool) {
-	if channels == nil || fg == "" || bg == "" {
-		return "", "", false
-	}
-	if ink := channels.ink; ink != nil && ink.fg == fg && ink.bg == bg {
-		return ink.prefix, ink.suffix, true
-	}
-	sentinel := lipgloss.NewStyle().Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render("\x00")
-	prefix, suffix, ok := strings.Cut(sentinel, "\x00")
-	if !ok {
-		return "", "", false
-	}
-	channels.ink = &canvasInk{fg: fg, bg: bg, prefix: prefix, suffix: suffix}
-	return channels.ink.prefix, channels.ink.suffix, true
 }

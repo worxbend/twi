@@ -248,9 +248,10 @@ x/sys, x/sync and x/term (`golang.org/x/...`), gempir
 | `render` | `twitch`, `theme`, `textsafe`, `emoji`, `termtext`, `display` | lipgloss, x/ansi | `animation`, `reveal`, `app`, L2, adapters |
 | `reveal` | `render`, `termtext` (reveal units are its clusters), `display` | none | `app`, bubbletea, uniseg |
 | `animation` | `theme`, `termtext`, `display` | lipgloss | `render`, bubbletea, `app` |
-| `app` | `termtext`, `textsafe`, `display`, `twitch`, `livechat`, `broadcast`, `render`, `reveal`, `animation`, `theme`, `config` (UI preference types only), `debuglog`, `assets` (`EmoteIndex`, declared exception), `app/timeline` (T-139), `app/widget` | bubbletea, lipgloss, x/ansi, x/term (`IsTerminal`) | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
+| `app` | `termtext`, `textsafe`, `display`, `twitch`, `livechat`, `broadcast`, `render`, `reveal`, `animation`, `theme`, `config` (UI preference types only), `debuglog`, `assets` (`EmoteIndex`, declared exception), `app/timeline` (T-139), `app/widget`, `app/chrome` | bubbletea, lipgloss, x/ansi, x/term (`IsTerminal`) | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
 | `app/timeline` | `twitch`, `broadcast` (`Follower` for `Roster.ApplyFollowers`), `render`, `reveal` (T-139) | none | `app`, bubbletea (also through an import), lipgloss (its own import; `render` may) |
 | `app/widget` | `twitch`, `livechat`, `broadcast`, `render`, `reveal`, `theme`, `config`, `assets`, `notify`, `secret`, `termtext`, `textsafe`, `display`, `app/timeline` | bubbletea, lipgloss, x/ansi | `app`, `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
+| `app/chrome` | `app/widget`, `livechat` (`ConnectionStatus`), `theme`, `termtext`, `display` (`MotionMode`) | lipgloss, x/ansi | `app`, `animation`, `debuglog`, `config`, `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
 | other `app/<sub>` | none until the package has its own row here and in archtest, which fails a package without one | none | `app` |
 | `cli` | `secret`, `textsafe`, `paths`, `automation` (L0); `twitch`, `auth` (L1); `chatservice`, `livechat`, `capture`, `producer`, `credentials`, `runtimeauth`, `history`, `history/replay`, `automation/fromtwitch` (L2 entry points); `app` (`RunClientWithOptions` and `RunMockWithOptions` entries), `theme` (presets for `profile`), `config`, `output`, `debuglog`, `doctor`, `cli/parse`, `cli/account` | x/term (`IsTerminal`) | `bootstrap` (cycle), `animation`, `twitch/irc\|helix\|eventsub`, `history/sqlite`, `storage` (since T-205), `sendquota`, `assets`, `notify`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
 | `cli/parse` | `config`, `twitch` (channel rules), `debuglog`, `paths`, `secret`, `auth` (account names), `theme` (session-config color warnings) | none | `cli`, `bootstrap`, `twitch/irc\|helix\|eventsub` |
@@ -389,6 +390,26 @@ rule's `allowThirdParty` is its row's cell: a direct import whose first path
 element contains a dot fails unless the row lists its root, and `bootstrap`'s
 "all" is the pattern `...`. `cli`, `app` and `app/widget` also deny modernc
 sqlite, gempir and coder/websocket through any import; none reaches them.
+
+Amendment 2026-12-18 (`app/chrome`): the shell chrome (the tab strip, the
+two-zone status bar and the pane frame title row) moved out of `app` and
+`app/widget` into `app/chrome`, so `app` stays under its package-lines
+budget. The package draws from plain values the shell copies in
+(`chrome.StatusSnapshot`, `chrome.TabBar`, `chrome.PaneTitle`) and returns
+strings and hit-test geometry; it holds no state and reads no clock.
+`app` keeps the snapshot assembly and hands mouse hit tests the same
+`chrome.LayoutTabBar` the renderer draws, so a click and the pill under it
+cannot disagree. The row above is its own: it may import `app/widget` for
+the run and SGR helpers, and reaches Bubble Tea only through it. The
+channel sidebar's rows and footer hint followed (`chrome.SidebarInks`,
+`chrome.SidebarRow`); `app` keeps the channel window and the hit test,
+which measures `chrome.SidebarClose`. The composer's input card and the help
+bar followed too (`chrome.ComposerCard`, `chrome.ReplyChip`,
+`chrome.RenderHelpBar`); `app` keeps choosing what the card and the bar show,
+and the help hints still come from the `app/widget` keymap table. The theme
+page and its preview card moved from `app/widget` last (`chrome.ThemePicker`,
+`chrome.ThemePageLines`); `app` keeps the picker state and hands the page the
+theme names, the selection and the live palette.
 
 ### Enforcement
 

@@ -10,7 +10,7 @@ import (
 )
 
 // commandPaletteAction names a palette command. The palette's search matches
-// it along with the title, shortcut and keywords.
+// it along with the title, shortcut, note and keywords.
 type commandPaletteAction string
 
 // commandPaletteCommand is one palette row and what choosing it does. Adding
@@ -20,6 +20,8 @@ type commandPaletteCommand struct {
 	action   commandPaletteAction
 	title    string
 	shortcut string
+	// note is a state the row shows beside its key, such as "active".
+	note     string
 	keywords []string
 	// channel is the channel a switch row opens, and "" on every other row.
 	channel string
@@ -120,17 +122,16 @@ func commandPaletteCommands(m shellModel) []commandPaletteCommand {
 // by whether filters has it on.
 func appendFilterPaletteCommands(commands []commandPaletteCommand, filters timeline.MessageFilterSet) []commandPaletteCommand {
 	for _, def := range timeline.MessageFilterDefinitions {
-		title := "Filter " + def.Label
-		shortcut := def.Shortcut
+		title, note := "Filter "+def.Label, ""
 		if filters.Enabled(def.Filter) {
-			title = "Stop filtering " + def.Label
-			shortcut += " active"
+			title, note = "Stop filtering "+def.Label, "active"
 		}
 		filter := def.Filter
 		commands = append(commands, commandPaletteCommand{
 			action:   "toggle_filter",
 			title:    title,
-			shortcut: shortcut,
+			shortcut: def.Shortcut,
+			note:     note,
 			keywords: append([]string{"filter", "filters", "messages", "local"}, def.Keywords...),
 			run:      paletteRun(func(m *shellModel) { toggleActiveMessageFilter(m, filter) }),
 		})
@@ -139,18 +140,18 @@ func appendFilterPaletteCommands(commands []commandPaletteCommand, filters timel
 }
 
 // appendChannelPaletteCommands appends a switch row per open channel. The
-// active channel's shortcut column reads "active" instead of its name.
+// active channel's row is noted "active".
 func appendChannelPaletteCommands(commands []commandPaletteCommand, channels []string, active string) []commandPaletteCommand {
 	activeKey := twitch.ChannelKey(active)
 	for _, channel := range channels {
-		shortcut := "#" + channel
+		note := ""
 		if twitch.ChannelKey(channel) == activeKey {
-			shortcut = "active"
+			note = "active"
 		}
 		commands = append(commands, commandPaletteCommand{
 			action:   "switch_channel",
 			title:    fmt.Sprintf("Switch to #%s", channel),
-			shortcut: shortcut,
+			note:     note,
 			keywords: []string{"channel", "switch", channel},
 			channel:  channel,
 			run:      paletteRun(func(m *shellModel) { switchChannel(m, channel) }),

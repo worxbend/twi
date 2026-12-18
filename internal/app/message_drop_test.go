@@ -28,8 +28,8 @@ func TestStatusLineShowsDroppedMessages(t *testing.T) {
 	model.services.client = &fakeDropCounter{dropped: 143}
 
 	status := ansi.Strip(statusLine(model, 120))
-	if !strings.Contains(status, "dropped=143") {
-		t.Fatalf("status line = %q, want it to report dropped=143", status)
+	if !strings.Contains(status, " 143 dropped ") {
+		t.Fatalf("status line = %q, want it to report 143 dropped", status)
 	}
 }
 
@@ -39,7 +39,7 @@ func TestStatusLineOmitsDropCounterWhenNothingDropped(t *testing.T) {
 	model := newMockModelWithClock("example", cfg, &appFakeClock{now: time.Now()})
 	model.services.client = &fakeDropCounter{dropped: 0}
 
-	if status := ansi.Strip(statusLine(model, 120)); strings.Contains(status, "dropped=") {
+	if status := ansi.Strip(statusLine(model, 120)); strings.Contains(status, "dropped") {
 		t.Fatalf("status line = %q, want no drop counter when nothing was dropped", status)
 	}
 }
@@ -54,7 +54,7 @@ func TestStatusLineHandlesSourcesThatCannotDrop(t *testing.T) {
 	if got := droppedMessageCount(model); got != 0 {
 		t.Fatalf("droppedMessageCount = %d for a source with no counter, want 0", got)
 	}
-	if status := ansi.Strip(statusLine(model, 120)); strings.Contains(status, "dropped=") {
+	if status := ansi.Strip(statusLine(model, 120)); strings.Contains(status, "dropped") {
 		t.Fatalf("status line = %q, want no drop counter in mock mode", status)
 	}
 }
@@ -77,7 +77,7 @@ func TestStatusLineShowsMalformedNotifications(t *testing.T) {
 		malformed   uint64
 		wantCounter string
 	}{
-		{name: "skipped notifications are shown", malformed: 4, wantCounter: "malformed=4"},
+		{name: "skipped notifications are shown", malformed: 4, wantCounter: "4 malformed"},
 		{name: "nothing skipped shows no counter", malformed: 0},
 	}
 	for _, tt := range tests {
@@ -87,7 +87,7 @@ func TestStatusLineShowsMalformedNotifications(t *testing.T) {
 			h.resize(120, 24)
 
 			view := h.view()
-			if strings.Contains(view, "malformed=") != (tt.wantCounter != "") || !strings.Contains(view, tt.wantCounter) {
+			if strings.Contains(view, "malformed") != (tt.wantCounter != "") || !strings.Contains(view, tt.wantCounter) {
 				t.Fatalf("status bar want counter %q, got:\n%s", tt.wantCounter, view)
 			}
 		})

@@ -3,8 +3,8 @@ package app
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
-	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -24,37 +24,25 @@ const (
 	panePalette
 )
 
-type paneGlyphs struct {
-	emoji  string
-	narrow string
+// paneIconGlyphs is each pane's title glyph: one cell wide, from the
+// Geometric Shapes, Arrows and Mathematical Operators blocks, none of which
+// a terminal draws as a two-cell emoji, so a frame never shifts.
+var paneIconGlyphs = map[paneKind]string{
+	paneChat:       "▤",
+	paneChannels:   "≡",
+	paneActivity:   "↯",
+	paneStreamInfo: "◎",
+	paneMarkers:    "◇",
+	paneThemes:     "◐",
+	paneEmotes:     "◡",
+	paneCategory:   "▦",
+	paneInspect:    "⊙",
+	panePalette:    "▸",
 }
 
-// paneIconGlyphs is the emoji title used today and the one-cell fallback.
-// The fallback is ASCII so its width does not depend on the terminal.
-var paneIconGlyphs = map[paneKind]paneGlyphs{
-	paneChat:       {emoji: "💬", narrow: "#"},
-	paneChannels:   {emoji: "📡", narrow: "@"},
-	paneActivity:   {emoji: "⚡", narrow: "!"},
-	paneStreamInfo: {emoji: "📺", narrow: "i"},
-	paneMarkers:    {emoji: "⏺", narrow: "o"},
-	paneThemes:     {emoji: "🎨", narrow: "*"},
-	paneEmotes:     {emoji: "😀", narrow: ":"},
-	paneCategory:   {emoji: "🎮", narrow: "g"},
-	paneInspect:    {emoji: "🔎", narrow: "?"},
-	panePalette:    {emoji: "⌘", narrow: ">"},
-}
-
-// paneIcon returns the title glyph for kind. Emoji is the default; the narrow
-// glyph is for terminals that cannot keep emoji on a two-cell width.
+// paneIcon returns the title glyph for kind.
 func (m shellModel) paneIcon(kind paneKind) string {
-	glyphs, ok := paneIconGlyphs[kind]
-	if !ok {
-		return ""
-	}
-	if m.emojiIcons {
-		return glyphs.emoji
-	}
-	return glyphs.narrow
+	return paneIconGlyphs[kind]
 }
 
 // frameAccent is the colour of a pane frame. Status colours stay on state.
@@ -75,9 +63,10 @@ func canvasBackground(m shellModel) string {
 	return tokens(m).Canvas
 }
 
-// renderPane builds an exact-size panel whose title occupies the existing top
-// border row. This preserves layout capacity while giving every pane a surface
-// fill, icon-bearing title, quiet frame, and independently colored left rail.
+// renderPane builds an exact-size panel with a rounded frame whose title
+// occupies the top border row. This preserves layout capacity while giving
+// every pane a surface fill, icon-bearing title, quiet frame, and
+// independently colored left rail.
 func renderPane(m shellModel, spec paneSpec) string {
 	if spec.width <= 0 || spec.contentHeight < 0 {
 		return ""
@@ -120,34 +109,14 @@ func paneBodyStyle(m shellModel, spec paneSpec, railColor, frameColor string) wi
 }
 
 func (m shellModel) paneTitleLine(spec paneSpec, railColor, frameColor string) string {
-	if spec.width <= 0 {
-		return ""
-	}
-	if spec.width == 1 {
-		return widget.StyledText("│", railColor, canvasBackground(m), true)
-	}
-
-	innerWidth := spec.width - 2
-	label := strings.TrimSpace(strings.TrimSpace(spec.icon) + " " + strings.TrimSpace(spec.title))
-	label = termtext.Take(label, max(innerWidth-3, 0))
-	prefix := "─ "
-	if label == "" || innerWidth < 3 {
-		prefix = ""
-	}
-	labelText := termtext.Take(prefix+label+" ", innerWidth)
-	labelWidth := termtext.Width(labelText)
-	remainder := strings.Repeat("─", max(innerWidth-labelWidth, 0))
-
-	left := widget.StyledText("┌", railColor, canvasBackground(m), true)
-	var styledLabel string
-	if spec.focused {
-		styledLabel = gradientForegroundText(labelText, gradientStyle{
-			start: spec.accent, end: widget.PaneGradientEnd(m.theme.Palette, spec.accent),
-			background: canvasBackground(m), phase: gradientPhase(m, max(labelWidth, 1)), bold: true,
-		})
-	} else {
-		styledLabel = widget.StyledText(labelText, spec.accent, canvasBackground(m), true)
-	}
-	border := widget.StyledText(remainder+"┐", frameColor, canvasBackground(m), false)
-	return left + styledLabel + border
+	canvas := canvasBackground(m)
+	return chrome.PaneTitleLine(chrome.PaneTitle{
+		Icon: spec.icon, Title: spec.title, Width: spec.width,
+		Rail: railColor, Frame: frameColor, Canvas: canvas,
+		Accent: spec.accent, Focused: spec.focused,
+		Gradient: chrome.Gradient{
+			Start: spec.accent, End: widget.PaneGradientEnd(m.theme.Palette, spec.accent),
+			Background: canvas, Phase: gradientFrame(m), Bold: true,
+		},
+	})
 }

@@ -74,3 +74,49 @@ func TestClickComposerWithInspectOverlayOpen(t *testing.T) {
 		t.Fatalf("focus after clicking composer below inspect overlay = %v, want composer", got)
 	}
 }
+
+// TestClickAnyComposerCardRowFocusesComposer clicks every row of the
+// composer card, its borders included, in the full card, the card with a
+// reply chip and the compact card: each one focuses the composer.
+func TestClickAnyComposerCardRowFocusesComposer(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		width, height int
+		reply         bool
+		rows          int
+	}{
+		{name: "card", width: 100, height: 26, rows: composerCardHeight},
+		{name: "reply", width: 100, height: 26, reply: true, rows: composerCardHeight + 1},
+		{name: "compact", width: 48, height: 12, rows: composerCompactHeight},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := mouseFocusHarness(t)
+			h.resize(tc.width, tc.height)
+			if tc.reply {
+				h.setReply(&composerReplyContext{MessageID: "parent", Author: "viewer", Text: "hi"})
+			}
+			layout := harnessLayout(h)
+			if layout.composerHeight != tc.rows {
+				t.Fatalf("composer is %d rows, want %d", layout.composerHeight, tc.rows)
+			}
+			top := layout.tabBarHeight + layout.statusHeight + layout.chat.height + layout.overlay.height
+			for y := top; y < top+layout.composerHeight; y++ {
+				harnessLeftClick(h, layout.chatLeft()+2, layout.tabBarHeight+layout.statusHeight+1)
+				if h.focus() != focusChat {
+					t.Fatalf("setup: clicking chat left focus on %v", h.focus())
+				}
+				harnessLeftClick(h, tc.width-1, y)
+				if got := h.focus(); got != focusComposer {
+					t.Fatalf("clicking composer row %d (of %d..%d) focused %v", y, top, top+layout.composerHeight-1, got)
+				}
+			}
+			if below := top + layout.composerHeight; below < tc.height {
+				harnessLeftClick(h, layout.chatLeft()+2, layout.tabBarHeight+layout.statusHeight+1)
+				harnessLeftClick(h, 4, below)
+				if got := h.focus(); got != focusChat {
+					t.Fatalf("clicking the help bar under the card focused %v", got)
+				}
+			}
+		})
+	}
+}

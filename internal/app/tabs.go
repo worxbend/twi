@@ -1,12 +1,11 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
-	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/textsafe"
 )
 
@@ -26,121 +25,39 @@ func switchToTab(m *shellModel, tab shellTab) tea.Cmd {
 	return nil
 }
 
-// tabBarLine renders the fixed one-row tab strip shown above the status
-// line: one pill per entry in shellTabs, tagged with its Alt+<digit>
-// shortcut, the active tab lit as a solid accent pill that shimmers with the
-// shared frame clock, and the configured Twitch login plus active chat
-// aligned on the right when space permits.
-//
-// The line is assembled as plain text first -- the same run tabAtMouse
-// measures -- and then colored by cell spans via widget.StyleLineSpans, so
-// the drawn layout and the hit-tested layout cannot drift apart. The active
-// pill extends one cell into the surrounding separator spaces, which changes
-// only background color, never glyphs.
+// tabBarLine renders the fixed one-row tab strip above the status line: one
+// pill per entry in shellTabs, numbered with its Alt+<digit> shortcut, the
+// active one solid accent and bold, and an identity chip with the configured
+// Twitch login and the active chat on the right. tabAtMouse hit-tests the
+// same chrome.LayoutTabBar result, so the drawn and clickable pills agree.
 func tabBarLine(m shellModel, width int) string {
 	if width <= 0 {
 		return ""
 	}
-	tokens := tokens(m)
-	username, channel := tabBarContextParts(m)
-	context := strings.Join(nonEmptyStrings(username, channel), "  ")
-	labels := tabBarLabelsForWidth(m, context, width)
-
-	plain := " " + strings.Join(labels, "  ")
-	available := width - termtext.Width(plain)
-	contextStart := -1
-	visibleContext := ""
-	if context != "" && available > 0 {
-		contextWidth := available
-		if available > 2 {
-			contextWidth -= 2
-		}
-		visibleContext = tabBarContextForWidth(username, channel, contextWidth)
-		gap := available - termtext.Width(visibleContext)
-		contextStart = termtext.Width(plain) + gap
-		plain += strings.Repeat(" ", gap) + visibleContext
-	}
-
-	phase := gradientPhase(m, focusGradientSteps)
-	pill := widget.Run{Foreground: m.theme.focus.pillFG[phase], Background: m.theme.focus.colors[phase], Bold: true}
-
-	var spans []widget.LineSpan
-	position := 1 // the run's leading space
-	for _, label := range labels {
-		labelWidth := termtext.Width(label)
-		if strings.HasPrefix(label, "*") {
-			start := max(position-1, 0)
-			end := min(position+labelWidth+1, termtext.Width(plain))
-			spans = append(spans, widget.LineSpan{Start: start, End: end, Piece: pill})
-		}
-		position += labelWidth + 2
-	}
-	if contextStart >= 0 {
-		contextWidth := termtext.Width(visibleContext)
-		channelWidth := termtext.Width(channel)
-		if channel != "" && contextWidth >= channelWidth {
-			spans = append(spans, widget.LineSpan{
-				Start: contextStart + contextWidth - channelWidth,
-				End:   contextStart + contextWidth,
-				Piece: widget.Run{Foreground: tokens.Text, Background: tokens.Track, Bold: true},
-			})
-		}
-	}
-
-	return widget.StyleLineSpans(plain, width, widget.Run{Foreground: tokens.Muted, Background: tokens.Track}, spans...)
+	bar := tabBarFor(m)
+	return chrome.RenderTabBar(bar, chrome.LayoutTabBar(bar, width), tokens(m), m.theme.focus.pillFG)
 }
 
-// tabBarLabelsForWidth picks the tab label set tabBarLine draws at width,
-// falling back from full labels to compact numbers to just the active tab as
-// the row runs out of room. tabAtMouse measures the same run so its hit boxes
-// cannot drift from what is drawn.
-func tabBarLabelsForWidth(m shellModel, context string, width int) []string {
-	labels := tabBarLabels(m, false)
-	if termtext.Width(" "+strings.Join(labels, "  "))+2+termtext.Width(context) > width {
-		labels = tabBarLabels(m, true)
-	}
-	if termtext.Width(" "+strings.Join(labels, "  "))+2+termtext.Width(context) > width {
-		labels = []string{activeTabMarker(m)}
+// shellTabLabels is the tab bar's label per entry of shellTabs.
+var shellTabLabels = func() []string {
+	labels := make([]string, len(shellTabs))
+	for index, entry := range shellTabs {
+		labels[index] = entry.label
 	}
 	return labels
-}
+}()
 
-// tabBarTabsForWidth is the plain-text projection of tabBarLabelsForWidth
-// kept for tabAtMouse, which measures the run as a single string.
-func tabBarTabsForWidth(m shellModel, context string, width int) string {
-	return " " + strings.Join(tabBarLabelsForWidth(m, context, width), "  ")
-}
-
-func tabBarLabels(m shellModel, compact bool) []string {
-	parts := make([]string, 0, len(shellTabs))
-	for i, entry := range shellTabs {
-		marker := " "
-		if compact {
-			marker = ""
-		}
+// tabBarFor is the tab bar as chrome draws it: the labels, the active tab
+// and the display-safe identity.
+func tabBarFor(m shellModel) chrome.TabBar {
+	active := 0
+	for index, entry := range shellTabs {
 		if entry.tab == m.activeTab {
-			marker = "*"
-		}
-		label := fmt.Sprintf("%s%d", marker, i+1)
-		if !compact {
-			label += ":" + entry.label
-		}
-		parts = append(parts, label)
-	}
-	return parts
-}
-
-func activeTabMarker(m shellModel) string {
-	for i, entry := range shellTabs {
-		if entry.tab == m.activeTab {
-			return fmt.Sprintf("*%d", i+1)
+			active = index
 		}
 	}
-	return ""
-}
-
-func activeTabLabel(m shellModel) string {
-	return " " + activeTabMarker(m)
+	user, channel := tabBarContextParts(m)
+	return chrome.TabBar{Labels: shellTabLabels, Active: active, User: user, Channel: channel}
 }
 
 func tabBarContextParts(m shellModel) (string, string) {
@@ -153,36 +70,6 @@ func tabBarContextParts(m shellModel) (string, string) {
 		channel = "#" + channel
 	}
 	return username, channel
-}
-
-// nonEmptyStrings returns the values that are not blank, trimmed.
-func nonEmptyStrings(values ...string) []string {
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value != "" {
-			out = append(out, value)
-		}
-	}
-	return out
-}
-
-func tabBarContextForWidth(username, channel string, width int) string {
-	if width <= 0 {
-		return ""
-	}
-	channelWidth := termtext.Width(channel)
-	if channelWidth >= width {
-		return strings.TrimRight(termtext.Take(channel, width), " ")
-	}
-	if username == "" {
-		return channel
-	}
-	usernameWidth := width - channelWidth - 2
-	if usernameWidth <= 0 {
-		return channel
-	}
-	return strings.TrimRight(termtext.Take(username, usernameWidth), " ") + "  " + channel
 }
 
 func sanitizeTabBarValue(value string) string {

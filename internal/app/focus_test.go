@@ -15,7 +15,7 @@ func TestMockShellFocusHelpAndComposerInput(t *testing.T) {
 	if got, want := h.focus(), focusComposer; got != want {
 		t.Fatalf("focus after tab = %v, want %v", got, want)
 	}
-	if !strings.Contains(h.view(), "focus=composer") {
+	if !strings.Contains(h.view(), "focus composer") {
 		t.Fatalf("composer focus marker missing:\n%s", h.view())
 	}
 

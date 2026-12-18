@@ -34,7 +34,7 @@ func RenderPaneBodyLipgloss(content string, s PaneBodyStyle) string {
 	return lipgloss.NewStyle().
 		Width(s.Width).Height(s.ContentHeight+1).
 		Foreground(lipgloss.Color(s.FG)).Background(lipgloss.Color(s.Surface)).
-		BorderStyle(lipgloss.NormalBorder()).
+		BorderStyle(lipgloss.RoundedBorder()).
 		BorderTop(false).BorderRight(true).BorderBottom(true).BorderLeft(true).
 		BorderForeground(lipgloss.Color(s.FrameColor), lipgloss.Color(s.FrameColor), lipgloss.Color(s.FrameColor), lipgloss.Color(s.RailColor)).
 		BorderBackground(lipgloss.Color(s.CanvasBG)).
@@ -78,7 +78,7 @@ func RenderPaneBodyFast(content string, s PaneBodyStyle) (string, bool) {
 	}
 	left := lipgloss.NewStyle().Foreground(lipgloss.Color(s.RailColor)).Background(lipgloss.Color(s.CanvasBG)).Render("│")
 	right := lipgloss.NewStyle().Foreground(lipgloss.Color(s.FrameColor)).Background(lipgloss.Color(s.CanvasBG)).Render("│")
-	bottom := lipgloss.NewStyle().Foreground(lipgloss.Color(s.FrameColor)).Background(lipgloss.Color(s.CanvasBG)).Render("└" + strings.Repeat("─", innerWidth) + "┘")
+	bottom := lipgloss.NewStyle().Foreground(lipgloss.Color(s.FrameColor)).Background(lipgloss.Color(s.CanvasBG)).Render("╰" + strings.Repeat("─", innerWidth) + "╯")
 	pad := BackgroundSpaces(s.Padding, s.Surface)
 	var b strings.Builder
 	b.Grow(len(content) + s.ContentHeight*(len(left)+len(right)+len(pad)*2+len(prefix)+len(suffix)+1) + blanks*len(blank) + len(bottom))
@@ -108,15 +108,27 @@ func RenderPaneBodyFast(content string, s PaneBodyStyle) (string, bool) {
 // width is not padded here, so a caller that needs an exact frame checks
 // every line afterwards, as the shell's canvas paint does.
 func JoinColumns(left, right string) string {
-	if strings.Count(left, "\n") != strings.Count(right, "\n") {
-		return lipgloss.JoinHorizontal(lipgloss.Top, left, right)
+	return JoinColumnsWith(left, "", right)
+}
+
+// JoinColumnsWith is JoinColumns with between, one styled line such as a
+// blank gutter cell, drawn between left and right on every line.
+func JoinColumnsWith(left, between, right string) string {
+	lines, rightLines := strings.Count(left, "\n"), strings.Count(right, "\n")
+	if lines != rightLines {
+		if between == "" {
+			return lipgloss.JoinHorizontal(lipgloss.Top, left, right)
+		}
+		gutter := strings.Repeat(between+"\n", max(lines, rightLines)) + between
+		return lipgloss.JoinHorizontal(lipgloss.Top, left, gutter, right)
 	}
 	var b strings.Builder
-	b.Grow(len(left) + len(right))
+	b.Grow(len(left) + len(right) + (lines+1)*len(between))
 	for {
 		l, leftRest, more := strings.Cut(left, "\n")
 		r, rightRest, _ := strings.Cut(right, "\n")
 		b.WriteString(l)
+		b.WriteString(between)
 		b.WriteString(r)
 		if !more {
 			return b.String()

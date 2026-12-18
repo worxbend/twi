@@ -9,27 +9,26 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/reveal"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
 func TestPaintCanvasMatchesLipgloss(t *testing.T) {
-	channels := newChannelStateSet(nil, reveal.Config{}, nil, 0)
 	fg, bg := "#F2EDE4", "#16121E"
+	ink := newCanvasInk(fg, bg)
 	content := "abc\ndef"
-	got := paintCanvas(content, 3, 2, canvasPaint{fg: fg, bg: bg}, channels)
+	got := paintCanvas(content, 3, 2, ink)
 	want := lipgloss.NewStyle().Width(3).Height(2).Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render(content)
 	if got != want {
 		t.Fatalf("paintCanvas = %q, lipgloss = %q", got, want)
 	}
-	short := paintCanvas("x", 4, 1, canvasPaint{fg: fg, bg: bg}, channels)
+	short := paintCanvas("x", 4, 1, ink)
 	wantShort := lipgloss.NewStyle().Width(4).Height(1).Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render("x")
 	if short != wantShort {
 		t.Fatalf("short paintCanvas = %q, lipgloss = %q", short, wantShort)
 	}
 	ansiShort := lipgloss.NewStyle().Foreground(lipgloss.Color("#FF0000")).Render("x")
-	gotANSI := paintCanvas(ansiShort, 4, 1, canvasPaint{fg: fg, bg: bg}, channels)
+	gotANSI := paintCanvas(ansiShort, 4, 1, ink)
 	wantANSI := lipgloss.NewStyle().Width(4).Height(1).Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render(ansiShort)
 	if gotANSI != wantANSI {
 		t.Fatalf("ansi short paintCanvas = %q, lipgloss = %q", gotANSI, wantANSI)
@@ -78,7 +77,7 @@ func TestRenderPaneMatchesLipgloss(t *testing.T) {
 func TestRenderPanePreservesDimensionsAndAddsIconTitle(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	view := renderPane(model, paneSpec{
-		icon:          "💬",
+		icon:          "▤",
 		title:         "Chat · #alpha",
 		content:       fitBlock("hello", 26, 3),
 		width:         30,
@@ -97,7 +96,7 @@ func TestRenderPanePreservesDimensionsAndAddsIconTitle(t *testing.T) {
 		}
 	}
 	plain := ansi.Strip(view)
-	for _, want := range []string{"💬", "Chat · #alpha", "hello", "┌", "┐", "└", "┘"} {
+	for _, want := range []string{"▤ Chat · #alpha", "hello", "╭", "╮", "╰", "╯"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("pane missing %q:\n%s", want, view)
 		}
@@ -106,7 +105,7 @@ func TestRenderPanePreservesDimensionsAndAddsIconTitle(t *testing.T) {
 
 func TestFocusedPaneChromeAnimatesFromSharedFrame(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
-	spec := paneSpec{icon: "💬", title: "Chat", width: 24, contentHeight: 1, accent: model.theme.Accent, focused: true}
+	spec := paneSpec{icon: "▤", title: "Chat", width: 24, contentHeight: 1, accent: model.theme.Accent, focused: true}
 	model.frames.lastFrameAt = time.UnixMilli(1600)
 	first := renderPane(model, spec)
 	model.frames.lastFrameAt = time.UnixMilli(1800)
@@ -201,7 +200,7 @@ func TestPaneFramesUseAccentNotStatusColours(t *testing.T) {
 		sidebarWidth:  layout.sidebarWidth,
 		activityWidth: layout.activityWidth,
 	}
-	accentCorner := widget.StyledText("┌", model.theme.Accent, canvasBackground(model), true)
+	accentCorner := widget.StyledText("╭", model.theme.Accent, canvasBackground(model), true)
 	views := []struct {
 		name string
 		view string
@@ -219,7 +218,7 @@ func TestPaneFramesUseAccentNotStatusColours(t *testing.T) {
 		{name: "themes", view: themeSettingsPageView(model)},
 	}
 	for _, status := range []string{model.theme.Error, model.theme.Warning, model.theme.Success} {
-		corner := widget.StyledText("┌", status, canvasBackground(model), true)
+		corner := widget.StyledText("╭", status, canvasBackground(model), true)
 		for _, view := range views {
 			line, _, _ := strings.Cut(view.view, "\n")
 			if strings.Contains(line, corner) {
@@ -235,25 +234,32 @@ func TestPaneFramesUseAccentNotStatusColours(t *testing.T) {
 	}
 }
 
-func TestPaneIconDefaultsToEmojiAndNarrowsBehindTheFlag(t *testing.T) {
+// TestPaneIconsAreSingleCellGlyphs pins the pane title glyph set: one cell
+// each, distinct, and from the Arrows, Mathematical Operators and Geometric
+// Shapes blocks, which no terminal promotes to a two-cell emoji.
+func TestPaneIconsAreSingleCellGlyphs(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = 88, 22
-	if got := model.paneIcon(paneChat); got != "💬" {
-		t.Fatalf("paneIcon(chat) = %q, want the emoji used today", got)
-	}
-	model.emojiIcons = false
+	seen := map[string]paneKind{}
 	for _, kind := range []paneKind{
 		paneChat, paneChannels, paneActivity, paneStreamInfo, paneMarkers,
 		paneThemes, paneEmotes, paneCategory, paneInspect, panePalette,
 	} {
 		icon := model.paneIcon(kind)
-		if got := termtext.Width(icon); got != 1 {
-			t.Errorf("paneIcon(%d) = %q width %d, want 1", kind, icon, got)
+		if got := termtext.Width(icon); got != 1 || len([]rune(icon)) != 1 {
+			t.Fatalf("paneIcon(%d) = %q width %d, want one single-cell rune", kind, icon, got)
 		}
+		if r := []rune(icon)[0]; r < 0x2190 || r > 0x25FF || (r > 0x22FF && r < 0x25A0) {
+			t.Errorf("paneIcon(%d) = %q (U+%04X), want Arrows, Mathematical Operators or Geometric Shapes", kind, icon, r)
+		}
+		if other, dup := seen[icon]; dup {
+			t.Errorf("paneIcon(%d) = %q, already used by %d", kind, icon, other)
+		}
+		seen[icon] = kind
 	}
 	plain := ansi.Strip(chatView(model, model.layout()))
-	if strings.Contains(plain, "💬") || !strings.Contains(plain, model.paneIcon(paneChat)+" Chat") {
-		t.Fatalf("chat title did not use the narrow icon:\n%s", plain)
+	if !strings.Contains(plain, model.paneIcon(paneChat)+" Chat") {
+		t.Fatalf("chat title did not use its glyph:\n%s", plain)
 	}
 }
 

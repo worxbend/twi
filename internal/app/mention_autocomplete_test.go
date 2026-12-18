@@ -208,7 +208,7 @@ func TestMentionAutocompleteStripShowsLoginBesideLocalizedName(t *testing.T) {
 
 	pressText(h, "hi @tan")
 
-	if view := h.view(); !strings.Contains(view, "[田中 (tanaka)]") {
+	if view := h.view(); !strings.Contains(view, " 田中 (tanaka) ") {
 		t.Fatalf("suggestion strip does not name the login that tab inserts:\n%s", view)
 	}
 }

@@ -114,7 +114,7 @@ func styledFragmentForeground(t *testing.T, rows []Row, kind FragmentKind, text 
 // TestSemanticMessageColorsUseTokens pins UI-013 on a preset whose raw
 // Success and Warning miss 4.5:1. Highlighted emotes use the chip pair.
 // Notices, bits, the first-message mark, and an emote with the chip off use
-// the page text tokens. Emoji keep a separate wash.
+// the page text tokens. Emoji are body text with no chip.
 func TestSemanticMessageColorsUseTokens(t *testing.T) {
 	palette, ok := theme.ResolvePalette("catppuccin-latte", theme.Palette{})
 	if !ok {
@@ -133,8 +133,8 @@ func TestSemanticMessageColorsUseTokens(t *testing.T) {
 		t.Fatalf("highlighted emote style = %#v, want fg %q bg %q", emote, tokens.EmoteOnChip, tokens.EmoteChip)
 	}
 	emoji := styledFragment(t, Rows(emojiMessage(), opts), FragmentEmojiFallback, "")
-	if emoji.Background != tokens.EmojiChip || emoji.Background == tokens.EmoteChip {
-		t.Fatalf("emoji background = %q, want EmojiChip %q distinct from EmoteChip", emoji.Background, tokens.EmojiChip)
+	if emoji.Background != "" || emoji.Foreground != tokens.Text {
+		t.Fatalf("emoji style = %#v, want body text %q with no chip", emoji, tokens.Text)
 	}
 	notice := styledFragment(t, Rows(noticeMessage(), opts), FragmentNotice, "")
 	if notice.Foreground != tokens.WarningText {

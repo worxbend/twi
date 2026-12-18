@@ -8,7 +8,7 @@ func BuiltInEmojiEntries() []assets.EmoteEntry {
 	names := []string{"✨", "💜", "🔥", "😂", "🎉", "👀", "🚀", "💬", "🌈", "⚡"}
 	entries := make([]assets.EmoteEntry, len(names))
 	for i, name := range names {
-		entries[i] = assets.EmoteEntry{Name: name}
+		entries[i] = assets.EmoteEntry{Name: name, Source: assets.EmoteSourceEmoji}
 	}
 	return entries
 }

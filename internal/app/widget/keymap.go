@@ -1,7 +1,5 @@
 package widget
 
-import "strings"
-
 // KeyBinding is one documented key and what it does.
 //
 // The help footer, the expanded help overlay, and the command palette were
@@ -97,6 +95,17 @@ var KeyBindings = []KeyBinding{
 	{Keys: "pgup/pgdn", Description: "page", Context: KeyContextPicker},
 }
 
+// KeyBindingFor returns the first binding whose Keys is keys, so a surface
+// that advertises a key reads its wording from this table.
+func KeyBindingFor(keys string) (KeyBinding, bool) {
+	for _, binding := range KeyBindings {
+		if binding.Keys == keys {
+			return binding, true
+		}
+	}
+	return KeyBinding{}, false
+}
+
 // keyBindingsIn returns the bindings of one context, in table order.
 func keyBindingsIn(context KeyContext) []KeyBinding {
 	var out []KeyBinding
@@ -119,49 +128,47 @@ func keyBindingsInGroup(group KeyGroup) []KeyBinding {
 	return out
 }
 
-// HelpGroupLine renders one expanded-help row from the table.
-func HelpGroupLine(group KeyGroup) string {
-	return keysHelpLine(keyBindingsInGroup(group))
+// HelpEntry is one help-bar hint: Keys drawn as a keycap, then Label. A
+// bar too narrow for every entry leaves out the lowest Priority ones whole.
+type HelpEntry struct {
+	Keys, Label string
+	Priority    int
 }
 
-// ContextHelpLine renders the footer shown while a surface has the keys.
-func ContextHelpLine(context KeyContext) string {
-	return keysHelpLine(keyBindingsIn(context))
+// HelpGroupEntries is one expanded-help row from the table, earlier
+// bindings first in priority.
+func HelpGroupEntries(group KeyGroup) []HelpEntry {
+	return helpEntries(keyBindingsInGroup(group))
 }
 
-// keysHelpLine renders bindings as one "keys: description" help row.
-func keysHelpLine(bindings []KeyBinding) string {
-	parts := make([]string, 0, len(bindings))
-	for _, binding := range bindings {
-		parts = append(parts, binding.Keys+": "+binding.Description)
+// ContextHelpEntries is the footer shown while a surface has the keys.
+func ContextHelpEntries(context KeyContext) []HelpEntry {
+	return helpEntries(keyBindingsIn(context))
+}
+
+func helpEntries(bindings []KeyBinding) []HelpEntry {
+	entries := make([]HelpEntry, len(bindings))
+	for index, binding := range bindings {
+		entries[index] = HelpEntry{Keys: binding.Keys, Label: binding.Description, Priority: len(bindings) - index}
 	}
-	return " " + strings.Join(parts, " | ")
+	return entries
 }
 
 // CompactFooter is the one-line footer, in the order it reads best rather
-// than the order the table declares. Each entry names a binding by its Keys
-// value, and TestCompactFooterOnlyNamesDocumentedKeys fails if one of them
-// stops existing, so the short form cannot outlive the key it advertises.
-var CompactFooter = []struct {
-	Keys  string
-	Label string
-}{
-	{Keys: "ctrl+p", Label: "ctrl+p"},
-	{Keys: "i/o", Label: "i/esc"},
-	{Keys: "j/k", Label: "jk"},
-	{Keys: "space e", Label: "space e/c"},
-	{Keys: "[/]", Label: "[]"},
-	{Keys: "1-4", Label: "1-4/0"},
-	{Keys: "?", Label: "?"},
-	{Keys: "r", Label: "r/K"},
-	{Keys: "ctrl+e", Label: "ctrl+e"},
-	{Keys: "q", Label: "q quit/ctrl+c quit"},
-}
-
-func CompactHelpLine() string {
-	parts := make([]string, 0, len(CompactFooter))
-	for _, entry := range CompactFooter {
-		parts = append(parts, entry.Label)
-	}
-	return " " + strings.Join(parts, " | ")
+// than the order the table declares, with a short label per key. Keys is
+// the binding's own Keys value, and TestCompactFooterOnlyNamesDocumentedKeys
+// fails if one of them stops existing, so the short form cannot outlive the
+// key it advertises. q is the one quit key named here; ctrl+c stays in the
+// expanded help.
+var CompactFooter = []HelpEntry{
+	{Keys: "ctrl+p", Label: "palette", Priority: 90},
+	{Keys: "i/o", Label: "compose", Priority: 80},
+	{Keys: "j/k", Label: "select", Priority: 50},
+	{Keys: "r", Label: "reply", Priority: 70},
+	{Keys: "space e", Label: "channels", Priority: 60},
+	{Keys: "[/]", Label: "switch", Priority: 40},
+	{Keys: "1-4", Label: "filters", Priority: 20},
+	{Keys: "ctrl+e", Label: "emotes", Priority: 30},
+	{Keys: "?", Label: "help", Priority: 100},
+	{Keys: "q", Label: "quit", Priority: 95},
 }

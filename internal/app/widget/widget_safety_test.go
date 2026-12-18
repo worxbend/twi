@@ -3,16 +3,13 @@ package widget
 import (
 	"bytes"
 	"context"
-	"errors"
 	"log/slog"
 	"strings"
 	"testing"
 	"time"
 
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -103,43 +100,12 @@ func TestZeroSystemNotificationsIsSafeOnAdmitAndRelease(t *testing.T) {
 	}
 }
 
-func TestStyleLineSpansWideClustersAndSpans(t *testing.T) {
-	tokens := theme.For(theme.DefaultPalette())
-	base := Run{Foreground: tokens.Muted, Background: tokens.Track}
-	pill := Run{Foreground: tokens.OnAccent, Background: tokens.Accent, Bold: true}
-	other := Run{Foreground: tokens.Text, Background: tokens.Track, Bold: true}
-
-	if got := StyleLineSpans("hello", 0, base); got != "" {
-		t.Fatalf("width=0 returned %q, want empty", got)
-	}
-
-	line := " *1:視聴  #alpha"
-	styled := StyleLineSpans(line, 20, base,
-		LineSpan{Start: 0, End: 9, Piece: pill},
-		LineSpan{Start: 10, End: 16, Piece: other},
-	)
-	if got := lipgloss.Width(styled); got != 20 {
-		t.Fatalf("styled width = %d, want 20: %q", got, styled)
-	}
-	if stripped, want := ansi.Strip(styled), termtext.Fit(line, 20); stripped != want {
-		t.Fatalf("stripped = %q, want %q", stripped, want)
-	}
-	if !strings.Contains(styled, "*1:視聴") || !strings.Contains(styled, "#alpha") {
-		t.Fatalf("styled broke contiguous labels: %q", styled)
-	}
-}
-
-func TestWidgetCredentialRedactionNilAndRecorderSegment(t *testing.T) {
+func TestWidgetCredentialRedactionNil(t *testing.T) {
 	if got := helixSafeDetail(nil); got != "" {
 		t.Fatalf("helixSafeDetail(nil) = %q, want empty", got)
 	}
-	if got := redactCredentialText("err \x1boauth:tok\x07"); strings.Contains(got, "tok") || strings.ContainsAny(got, "\x1b\x07") {
-		t.Fatalf("redactCredentialText = %q, want controls stripped and token redacted", got)
-	}
-	tokens := theme.For(theme.DefaultPalette())
-	runs := recorderSegment(true, errors.New("write \x1boauth:secret-token"), tokens)
-	if len(runs) == 0 || strings.Contains(runs[0].Text, "secret-token") || strings.Contains(runs[0].Text, "\x1b") {
-		t.Fatalf("recorderSegment leaked secret or control: %+v", runs)
+	if got := RedactCredentialText("err \x1boauth:tok\x07"); strings.Contains(got, "tok") || strings.ContainsAny(got, "\x1b\x07") {
+		t.Fatalf("RedactCredentialText = %q, want controls stripped and token redacted", got)
 	}
 }
 

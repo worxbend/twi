@@ -153,7 +153,9 @@ section { padding: 4rem 0; }
 @media (max-width: 900px) { .demo { grid-template-columns: minmax(0, 1fr); } }
 
 /* --tw-dim is at least 4.75:1 on --tw-surface and on the tinted .me/.a/.b rows (4.97/4.75/4.97).
-   #f2eefb on each .tw-tabs gradient stop: 5.57, 4.95, 4.92. */
+   #f2eefb on each .tw-tabs gradient stop: 5.57, 4.95, 4.92; --tw-bg on the #f2eefb active tab pill 15.05.
+   --tw-blue keys on --tw-surface (.tw-help) 5.76. On --tw-surface-2 (active channel row): --tw-text 8.48,
+   --tw-green mark 5.99, --tw-pink edge 4.80. */
 .tw {
   --tw-bg: #1a1a28; --tw-surface: #2b2d3c; --tw-surface-2: #323548; --tw-line: #3b3e52;
   --tw-text: #d3d8e6; --tw-dim: #9ca3bc; --tw-blue: #61afef; --tw-green: #98c379;
@@ -163,7 +165,9 @@ section { padding: 4rem 0; }
   border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden;
   box-shadow: 0 40px 90px -45px rgba(0,0,0,.9);
 }
-.tw-tabs { display: flex; gap: 1.4em; padding: .25em .9em; background: linear-gradient(90deg, #7b3fbf, #2c6aa6 45%, #2a7548); color: #f2eefb; font-weight: 600; }
+.tw-tabs { display: flex; gap: .6em; padding: .25em .9em .25em .45em; background: linear-gradient(90deg, #7b3fbf, #2c6aa6 45%, #2a7548); color: #f2eefb; font-weight: 600; }
+.tw-tabs span { padding: 0 .45em; border-radius: 3px; }
+.tw-tabs .on { background: #f2eefb; color: var(--tw-bg); font-weight: 700; }
 .tw-tabs .sp { margin-left: auto; }
 .tw-status { padding: .25em .9em; background: var(--tw-blue); color: #12121c; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tw-body { display: flex; gap: .55em; padding: .55em; min-height: 20em; }
@@ -179,9 +183,10 @@ section { padding: 4rem 0; }
 .tw-act .lbl { color: var(--tw-yellow); }
 @media (max-width: 700px) { .tw-act { display: none; } }
 
-.tw-ch { padding: .05em 0; color: var(--tw-dim); white-space: nowrap; }
-.tw-ch.on { color: var(--tw-text); }
-.tw-ch .x { float: right; color: var(--tw-dim); }
+.tw-ch { padding: .05em 0; color: var(--tw-text); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.tw-ch.on { background: var(--tw-surface-2); font-weight: 600; }
+.tw-ch .edge { color: var(--tw-pink); }
+.tw-ch .dot { color: var(--tw-green); }
 
 .tw-rows { display: flex; flex-direction: column; gap: .3em; padding-top: .2em; }
 .tw-row { border-left: .35em solid var(--tw-line); background: var(--tw-surface); border-radius: 3px; padding: .1em .55em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; animation: twIn .35s ease both; }
@@ -201,6 +206,8 @@ section { padding: 4rem 0; }
 
 .tw-overlay { margin: 0 .55em .1em; border: 1px solid var(--tw-line); border-radius: 8px; padding: .45em .6em; position: relative; animation: twIn .25s ease both; }
 .tw-overlay .lbl { position: absolute; top: -.72em; left: .8em; padding: 0 .45em; background: var(--tw-bg); color: var(--tw-green); font-size: .92em; }
+.tw-prompt { display: flex; justify-content: space-between; gap: 1em; color: var(--tw-dim); white-space: nowrap; }
+.tw-prompt .ph { font-style: italic; }
 .tw-opt { color: var(--tw-dim); padding: .02em 0; }
 .tw-opt.on { color: var(--tw-text); }
 .tw-opt.on::before { content: "> "; color: var(--tw-green); }
@@ -214,7 +221,11 @@ section { padding: 4rem 0; }
 @keyframes twBlink { 50% { opacity: 0; } }
 .tw-foot { color: var(--tw-dim); padding: 0 .95em .1em; }
 .tw-foot b { color: var(--tw-blue); font-weight: 600; }
-.tw-help { padding: .2em .9em .45em; color: var(--tw-dim); background: var(--tw-surface); white-space: nowrap; overflow: hidden; }
+/* Hints that do not fit wrap onto a second line, which the height and the
+   bottom border hide, so a narrow mock drops whole hints as twi does. */
+.tw-help { display: flex; flex-wrap: wrap; column-gap: .8em; height: 2.2em; padding: .2em .9em 0; border-bottom: .45em solid var(--tw-surface); overflow: hidden; color: var(--tw-dim); background: var(--tw-surface); }
+.tw-help span { white-space: nowrap; }
+.tw-help b { color: var(--tw-blue); font-weight: 600; }
 
 /* floating keycap badge showing what is being pressed */
 .tw-keys { position: absolute; right: 1em; bottom: 3.4em; display: flex; gap: .35em; opacity: 0; transition: opacity .18s; pointer-events: none; }

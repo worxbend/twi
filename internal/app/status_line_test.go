@@ -9,31 +9,19 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/theme"
 )
 
-// statusLineGoldenWidths are the status bar's segment thresholds: at each
-// one a segment starts to fit, so a golden at every width pins both the
-// segment and the exact width it appears at. The last width truncates
-// nothing, so segments cut off at the thresholds are pinned too.
-var statusLineGoldenWidths = []int{
-	widget.StatusWidthChannelCount,
-	widget.StatusWidthUnreadCount,
-	widget.StatusWidthFocusOnly,
-	widget.StatusWidthFilterSummary,
-	widget.StatusWidthFeedback,
-	widget.StatusWidthNotification,
-	widget.StatusWidthCompactMetrics,
-	widget.StatusWidthFullFocusInfo,
-	widget.StatusWidthFullMetrics,
-	widget.StatusWidthDetailMultiChannel,
-	statusLineReadWidth,
-}
+// statusLineGoldenWidths are the widths every status scene is pinned at,
+// from a cramped split pane to a width that drops nothing. Segments come and
+// go by priority (chrome.FitStrip), so these sample the range rather than
+// name thresholds.
+var statusLineGoldenWidths = []int{20, 26, 34, 42, 50, 60, 72, 96, 120, 160, statusLineReadWidth}
 
 // statusLineFrameAt is the fixed frame clock the timed scenes run on. Its
 // half-second puts the LIVE and REC pulse on the dim beat.
@@ -50,26 +38,28 @@ type statusLossClient struct {
 func (c *statusLossClient) DroppedMessages() uint64        { return c.dropped }
 func (c *statusLossClient) MalformedNotifications() uint64 { return c.malformed }
 
-// TestStatusLineGolden pins the status bar, styling included, at every
-// segment threshold in several states. A reshape of status_line.go must
-// leave every golden byte-identical; regenerate with
+// statusScenes are the status bar states the goldens and the sweep cover.
+var statusScenes = []struct {
+	name  string
+	setup func(t *testing.T) *shellHarness
+}{
+	{name: "no-channel", setup: statusSceneNoChannel},
+	{name: "connected-single", setup: statusSceneConnectedSingle},
+	{name: "live-own-channel", setup: statusSceneLiveOwnChannel},
+	{name: "alerts-multi-channel", setup: statusSceneAlerts},
+	{name: "feedback-notices", setup: statusSceneFeedback},
+	{name: "offline-multi-detail", setup: statusSceneOfflineDetail},
+}
+
+// TestStatusLineGolden pins the status bar, styling included, at a range of
+// widths in several states. A reshape of the chrome status bar must leave
+// every golden byte-identical; regenerate with
 //
 //	go test ./internal/app -run TestStatusLineGolden -update
 //
 // only for a deliberate visual change, and review the diff.
 func TestStatusLineGolden(t *testing.T) {
-	scenes := []struct {
-		name  string
-		setup func(t *testing.T) *shellHarness
-	}{
-		{name: "no-channel", setup: statusSceneNoChannel},
-		{name: "connected-single", setup: statusSceneConnectedSingle},
-		{name: "live-own-channel", setup: statusSceneLiveOwnChannel},
-		{name: "alerts-multi-channel", setup: statusSceneAlerts},
-		{name: "feedback-notices", setup: statusSceneFeedback},
-		{name: "offline-multi-detail", setup: statusSceneOfflineDetail},
-	}
-	for _, scene := range scenes {
+	for _, scene := range statusScenes {
 		t.Run(scene.name, func(t *testing.T) {
 			h := scene.setup(t)
 			var golden strings.Builder
@@ -83,74 +73,104 @@ func TestStatusLineGolden(t *testing.T) {
 	}
 }
 
-// TestRenderStatusBarNeedsNoModel draws the bar from a hand-built snapshot.
-func TestRenderStatusBarNeedsNoModel(t *testing.T) {
-	tokens := theme.For(theme.DefaultPalette())
-	snapshot := widget.StatusSnapshot{
-		Channel: widget.StatusChannel{Open: true, Name: "alpha", Status: livechat.ConnectionConnected, Count: 1},
-		Focus:   "chat",
-	}
-	want := " #alpha connected focus=chat" + strings.Repeat(" ", 16)
-	if got := ansi.Strip(widget.RenderStatusBar(snapshot, 44, tokens)); got != want {
-		t.Fatalf("renderStatusBar = %q, want %q", got, want)
-	}
-	if got := widget.RenderStatusBar(snapshot, 0, tokens); got != "" {
-		t.Fatalf("renderStatusBar at width 0 = %q, want empty", got)
+// TestStatusLineWidthSweepKeepsSegmentsWhole draws every status scene at
+// every width from 200 down to 1: the line is exactly the width, it is the
+// placed segments in order, and every placed segment is whole or ends in
+// the ellipsis, never clipped mid-word. A segment that is not placed is
+// absent, and once gone it stays gone at every narrower width.
+func TestStatusLineWidthSweepKeepsSegmentsWhole(t *testing.T) {
+	for _, scene := range statusScenes {
+		t.Run(scene.name, func(t *testing.T) {
+			h := scene.setup(t)
+			snapshot := harnessStatusSnapshot(h)
+			segments := chrome.StatusSegments(snapshot, theme.For(theme.DefaultPalette()))
+			wider := map[string]bool{}
+			for width := 200; width >= 1; width-- {
+				line := ansi.Strip(h.statusLineAt(width))
+				if got := ansi.StringWidth(line); got != width {
+					t.Fatalf("width %d: line is %d cells: %q", width, got, line)
+				}
+				placed := chrome.FitStrip(segments, width)
+				assertSegmentsWholeOrCut(t, width, line, placed)
+				shown := map[string]bool{}
+				for _, segment := range placed {
+					if text := segment.Text(); width < 200 && !wider[text] {
+						t.Fatalf("width %d: %q came back after a wider bar dropped it", width, text)
+					}
+					shown[segment.Text()] = true
+				}
+				wider = shown
+			}
+		})
 	}
 }
 
-// TestStatusLineTextUsesHintText pins UI-012's call sites: connection
-// detail, focus, and process vitals are text, so they use HintText.
-// Separators and the space between metrics stay on Faint.
-func TestStatusLineTextUsesHintText(t *testing.T) {
+func assertSegmentsWholeOrCut(t *testing.T, width int, line string, placed []chrome.Placed) {
+	t.Helper()
+	rest := line
+	for _, segment := range placed {
+		drawn, whole := segment.Drawn(), segment.Text()
+		if drawn != whole {
+			cut := strings.TrimRight(drawn, " ")
+			if !strings.HasSuffix(cut, widget.Ellipsis) || !strings.HasPrefix(whole, strings.TrimSuffix(cut, widget.Ellipsis)) {
+				t.Fatalf("width %d: segment %q drawn as %q, want it whole or cut with %q", width, whole, drawn, widget.Ellipsis)
+			}
+		}
+		_, after, found := strings.Cut(rest, drawn)
+		if !found {
+			t.Fatalf("width %d: line %q does not show segment %q in order", width, line, drawn)
+		}
+		rest = after
+	}
+}
+
+// TestRenderStatusBarNeedsNoModel draws the bar from a hand-built snapshot.
+func TestRenderStatusBarNeedsNoModel(t *testing.T) {
+	tokens := theme.For(theme.DefaultPalette())
+	snapshot := chrome.StatusSnapshot{
+		Channel: chrome.StatusChannel{Open: true, Status: livechat.ConnectionConnected, Count: 1},
+		Focus:   "chat",
+	}
+	// 44 cells: the connection state, then the right zone keeps focus and
+	// memory, the highest telemetry priorities, and drops the rest whole.
+	want := " ● connected" + strings.Repeat(" ", 11) + "mem 0MB · focus chat "
+	if got := ansi.Strip(chrome.RenderStatusBar(snapshot, 44, tokens)); got != want {
+		t.Fatalf("RenderStatusBar = %q, want %q", got, want)
+	}
+	if got := chrome.RenderStatusBar(snapshot, 0, tokens); got != "" {
+		t.Fatalf("RenderStatusBar at width 0 = %q, want empty", got)
+	}
+}
+
+// TestStatusLineTextUsesReadableTokens pins the status bar's text roles:
+// labels, details and quiet text use HintText (Muted made readable),
+// values body text, and the separators Faint. nord separates HintText from
+// Faint, so a label drawn in the decoration color fails.
+func TestStatusLineTextUsesReadableTokens(t *testing.T) {
 	tokens := theme.For(theme.Presets()["nord"])
 	if tokens.HintText == tokens.Faint {
 		t.Fatal("nord fixture no longer separates HintText from Faint")
 	}
-	cases := []struct {
-		name string
-		runs []widget.Run
-	}{
-		{
-			name: "connection detail",
-			runs: widget.DetailSegment(widget.StatusSnapshot{
-				Channel: widget.StatusChannel{Detail: "reconnecting", Count: 1},
-			}, widget.StatusWidthChannelDetail, tokens),
-		},
-		{
-			name: "focus and animation",
-			runs: widget.FocusSegment("chat", display.MotionOff, widget.StatusWidthFullFocusInfo, tokens),
-		},
-		{
-			name: "focus only",
-			runs: widget.FocusSegment("chat", display.MotionOff, widget.StatusWidthFocusOnly, tokens),
-		},
-		{
-			name: "process vitals",
-			runs: widget.StatusMetricRuns([]widget.StatusMetric{
-				{Text: "cpu=1%", Kind: widget.MetricSystem},
-				{Text: "mem=2%", Kind: widget.MetricSystem},
-			}, false, tokens),
-		},
+	snapshot := chrome.StatusSnapshot{
+		Channel: chrome.StatusChannel{Open: true, Detail: "reconnecting", Count: 2},
+		Vitals:  chrome.Vitals{CPUKnown: true, CPU: 1, MemoryMB: 2},
+		Focus:   "chat",
 	}
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			if len(tt.runs) == 0 {
-				t.Fatal("segment produced no runs")
-			}
-			for _, run := range tt.runs {
-				want := tokens.HintText
-				if strings.TrimSpace(run.Text) == "" {
-					want = tokens.Faint
-				}
-				if run.Foreground != want {
-					t.Errorf("%q foreground = %q, want %q", run.Text, run.Foreground, want)
-				}
-			}
-		})
+	want := map[string]string{
+		"reconnecting": tokens.HintText, "cpu ": tokens.HintText, "mem ": tokens.HintText,
+		"channels ": tokens.HintText, "focus ": tokens.HintText, "anim ": tokens.HintText,
+		"1%": tokens.Text, "2MB": tokens.Text, "2": tokens.Text, "chat": tokens.Text,
 	}
-	if got := widget.SeparatorRun(widget.StatusSeparator, tokens).Foreground; got != tokens.Faint {
-		t.Fatalf("separator foreground = %q, want Faint", got)
+	for _, segment := range chrome.StatusSegments(snapshot, tokens) {
+		for _, run := range segment.Runs {
+			if color, ok := want[run.Text]; ok && run.Foreground != color {
+				t.Errorf("%q foreground = %q, want %q", run.Text, run.Foreground, color)
+			}
+		}
+	}
+	line := chrome.RenderStatusBar(snapshot, 200, tokens)
+	if separator := widget.StyledText(" · ", tokens.Faint, tokens.Surface, false); !strings.Contains(line, separator) {
+		t.Fatalf("status bar has no Faint separator: %q", line)
 	}
 }
 
@@ -181,17 +201,18 @@ func TestStatusSemanticTextUsesReadableTokens(t *testing.T) {
 			}
 		})
 	}
-	channel := widget.StatusChannel{Open: true, Name: "a", Unread: 2}
-	unread := widget.ChannelSegments(channel, widget.StatusWidthUnreadCount, tokens)
-	if !statusRunUses(unread, "unread=2", tokens.WarningText) {
-		t.Fatalf("unread runs = %#v, want WarningText", unread)
+	snapshot := chrome.StatusSnapshot{Channel: chrome.StatusChannel{Open: true, Unread: 2}}
+	if !statusRunUses(chrome.StatusSegments(snapshot, tokens), "2 unread", tokens.WarningText) {
+		t.Fatal("unread count is not drawn in WarningText")
 	}
 }
 
-func statusRunUses(runs []widget.Run, text, foreground string) bool {
-	for _, run := range runs {
-		if run.Text == text {
-			return run.Foreground == foreground
+func statusRunUses(segments []chrome.Segment, text, foreground string) bool {
+	for _, segment := range segments {
+		for _, run := range segment.Runs {
+			if run.Text == text {
+				return run.Foreground == foreground
+			}
 		}
 	}
 	return false

@@ -89,16 +89,17 @@ func emotePickerView(m shellModel, layout shellLayout) string {
 	})
 }
 
+// emotePickerRows lists the matching emotes, each badged with the list it
+// came from when the emote index knows it. Only the drawn rows are
+// formatted: a channel's emote set runs to hundreds.
 func emotePickerRows(m shellModel, width, height int) widget.FilterListRows {
-	header := " Emote search"
-	if query := m.overlays.emotePicker.Query; query != "" {
-		header += ": " + query
-	}
 	entries := visibleEmotePickerEntries(m)
-	labels := make([]string, len(entries))
-	for i, entry := range entries {
-		labels[i] = entry.Name
+	n := len(entries)
+	view := widget.FilterListView{Query: m.overlays.emotePicker.Query, Placeholder: "search emotes", Count: widget.Count(n, "emote", "emotes"),
+		Labels: make([]string, n), Tags: make([]string, n), Selected: m.overlays.emotePicker.Selected, Empty: widget.FilterListEmptyRow}
+	start, end := view.LabelWindow(n, height)
+	for i := start; i < end; i++ {
+		view.Labels[i], view.Tags[i] = entries[i].Name, widget.EmoteSourceTag(entries[i].Source, activeChannelName(m))
 	}
-	view := widget.FilterListView{Header: header, Labels: labels, Selected: m.overlays.emotePicker.Selected, Empty: widget.FilterListEmptyRow}
 	return view.Rows(width, height)
 }

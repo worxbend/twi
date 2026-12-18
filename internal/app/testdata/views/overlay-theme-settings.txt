@@ -1,30 +1,30 @@
-┌─ 🎨 Themes ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Select a theme — the preview applies live                                                                                        │
-│                                                                                                                                  │
-│   amber-crt             ██████████████                                                                                           │
-│   arctic-neon           ██████████████                                                                                           │
-│   ayu-dark              ██████████████                                                                                           │
-│   ayu-mirage            ██████████████                                                                                           │
-│   blood-moon            ██████████████                                                                                           │
-│   btop                  ██████████████                                                                                           │
-│   bullion               ██████████████                                                                                           │
-│   carbon                ██████████████                                                                                           │
-│   catppuccin-frappe     ██████████████                                                                                           │
-│   catppuccin-latte      ██████████████                                                                                           │
-│   catppuccin-macchiato  ██████████████                                                                                           │
-│   catppuccin-mocha      ██████████████                                                                                           │
-│ ❯ claude (active)       ██████████████                                                                                           │
-│   cobalt2               ██████████████                                                                                           │
-│   codex                 ██████████████                                                                                           │
-│   cyberpunk             ██████████████                                                                                           │
-│   deep-ocean            ██████████████                                                                                           │
-│   dracula               ██████████████                                                                                           │
-│   emerald-noir          ██████████████                                                                                           │
-│   everforest            ██████████████                                                                                           │
-│   github-light          ██████████████                                                                                           │
-│   gruvbox               ██████████████                                                                                           │
-│   gruvbox-light         ██████████████                                                                                           │
-│   horizon               ██████████████                                                                                           │
-│   hotline               ██████████████                                                                                           │
-│ ↑/↓ move · home/end jump · enter save · esc cancel                                                                               │
-└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+╭─ ◐ Themes ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Select a theme                          14/58  ╭─ Preview · claude · dark ─────────────────────────────────────────────────────╮ │
+│                                                │  1 Chat   2 Stream Info   3 Misc                                 #pixelforge  │ │
+│   amber-crt             dark   ██████████████  │   ● LIVE  1:37:00 · 1,284 viewers · ● connected      mem 38MB · chat 1.4KB/s  │ │
+│   arctic-neon           dark   ██████████████  │                                                                               │ │
+│   ayu-dark              dark   ██████████████  │ ▎ nova_dev  20:15                                                             │ │
+│   ayu-mirage            dark   ██████████████  │ ▎ finally a chat client that lives in my terminal                             │ │
+│   blood-moon            dark   ██████████████  │                                                                               │ │
+│   btop                  dark   ██████████████  │ ▎ SyntaxError  20:17                                                          │ │
+│   bullion               dark   ██████████████  │ ▎ @nova_dev agreed, the swatches sold me                                      │ │
+│   carbon                dark   ██████████████  │                                                                               │ │
+│   catppuccin-frappe     dark   ██████████████  │  20:20 ★ synthwave raided with 42 viewers                                     │ │
+│   catppuccin-latte      light  ██████████████  │                                                                               │ │
+│   catppuccin-macchiato  dark   ██████████████  │ ╭───────────────────────────────────────────────────────────────────────────╮ │ │
+│   catppuccin-mocha      dark   ██████████████  │ ┃ gg, that palette is clean█                                                │ │ │
+│ ❯ claude (active)       dark   ██████████████  │ ╰─ #pixelforge · ready ─────────────────────────────────────────────────────╯ │ │
+│   cobalt2               dark   ██████████████  │                                                                               │ │
+│   codex                 dark   ██████████████  │  ██  background #1a1523   ██  foreground #f2ede4   ██  accent     #d97757     │ │
+│   cyberpunk             dark   ██████████████  │  ██  muted      #948f9c   ██  border     #4a4358   ██  surface    #241d30     │ │
+│   deep-ocean            dark   ██████████████  │  ██  warning    #e0a72e   ██  error      #e0685a   ██  success    #7fbf8e     │ │
+│   dracula               dark   ██████████████  │                                                                               │ │
+│   emerald-noir          dark   ██████████████  │                                                                               │ │
+│   everforest            dark   ██████████████  │                                                                               │ │
+│   github-light          light  ██████████████  │                                                                               │ │
+│   gruvbox               dark   ██████████████  │                                                                               │ │
+│   gruvbox-light         light  ██████████████  │                                                                               │ │
+│   horizon               dark   ██████████████  │                                                                               │ │
+│   hotline               dark   ██████████████  ╰───────────────────────────────────────────────────────────────────────────────╯ │
+│   ↑/↓ move  home/end jump  enter save  esc cancel                                                                                │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯

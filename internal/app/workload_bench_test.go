@@ -184,11 +184,9 @@ func BenchmarkMinuteBoundaryFrame(b *testing.B) {
 // minute.
 const minuteBoundaryStep = 61 * time.Second
 
-// newMinuteBoundaryFixture builds the BenchmarkMinuteBoundaryFrame fixture: a
-// busy-one harness, grouped by ctrl+g when grouped is set, whose roster has
-// seen every author, painted once at base. paint moves the clock to at and
-// redraws the shell; the closure keeps the harness alive.
-func newMinuteBoundaryFixture(tb testing.TB, grouped bool) (paint func(at time.Time), base time.Time) {
+// newMinuteBoundaryHarness is a busy-one harness, grouped by ctrl+g when
+// grouped is set, whose roster has seen every author.
+func newMinuteBoundaryHarness(tb testing.TB, grouped bool) (*shellHarness, *appFakeClock) {
 	tb.Helper()
 	h, clock := newWorkloadHarness(tb, workloadNamed(tb, "busy-one"))
 	if grouped {
@@ -197,6 +195,15 @@ func newMinuteBoundaryFixture(tb testing.TB, grouped bool) (paint func(at time.T
 	for _, message := range h.messages() {
 		harnessActiveRoster(h).ObserveMessage(message)
 	}
+	return h, clock
+}
+
+// newMinuteBoundaryFixture builds the BenchmarkMinuteBoundaryFrame fixture: a
+// newMinuteBoundaryHarness painted once at base. paint moves the clock to at
+// and redraws the shell; the closure keeps the harness alive.
+func newMinuteBoundaryFixture(tb testing.TB, grouped bool) (paint func(at time.Time), base time.Time) {
+	tb.Helper()
+	h, clock := newMinuteBoundaryHarness(tb, grouped)
 	paint = func(at time.Time) {
 		clock.now = at
 		h.send(frameMsg{At: at})

@@ -2,22 +2,12 @@ package render
 
 import (
 	"strconv"
-	"strings"
 	"time"
-	"unicode"
 
 	"github.com/worxbend/twi/internal/termtext"
-	"github.com/worxbend/twi/internal/twitch"
 )
 
-func appendDurationUnit(n int64, unit string) string {
-	var buf [24]byte
-	b := strconv.AppendInt(buf[:0], n, 10)
-	b = append(b, unit...)
-	return string(b)
-}
-
-// ageLabel is an age as authorTimeParts draws it, unformatted: count of
+// ageLabel is an age as authorMetaText draws it, unformatted: count of
 // ageUnits[unit]. The zero value, with no unit, is no age at all. Both
 // fields are small so a TimeKey keeps a row cache entry compact: a
 // time.Duration is at most 292 years.
@@ -49,7 +39,15 @@ func ageOf(d time.Duration) ageLabel {
 	}
 }
 
-func (a ageLabel) String() string { return appendDurationUnit(int64(a.count), ageUnits[a.unit]) }
+func (a ageLabel) String() string {
+	var buf [24]byte
+	return string(a.appendTo(buf[:0]))
+}
+
+// appendTo appends the text String draws to b.
+func (a ageLabel) appendTo(b []byte) []byte {
+	return append(strconv.AppendInt(b, int64(a.count), 10), ageUnits[a.unit]...)
+}
 
 // width is the cells String draws, all ASCII, or 0 for no age.
 func (a ageLabel) width() int {
@@ -71,9 +69,10 @@ func decimalWidth(n int) int {
 	return width
 }
 
-// timestampWidth is the width of a drawn clock plus the space after it. It is
-// measured from the renderer's own formatter rather than written out as a
-// number, so changing the clock format keeps the prefix budget correct.
+// timestampWidth is the width of a drawn clock plus the space after it, which
+// every inline timestamp reserves (see timestampFragment). It is measured
+// from the renderer's own formatter rather than written out as a number, so
+// changing the clock format keeps the prefix budget correct.
 var timestampWidth = termtext.Width(timestampText(time.Time{}, time.Time{}) + " ")
 
 // relativeTimestampWindow is how recent a message has to be for
@@ -112,12 +111,23 @@ func (l stampLabel) String() string {
 		return "--:--"
 	case l.relative && l.minutes == 0:
 		return "now"
-	case l.relative:
-		return appendDurationUnit(int64(l.minutes), "m")
 	}
-	hour, minute := l.minutes/60, l.minutes%60
-	clock := [5]byte{byte('0' + hour/10), byte('0' + hour%10), ':', byte('0' + minute/10), byte('0' + minute%10)}
-	return string(clock[:])
+	var buf [8]byte
+	return string(l.appendTo(buf[:0]))
+}
+
+// appendTo appends the text String draws to b.
+func (l stampLabel) appendTo(b []byte) []byte {
+	switch {
+	case l.minutes < 0:
+		return append(b, "--:--"...)
+	case l.relative && l.minutes == 0:
+		return append(b, "now"...)
+	case l.relative:
+		return append(strconv.AppendInt(b, int64(l.minutes), 10), 'm')
+	}
+	hour, minute := byte(l.minutes/60), byte(l.minutes%60)
+	return append(b, '0'+hour/10, '0'+hour%10, ':', '0'+minute/10, '0'+minute%10)
 }
 
 // width is the cells String draws, all ASCII: the "--:--" and "15:04" forms
@@ -194,120 +204,14 @@ func NewMinuteShift(oldNow, newNow time.Time) MinuteShift {
 
 // TimestampWidthChanged reports whether timestampText's cell width for
 // timestamp differs between the two minutes. "1m".."4m" share width 2, so
-// moving between them cannot change row wrapping.
+// moving between them cannot change row wrapping. Only a grouped header
+// draws the label at its own width: the inline clock reserves a clock
+// time's width whatever it shows.
 func (s MinuteShift) TimestampWidthChanged(timestamp time.Time) bool {
 	if !s.relative || !timestamp.After(s.after) || timestamp.After(s.through) {
 		return false
 	}
 	return timestampCellWidth(timestamp, s.oldNow) != timestampCellWidth(timestamp, s.newNow)
-}
-
-// RowCountUnchangedAcrossMinute reports whether cached LayoutInline rows
-// rendered at an earlier minute are guaranteed to keep the same row count at
-// newNow. Callers must invoke it only when Settings, ContinuesGroup, and
-// Deleted match the cached rows.
-func RowCountUnchangedAcrossMinute(rows []Row, width int, timestamp, newNow time.Time) bool {
-	if len(rows) == 0 {
-		return false
-	}
-	if width <= 0 {
-		width = defaultWidth
-	} else if width < MinimumWidth {
-		width = MinimumWidth
-	}
-	cachedW := cachedTimestampWidth(rows[0])
-	if cachedW < 0 {
-		return true
-	}
-	delta := timestampCellWidth(timestamp, newNow) - cachedW
-	if delta == 0 {
-		return true
-	}
-	if len(rows) == 1 {
-		return delta < 0 || rows[0].Width()+delta < width
-	}
-	indent, ok := uniformContinuationIndent(rows, width)
-	if !ok || indent+delta <= 0 || indent+delta >= width {
-		return false
-	}
-	if delta > 0 {
-		for _, row := range rows {
-			if row.Width()+delta > width {
-				return false
-			}
-		}
-		return true
-	}
-	return negativeDeltaKeepsBreaks(rows, width, delta)
-}
-
-func cachedTimestampWidth(row Row) int {
-	for _, f := range row.Fragments {
-		if f.Kind == FragmentTimestamp {
-			return len(f.Text) - 1
-		}
-	}
-	return -1
-}
-
-func uniformContinuationIndent(rows []Row, width int) (int, bool) {
-	indent := -1
-	for _, row := range rows[1:] {
-		if len(row.Fragments) < 2 || row.Fragments[0].Kind != FragmentText {
-			return 0, false
-		}
-		text := row.Fragments[0].Text
-		if len(text) == 0 || strings.TrimLeft(text, " ") != "" {
-			return 0, false
-		}
-		if indent < 0 {
-			indent = len(text)
-		} else if len(text) != indent {
-			return 0, false
-		}
-	}
-	if indent <= 0 || indent == width/2 {
-		return 0, false
-	}
-	return indent, true
-}
-
-func negativeDeltaKeepsBreaks(rows []Row, width, delta int) bool {
-	for i := 0; i < len(rows)-1; i++ {
-		if !rowEndsAtBreakBoundary(rows[i]) {
-			return false
-		}
-		nextW := firstContinuationUnitWidth(rows[i+1])
-		if nextW <= 0 || rows[i].Width()+delta+nextW <= width {
-			return false
-		}
-	}
-	return true
-}
-
-func rowEndsAtBreakBoundary(row Row) bool {
-	if len(row.Fragments) == 0 {
-		return false
-	}
-	last := row.Fragments[len(row.Fragments)-1]
-	if last.Atomic() || last.WidthCells > 0 {
-		return true
-	}
-	return strings.HasSuffix(last.Text, " ")
-}
-
-func firstContinuationUnitWidth(row Row) int {
-	if len(row.Fragments) < 2 {
-		return 0
-	}
-	f := row.Fragments[1]
-	if f.Atomic() || f.WidthCells > 0 {
-		return f.Width()
-	}
-	if idx := strings.IndexFunc(f.Text, unicode.IsSpace); idx >= 0 {
-		return termtext.Width(f.Text[:idx])
-	}
-	return termtext.Width(f.Text)
 }
 
 // TimeKey identifies the clock-dependent text of one rendered message: the
@@ -321,20 +225,24 @@ type TimeKey struct {
 	follow, seen ageLabel
 }
 
-// TimeKeyOf is msg's TimeKey under meta. It holds the labels timestampText
-// and authorTimeParts format, so it cannot fall out of step with them.
-func TimeKeyOf(msg twitch.ChatMessage, meta AuthorMeta) TimeKey {
+// timeKeyOf is the TimeKey of a message sent at timestamp under meta. It
+// holds the labels timestampText and authorMetaText format, so it cannot
+// fall out of step with them.
+func timeKeyOf(timestamp time.Time, meta *AuthorMeta) TimeKey {
 	follow, seen := authorAges(meta)
-	return TimeKey{stamp: stampLabelOf(msg.Timestamp, meta.Now), follow: follow, seen: seen}
+	return TimeKey{stamp: stampLabelOf(timestamp, meta.Now), follow: follow, seen: seen}
 }
 
-// SameWidths reports whether k and other draw each clock-dependent label at
-// the same width: the timestamp, and the follow and seen ages, each drawn by
-// both keys or by neither. Each label is one word, so text that differs
-// only in those labels breaks into words of the same widths, wraps at the
-// same places, and fills the same number of rows.
-func (k TimeKey) SameWidths(other TimeKey) bool {
-	return k.stamp.width() == other.stamp.width() &&
-		k.follow.width() == other.follow.width() &&
-		k.seen.width() == other.seen.width()
+// sameWidthsAt reports whether k and timeKeyOf(timestamp, meta) draw each
+// clock-dependent label at the same width: the timestamp, and the follow
+// and seen ages, each drawn by both keys or by neither. Each label is one
+// word, so text that differs only in those labels breaks into words of the
+// same widths, wraps at the same places, and fills the same number of rows.
+// It skips working out the clock time a timestamp past the relative window
+// shows: every clock time is as wide.
+func (k TimeKey) sameWidthsAt(timestamp time.Time, meta *AuthorMeta) bool {
+	follow, seen := authorAges(meta)
+	return k.stamp.width() == timestampCellWidth(timestamp, meta.Now) &&
+		k.follow.width() == follow.width() &&
+		k.seen.width() == seen.width()
 }

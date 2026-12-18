@@ -128,7 +128,7 @@ func (r Row) TerminalString() string {
 	var builder strings.Builder
 	builder.Grow(rowTextBytes(r.Fragments, styledFragmentBytes))
 	for _, fragment := range r.Fragments {
-		builder.WriteString(renderFragment(fragment))
+		writeFragment(&builder, fragment)
 	}
 	return builder.String()
 }
@@ -141,9 +141,10 @@ func (r Row) Width() int {
 // TerminalStringWithBackground behaves like TerminalString, but fills every
 // fragment's unset background with background instead of leaving it empty.
 //
-// Each fragment renders through its own independent lipgloss.Style.Render
-// call and ends in its own ANSI reset. Wrapping the fully-assembled row in an
-// outer Background() style afterward (as View() does for the whole screen)
+// Each fragment is styled on its own, as lipgloss.Style.Render draws it
+// (writeFragment), and ends in its own ANSI reset. Wrapping the
+// fully-assembled row in an outer Background() style afterward (as View()
+// does for the whole screen)
 // only colors text up to that row's first embedded reset
 // (TestOuterBackgroundStopsAtFirstInnerReset) — so every fragment after the first
 // falls back to the terminal's own default background, which many terminals
@@ -156,7 +157,7 @@ func (r Row) TerminalStringWithBackground(background string) string {
 	var builder strings.Builder
 	builder.Grow(rowTextBytes(r.Fragments, styledFragmentBytes))
 	for _, fragment := range r.Fragments {
-		builder.WriteString(renderFragment(fragmentWithDefaultBackground(fragment, background)))
+		writeFragment(&builder, fragmentWithDefaultBackground(fragment, background))
 	}
 	return builder.String()
 }

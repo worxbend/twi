@@ -66,6 +66,12 @@ func TestEmoteIndexMergesDedupesAndSortsByName(t *testing.T) {
 	if entries[0].Ref.ID != "4" {
 		t.Fatalf("Kappa ref id = %q, want channel emote id 4 (channel wins on collision)", entries[0].Ref.ID)
 	}
+	// Each entry remembers the list it came from, for the picker's badge.
+	for index, want := range []EmoteSource{EmoteSourceChannel, EmoteSourceGlobal, EmoteSourceChannel} {
+		if got := entries[index].Source; got != want {
+			t.Errorf("%s source = %q, want %q", entries[index].Name, got, want)
+		}
+	}
 }
 
 func TestEmoteIndexCachesWithinTTL(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 
 	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
@@ -36,33 +37,69 @@ func MentionPrefix(draft string) (string, bool) {
 	return prefix, true
 }
 
-// MentionStrip renders the @mention suggestion strip in palette's colors:
-// the candidate at selected is highlighted, each entry carries its role
-// glyph, and a trailing hint names the key that accepts it. It returns nil
-// when there are no candidates.
-func MentionStrip(matches []*timeline.Chatter, selected int, palette theme.Palette) []Run {
+// MentionChips renders the @mention suggestions for a row room cells wide:
+// an "@" lead, one chip per candidate, and a tab keycap. The selected chip
+// is solid Accent with selectedFG text in bold, the others plain text on
+// the raised fill. Chips that do not fit are left out whole, keeping the selected
+// one; the keycap goes before a chip does. It returns nil when there are no
+// candidates.
+func MentionChips(matches []*timeline.Chatter, selected, room int, tokens theme.Tokens, selectedFG string) []Run {
 	if len(matches) == 0 {
 		return nil
 	}
-	segments := []Run{{Text: "@", Foreground: palette.Accent, Bold: true}}
+	chips := make([]Run, len(matches))
 	for i, entry := range matches {
-		if i > 0 {
-			segments = append(segments, Run{Text: " ", Foreground: palette.Muted})
-		}
 		label := entry.Name()
 		if mention := entry.MentionName(); mention != label {
 			label += " (" + mention + ")" // what tab inserts, e.g. 田中 (tanaka)
 		}
-		if glyph := mentionRoleGlyph(entry.Roles); glyph != "" {
-			label = glyph + label
-		}
+		chips[i] = Run{Text: " " + mentionRoleGlyph(entry.Roles) + label + " ", Foreground: tokens.Text, Background: tokens.SurfaceHi}
 		if i == selected {
-			segments = append(segments, Run{Text: "[" + label + "]", Foreground: palette.Accent, Bold: true})
-			continue
+			chips[i] = Run{Text: chips[i].Text, Foreground: selectedFG, Background: tokens.Accent, Bold: true}
 		}
-		segments = append(segments, Run{Text: label, Foreground: palette.Muted})
 	}
-	return append(segments, Run{Text: "  tab", Foreground: palette.Muted, Italic: true})
+	lead := Run{Text: "@", Foreground: tokens.AccentText, Bold: true}
+	hint := []Run{{Text: "  "}, Keycap("tab", tokens)}
+	first, last := chipWindow(chips, selected, room-termtext.Width(lead.Text)-runsWidth(hint))
+	if first == last {
+		hint = nil
+		if first, last = chipWindow(chips, selected, room-termtext.Width(lead.Text)); first == last {
+			last = first + 1 // the row cuts the selected chip with an ellipsis
+		}
+	}
+	runs := append(make([]Run, 0, 2*(last-first)+3), lead)
+	for _, chip := range chips[first:last] {
+		runs = append(runs, Run{Text: " "}, chip)
+	}
+	return append(runs, hint...)
+}
+
+// chipWindow is the run of chips, each after a one-cell gap, that fits room
+// and holds the selected one: as many before it as fit, then after it.
+// first == last means not even the selected chip fits.
+func chipWindow(chips []Run, selected, room int) (first, last int) {
+	selected = min(max(selected, 0), len(chips)-1)
+	width := func(from, to int) int { return runsWidth(chips[from:to]) + to - from }
+	first = 0
+	for first < selected && width(first, selected+1) > room {
+		first++
+	}
+	if width(first, selected+1) > room {
+		return selected, selected
+	}
+	last = selected + 1
+	for last < len(chips) && width(first, last+1) <= room {
+		last++
+	}
+	return first, last
+}
+
+func runsWidth(runs []Run) int {
+	cells := 0
+	for _, run := range runs {
+		cells += termtext.Width(run.Text)
+	}
+	return cells
 }
 
 // mentionRoleGlyph returns the icon the message renderer draws for the badge

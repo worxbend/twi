@@ -7,6 +7,7 @@ import (
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/assets"
 	"github.com/worxbend/twi/internal/broadcast"
+	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -101,13 +102,10 @@ func applyEmoteIndexResult(m *shellModel, msg emoteIndexResolvedMsg) {
 	if activeChannel {
 		pickerSelection = selectedEmoteName(visibleEmotePickerEntries(*m), m.overlays.emotePicker.Selected)
 	}
-	if m.emotes.emoteEntries == nil {
-		m.emotes.emoteEntries = make(map[string][]assets.EmoteEntry)
-	}
 	if m.emotes.emoteLoadedID == nil {
 		m.emotes.emoteLoadedID = make(map[string]string)
 	}
-	m.emotes.emoteEntries[msg.channel] = msg.entries
+	m.emotes.store(msg.channel, msg.entries)
 	m.emotes.emoteLoadedID[msg.channel] = msg.broadcasterID
 	if activeChannel {
 		m.overlays.emotePicker.Selected = emoteIndexByName(visibleEmotePickerEntries(*m), pickerSelection, m.overlays.emotePicker.Selected)
@@ -167,16 +165,31 @@ func activeEmoteEntries(m shellModel) []assets.EmoteEntry {
 }
 
 // emoteIndexState holds searchable emote metadata per channel, tracking the
-// broadcaster ID behind both cached and in-flight lookups.
+// broadcaster ID behind both cached and in-flight lookups. emoteNames is
+// each channel's entries as the set chat draws plain-text emotes from.
 type emoteIndexState struct {
 	emoteIndex     *assets.EmoteIndex
 	emoteEntries   map[string][]assets.EmoteEntry
+	emoteNames     map[string]*render.EmoteNames
 	emoteLoadedID  map[string]string
 	emotePendingID map[string]string
 }
 
+// store keeps entries as channel key's emotes, for search and for chat.
+func (s *emoteIndexState) store(key string, entries []assets.EmoteEntry) {
+	if s.emoteEntries == nil {
+		s.emoteEntries = make(map[string][]assets.EmoteEntry)
+	}
+	if s.emoteNames == nil {
+		s.emoteNames = make(map[string]*render.EmoteNames)
+	}
+	s.emoteEntries[key] = entries
+	s.emoteNames[key] = widget.EmoteNames(entries)
+}
+
 func (s *emoteIndexState) forget(key string) {
 	delete(s.emoteEntries, key)
+	delete(s.emoteNames, key)
 	delete(s.emoteLoadedID, key)
 	delete(s.emotePendingID, key)
 }

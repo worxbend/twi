@@ -103,6 +103,18 @@ func Contrast(a, b string) float64 {
 	return contrastRatio(left, right)
 }
 
+// Light reports whether p draws dark text on a light background: its
+// background has the higher relative luminance. ok is false when either
+// color does not parse, as in an unset custom palette.
+func (p Palette) Light() (light, ok bool) {
+	background, backgroundOK := parseHexColor(p.Background)
+	foreground, foregroundOK := parseHexColor(p.Foreground)
+	if !backgroundOK || !foregroundOK {
+		return false, false
+	}
+	return relativeLuminance(background) > relativeLuminance(foreground), true
+}
+
 type rgb struct {
 	r uint8
 	g uint8

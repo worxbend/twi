@@ -14,20 +14,19 @@ func inspectView(m shellModel, layout shellLayout) string {
 		accent: m.frameAccent(),
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			return widget.PadRows(inspectLines(m, width, height), width, height)
+			return widget.StyleFormLines(tokens(m), widget.PadFormLines(inspectLines(m, width, height), width, height), width)
 		},
 	})
 }
 
-func inspectLines(m shellModel, width, height int) []string {
-	if height <= 0 {
-		return nil
-	}
+// inspectLines is the selected message's diagnostics (one field past the
+// rows, so a cut table knows it), or the hint to select one.
+func inspectLines(m shellModel, width, height int) []widget.FormLine {
 	message, ok := selectedInspectMessage(m)
 	if !ok {
-		return widget.InspectEmptyLines(width, height)
+		return widget.InspectEmptyLines()
 	}
-	return widget.InspectMessageLines(message, activeChannelState(m).timeline.tagsForInspect(message), width, height)
+	return widget.InspectLines(widget.InspectFields(message, activeChannelState(m).timeline.tagsForInspect(message), height+1), width, height)
 }
 
 func selectedInspectMessage(m shellModel) (twitch.ChatMessage, bool) {

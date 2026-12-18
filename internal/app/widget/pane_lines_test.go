@@ -17,18 +17,6 @@ func testPaneStyle(width, height, padding int) PaneBodyStyle {
 	}
 }
 
-func TestMessageGroupPlainRuleWithoutCellsDrawsNothing(t *testing.T) {
-	for _, width := range []int{0, -1, -40} {
-		if got := MessageGroupPlainRule("#3A3346", "#16121E", width); got != "" {
-			t.Fatalf("MessageGroupPlainRule(width %d) = %q, want empty", width, got)
-		}
-		style := GroupHeaderStyle{Color: "#FFFFFF", Background: "#000000", Border: "#3A3346", Surface: "#16121E"}
-		if got := MessageGroupHeader("alice", style, width); got != "" {
-			t.Fatalf("MessageGroupHeader(width %d) = %q, want empty", width, got)
-		}
-	}
-}
-
 func TestRenderPaneBodyFastRejectsImpossibleFrames(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -120,9 +108,9 @@ func TestLabelWindowMatchesDrawnRows(t *testing.T) {
 	for _, status := range []string{"", "loading"} {
 		for height := 0; height <= 8; height++ {
 			for _, selected := range []int{-1, 0, 7, 39, 60} {
-				view := FilterListView{Header: "h", Status: status, Labels: labels, Selected: selected}
+				view := FilterListView{Query: "h", Status: status, Labels: labels, Selected: selected}
 				start, end := view.LabelWindow(len(labels), height)
-				sparse := FilterListView{Header: "h", Status: status, Labels: make([]string, len(labels)), Selected: selected}
+				sparse := FilterListView{Query: "h", Status: status, Labels: make([]string, len(labels)), Selected: selected}
 				copy(sparse.Labels[start:end], labels[start:end])
 				got, want := sparse.Rows(30, height), view.Rows(30, height)
 				if fmt.Sprint(got) != fmt.Sprint(want) {

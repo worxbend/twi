@@ -132,9 +132,9 @@ func newScreenshotHarness(t *testing.T, theme string, layout string, width, heig
 			Type: twitch.MembershipJoin, Channel: "pixelforge", Login: login, At: at,
 		})
 	}
-	h.m.activity.Add(widget.ActivityEntry{Kind: widget.ActivityFollow, Channel: "pixelforge", Text: "chatfan22 followed", At: at.Add(5 * time.Minute)})
-	h.m.activity.Add(widget.ActivityEntry{Kind: widget.ActivityIRCEvent, Channel: "pixelforge", Text: "raid from synthwave", At: at.Add(6 * time.Minute)})
-	h.m.activity.Add(widget.ActivityEntry{Kind: widget.ActivityCheer, Channel: "pixelforge", Text: "nova_dev cheered 500 bits", At: at.Add(7 * time.Minute)})
+	h.m.activity.Add(widget.ActivityEntry{Kind: widget.ActivityFollow, Channel: "pixelforge", Text: "chatfan22 followed", At: at.Add(5 * time.Minute), Actor: "chatfan22"})
+	h.m.activity.Add(widget.ActivityEntry{Kind: widget.ActivityIRCEvent, Channel: "pixelforge", Text: "raid from synthwave", At: at.Add(6 * time.Minute), Actor: "synthwave"})
+	h.m.activity.Add(widget.ActivityEntry{Kind: widget.ActivityCheer, Channel: "pixelforge", Text: "nova_dev cheered 500 bits", At: at.Add(7 * time.Minute), Actor: "nova_dev"})
 	return h
 }
 

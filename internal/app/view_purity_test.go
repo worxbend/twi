@@ -28,7 +28,8 @@ func TestViewIsPureWithoutFrameTicks(t *testing.T) {
 		}})
 		h.resize(80, 24)
 		first := h.view()
-		if !strings.Contains(first, "now viewer") {
+		// The inline clock is right-aligned in a clock time's width.
+		if !strings.Contains(first, "  now viewer") {
 			t.Fatalf("a 30-second-old message is not drawn as now:\n%s", first)
 		}
 

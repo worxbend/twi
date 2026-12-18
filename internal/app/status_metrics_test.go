@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
@@ -45,8 +46,8 @@ var formatStatusMetricsCases = []formatStatusMetricsCase{
 			state.stream.viewerCount = 0
 		},
 		now:         func(time.Time) time.Time { return time.Time{} },
-		contains:    []string{"OFFLINE", "mem=0MB", "fps=0", "chat=0.0KB/s"},
-		notContains: []string{"LIVE", "viewers=", "followers=", "subs=", "REC", "cpu="},
+		contains:    []string{"OFFLINE", "mem 0MB", "fps 0", "chat 0.0KB/s"},
+		notContains: []string{"LIVE", "viewers", "followers", "subs", "REC", "cpu "},
 	},
 	{
 		name: "live with all metrics on own channel",
@@ -64,7 +65,7 @@ var formatStatusMetricsCases = []formatStatusMetricsCase{
 		},
 		now:         func(liveSince time.Time) time.Time { return liveSince.Add(90 * time.Second) },
 		recording:   true,
-		contains:    []string{"LIVE 1:30", "viewers=128", "followers=42", "subs=7", "REC", "cpu=25%", "mem=64MB", "fps=30", "chat=0.2KB/s"},
+		contains:    []string{" ● LIVE  1:30 ", "128 viewers", "42 followers", "7 subs", " REC ", "cpu 25%", "mem 64MB", "fps 30", "chat 0.2KB/s"},
 		notContains: []string{"OFFLINE"},
 	},
 }
@@ -113,13 +114,14 @@ func TestStatusBarShowsNoLiveBadgeUntilStatusIsKnown(t *testing.T) {
 // A shell with no stream resolver never gets a Get Streams result, so the
 // status bar has no LIVE/OFFLINE part at all: the state `twi doctor` warns
 // about when stream status polling is off or lacks credentials.
-func TestStatusMetricPartsHaveNoLiveBadgeWithoutStreamResolver(t *testing.T) {
+func TestStatusSnapshotHasNoLiveBadgeWithoutStreamResolver(t *testing.T) {
 	t.Parallel()
 	model := newUnpolledModel("example", config.Default())
-	for _, part := range statusMetricParts(model, time.Time{}, false) {
-		if part.Kind == widget.MetricLive {
-			t.Fatalf("statusMetricParts has live badge %q without a stream resolver", part.Text)
-		}
+	if stream := statusSnapshotAt(model, time.Time{}, false).Stream; stream.Known {
+		t.Fatalf("status snapshot claims a known stream %+v without a stream resolver", stream)
+	}
+	if line := formatStatusMetrics(model, time.Time{}, false); strings.Contains(line, "LIVE") || strings.Contains(line, "OFFLINE") {
+		t.Fatalf("status segments %q have a live badge without a stream resolver", line)
 	}
 }
 
@@ -151,30 +153,10 @@ func TestStatusBarShowsAccountCountsOnlyOnOwnChannel(t *testing.T) {
 			})
 
 			view := h.view()
-			for _, count := range []string{"followers=42", "subs=7"} {
+			for _, count := range []string{"42 followers", "7 subs"} {
 				if got := strings.Contains(view, count); got != tt.wantCounts {
 					t.Errorf("status bar contains %q = %v, want %v:\n%s", count, got, tt.wantCounts, view)
 				}
-			}
-		})
-	}
-}
-
-func TestStatusPulse(t *testing.T) {
-	tests := []struct {
-		name string
-		now  time.Time
-		want bool
-	}{
-		{name: "zero time reads as on", now: time.Time{}, want: true},
-		{name: "even half-second", now: time.UnixMilli(0), want: true},
-		{name: "odd half-second", now: time.UnixMilli(500), want: false},
-		{name: "next even half-second", now: time.UnixMilli(1000), want: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := statusPulse(tt.now); got != tt.want {
-				t.Fatalf("statusPulse(%v) = %v, want %v", tt.now, got, tt.want)
 			}
 		})
 	}
@@ -339,28 +321,18 @@ func TestStatusLineShowsLiveOrOfflineAtSufficientWidth(t *testing.T) {
 	}
 }
 
-func TestStatusLineOmitsMetricsWhenNarrow(t *testing.T) {
+// TestStatusLineDropsTelemetryWhenNarrow: a narrow bar gives up twi's own
+// process telemetry before the channel's state, and draws neither cut.
+func TestStatusLineDropsTelemetryWhenNarrow(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("alpha", cfg)
-	narrow := statusLine(model, 40)
-	if strings.Contains(narrow, "OFFLINE") || strings.Contains(narrow, "LIVE") {
-		t.Fatalf("narrow status line unexpectedly includes metrics:\n%s", narrow)
+	narrow := ansi.Strip(statusLine(model, 40))
+	if !strings.Contains(narrow, "● connected") {
+		t.Fatalf("narrow status line lost the connection state:\n%s", narrow)
 	}
-}
-
-func TestFormatElapsedRendersHoursOnlyWhenPresent(t *testing.T) {
-	cases := []struct {
-		d    time.Duration
-		want string
-	}{
-		{0, "0:00"},
-		{90 * time.Second, "1:30"},
-		{time.Hour + 2*time.Minute + 3*time.Second, "1:02:03"},
-		{-time.Second, "0:00"},
-	}
-	for _, c := range cases {
-		if got := formatElapsed(c.d); got != c.want {
-			t.Fatalf("formatElapsed(%v) = %q, want %q", c.d, got, c.want)
+	for _, metric := range []string{"mem", "fps", "KB/s", "anim"} {
+		if strings.Contains(narrow, metric) {
+			t.Fatalf("narrow status line kept telemetry %q:\n%s", metric, narrow)
 		}
 	}
 }

@@ -102,7 +102,8 @@ func TestOnlyFullScreenOverlaysSwallowTheMouse(t *testing.T) {
 			h := keymapHarness(t)
 			opener.open(&h.m)
 
-			// "2:Stream Info" starts after " *1:Chat" plus the two-space join.
+			// The " 2 Stream Info " pill spans cells 9-23, after " 1 Chat "
+			// and a one-cell gap.
 			h.send(tea.MouseClickMsg(tea.Mouse{X: 12, Y: 0, Button: tea.MouseLeft}))
 
 			want := tabStreamInfo

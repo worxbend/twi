@@ -247,7 +247,7 @@ func TestSplashCoversViewUntilDeadlineOrKeypress(t *testing.T) {
 	if !strings.Contains(view, "twi") {
 		t.Fatalf("splash view missing wordmark:\n%s", view)
 	}
-	if strings.Contains(view, "focus=chat") {
+	if strings.Contains(view, "focus chat") {
 		t.Fatalf("splash view leaked normal dashboard content:\n%s", view)
 	}
 
@@ -255,7 +255,7 @@ func TestSplashCoversViewUntilDeadlineOrKeypress(t *testing.T) {
 	if splashActive(h.m) {
 		t.Fatal("splashActive() = true after keypress, want false")
 	}
-	if !strings.Contains(h.view(), "focus=chat") {
+	if !strings.Contains(h.view(), "focus chat") {
 		t.Fatalf("view after splash skip missing normal dashboard content:\n%s", h.view())
 	}
 }
@@ -270,7 +270,7 @@ func TestSplashClearsAfterDeadlineWithoutKeypress(t *testing.T) {
 	if splashActive(model) {
 		t.Fatal("splashActive() = true after deadline elapsed, want false")
 	}
-	if !strings.Contains(ansi.Strip(model.View().Content), "focus=chat") {
+	if !strings.Contains(ansi.Strip(model.View().Content), "focus chat") {
 		t.Fatalf("view after splash deadline missing normal dashboard content:\n%s", ansi.Strip(model.View().Content))
 	}
 }
@@ -299,7 +299,7 @@ func TestSplashExpiresWithInjectedClock(t *testing.T) {
 	if splashActive(model) {
 		t.Fatal("splashActive() = true at the deadline, want false")
 	}
-	if !strings.Contains(ansi.Strip(model.View().Content), "focus=chat") {
+	if !strings.Contains(ansi.Strip(model.View().Content), "focus chat") {
 		t.Fatal("view after the injected deadline missing the dashboard")
 	}
 }

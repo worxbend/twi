@@ -87,8 +87,9 @@ func TestMinuteBoundaryDoesNotRerenderOldMessages(t *testing.T) {
 
 // TestMinuteBoundaryRendersOnlyVisibleGroupedHeaders pins the grouped half
 // of the shortcut. Every author's "seen" age moves from 41-45m to 42-46m:
-// new text, same widths. The visible headers render again for their new
-// text; the hundreds above them keep their cached rows and row counts.
+// new text, same widths. The visible headers are drawn again for their new
+// text (render.Retime); the hundreds above them keep their cached rows and
+// row counts.
 func TestMinuteBoundaryRendersOnlyVisibleGroupedHeaders(t *testing.T) {
 	h, clock := newWorkloadHarness(t, tuiWorkload{name: "minute", channels: 1, animation: "off"})
 	h.press(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
@@ -99,6 +100,29 @@ func TestMinuteBoundaryRendersOnlyVisibleGroupedHeaders(t *testing.T) {
 		t.Fatalf("minute boundary re-rendered %d of %d grouped headers, want between 1 and the %d visible rows", got, len(oldIDs), visible)
 	}
 	assertViewportMatchesReference(t, h, 0)
+}
+
+// TestMinuteBoundaryWarmFrameMatchesCold holds the minute-boundary shortcuts
+// to a full redraw. After the clock moves a minute, an hour or forty days,
+// the frame drawn from the warm row cache, its grouped headers retimed in
+// place (render.Retime) and painted again, is the frame an empty cache
+// draws: inline and grouped, at the tail and scrolled back.
+func TestMinuteBoundaryWarmFrameMatchesCold(t *testing.T) {
+	for _, grouped := range []bool{false, true} {
+		h, clock := newMinuteBoundaryHarness(t, grouped)
+		for _, step := range []time.Duration{minuteBoundaryStep, time.Hour, 40 * 24 * time.Hour} {
+			for _, offset := range []int{0, 300} {
+				harnessSetScroll(h, offset)
+				_ = harnessDraw(h)
+				clock.now = clock.now.Add(step)
+				h.send(frameMsg{At: clock.now})
+				harnessSetScroll(h, offset)
+				if warm, cold := harnessDraw(h).Content, harnessColdDraw(h); warm != cold {
+					t.Fatalf("grouped %t, %s later, scrolled %d rows: the warm frame differs from a cold one", grouped, step, offset)
+				}
+			}
+		}
+	}
 }
 
 // seedMinuteBoundary seeds 500 messages 12 to 45 minutes old and one two
@@ -224,20 +248,22 @@ func installRowRenderCounter(t *testing.T) *int {
 	return &renders
 }
 
-// viewAllocBudgets are the warm 120x40 View allocation ceilings, +25% over
-// the counts measured on 2026-12-18 with go1.27.4 linux/amd64: busy-one 880,
-// busy-many 1,397 and quiet-many 2,217 allocations per View (up to 898,
-// 1,417 and 2,237 under -race). The counts repeat exactly from run to run,
-// so the whole quarter is regression margin: 300 more allocations fail
-// busy-one. The busy-one baseline was 41,248 at T-010 and 1,088 before
-// iteration 4; docs/tui-performance.md records them.
+// viewAllocBudgets are the warm 120x40 View allocation ceilings, at most
+// +25% over the counts measured on 2026-12-18 with go1.27.4 linux/amd64:
+// busy-one 815, busy-many 949 and quiet-many 973 allocations per View, the
+// same under -race. The counts repeat exactly from run to run, so the whole
+// quarter is regression margin: 201 more allocations fail busy-one. The
+// busy-one baseline was 41,248 at T-010, 1,088 before iteration 4 and 880
+// before the TUI overhaul; docs/tui-performance.md records them. Busy-many
+// and quiet-many were 1,397 and 2,217 until the sidebar drew its rows from
+// inks formatted once per theme.
 var viewAllocBudgets = []struct {
 	workload string
 	budget   int
 }{
-	{"busy-one", 1_100},
-	{"busy-many", 1_750},
-	{"quiet-many", 2_775},
+	{"busy-one", 1_015},
+	{"busy-many", 1_185},
+	{"quiet-many", 1_215},
 }
 
 // TestViewAllocBudget pins PERF-012: a warm frame of one busy channel, ten
@@ -308,8 +334,8 @@ func TestTrimScrollbackLeavesAppendHeadroom(t *testing.T) {
 }
 
 // updateFrameAllocs and updateFrameBytes are one warm busy-one
-// Update(frameMsg), measured with go1.27.4 on linux/amd64; the -race build
-// measures the same. Most of the bytes are the two heap copies of shellModel
+// Update(frameMsg), measured on 2026-12-18 with go1.27.4 on linux/amd64; the
+// -race build measures the same. Most of the bytes are the two heap copies of shellModel
 // that every Update makes (the value receiver and the tea.Model it returns),
 // which is why the theme is shared by pointer: held by value it added 1,488
 // bytes to each copy, 8,216 B per frame in all.
@@ -343,22 +369,26 @@ func TestUpdateFrameAllocationPin(t *testing.T) {
 
 // groupedBoundaryAllocs is one warm grouped busy-one frame whose clock crosses
 // a minute, every author in the roster: the grouped-boundary case of
-// BenchmarkMinuteBoundaryFrame, measured with go1.27.4 on linux/amd64. Its
-// group headers redraw every "seen" age, so it allocates about 5.8 times the
-// grouped steady frame, over the 2x boundary SLO of docs/tui-performance.md.
-// That SLO is deferred to the TUI overhaul for grouped layouts; until then
+// BenchmarkMinuteBoundaryFrame, measured on 2026-12-18 with go1.27.4 on
+// linux/amd64, the same under -race. It was 5,616, about 5.8 times the
+// grouped steady frame, while every header whose "seen" age changed was
+// rendered again; now a header keeps its row count by arithmetic
+// (render.KeepsRowCount) and redraws only its clock (render.Retime).
 // TestGroupedMinuteBoundaryAllocationPin fails when the frame grows by more
-// than a quarter.
-const groupedBoundaryAllocs = 5_616
+// than a quarter, or past the 2x boundary SLO of docs/tui-performance.md.
+const groupedBoundaryAllocs = 1_034
 
 func TestGroupedMinuteBoundaryAllocationPin(t *testing.T) {
 	paint, base := newMinuteBoundaryFixture(t, true)
-	cross := func() { paint(base.Add(minuteBoundaryStep)) }
 	rewind := func() { paint(base) }
-	allocs := allocsPerRunBetween(10, cross, rewind)
-	t.Logf("warm grouped busy-one minute-boundary frame: %.0f allocs", allocs)
+	allocs := allocsPerRunBetween(10, func() { paint(base.Add(minuteBoundaryStep)) }, rewind)
+	steady := allocsPerRunBetween(10, func() { paint(base.Add(defaultFrameInterval)) }, rewind)
+	t.Logf("warm grouped busy-one frame: %.0f allocs across a minute boundary, %.0f steady", allocs, steady)
 	if allocs > groupedBoundaryAllocs*1.25 {
 		t.Errorf("warm grouped busy-one minute-boundary frame allocates %.0f times, pinned at %d (+25%%)", allocs, groupedBoundaryAllocs)
+	}
+	if allocs > 2*steady {
+		t.Errorf("warm grouped busy-one minute-boundary frame allocates %.0f times, over twice the steady frame's %.0f", allocs, steady)
 	}
 }
 

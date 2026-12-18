@@ -13,8 +13,76 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Changed
 
+- The tab bar is a row of pills (`1 Chat`, `2 Stream Info`, `3 Misc`) with
+  the active one solid and bold instead of a `*` marker, and an
+  `@user · #channel` chip on the right. The status bar has two zones: the
+  stream and connection on the left (a `● LIVE` pill, uptime,
+  `1,284 viewers`, `● connected`, alerts such as a `2 dropped` pill or
+  `3 malformed`, and notices) and twi's own telemetry on the right as
+  `mem 0MB · chat 0.0KB/s · channels 3 · focus chat` instead of `key=value`
+  text. On a narrow terminal both leave out whole segments, least important
+  first, and end a shortened label with `…` instead of stopping mid-word.
+  Panes have rounded frames and a one-cell glyph before the title
+  (`▤ Chat`, `≡ Channels · 3`, `↯ Activity · 8`) instead of an emoji some
+  terminals draw two cells wide; no chrome draws an emoji. The chat title
+  reads `6 chatters`, counts lose their leading zero, and from 100 columns
+  a one-column gap separates the panes.
+- Chat messages from one author form a card: a left accent bar in the
+  author's color over a tinted background, with the author named once. The
+  grouped layout drops the `╭─── name ╮` rule line and the half box, and a
+  blank row separates authors. Inline continuations show only the clock and
+  the text. Chat rows no longer draw a `✉` icon, emoji no longer get a
+  highlight chip, repeated emotes keep single spaces, and a plain-text word
+  that names a known channel emote (such as `Kappa`) is styled as an emote.
+- The activity column leaves the channel off rows from the channel you are
+  watching and gives other channels' rows a short tag in that channel's
+  color. Joins or leaves in a row from one channel show as one muted
+  `+5 joined` or `−3 left` line (the log still keeps every event). Raids,
+  subs, gifts and cheers stand out with a bold glyph and a bold name, a
+  Twitch event leads with Twitch's own sentence when it names who did it,
+  and text that does not fit ends with `…` instead of stopping mid-word.
+- The channel sidebar drops its `>` and `*` markers. The active channel is a
+  highlighted row with an accent edge and a bold name, each channel starts
+  with a connection mark (`●` connected, `◌` connecting, `✕` disconnected
+  or failed), unread counts are a right-aligned pill, and a long name ends
+  with `…`. A muted `space c  open channel` hint fills the bottom row when
+  there is room. While the sidebar has focus the highlighted row is raised.
+- The composer is a rounded input card. Its frame lights up and its left
+  edge turns heavy while it has focus, the footer reads `#channel · state`
+  with the state in its own color, and the `✉ Chat` label is gone. Replying
+  shows one `↩ Replying to @user · excerpt…  esc` chip above the draft, and
+  @mention suggestions are chips in the card's bottom border with the
+  selected one highlighted. The composer takes three rows (four while
+  replying) instead of four (five), and two on terminals 16 rows tall or
+  less, so a 48x10 terminal keeps three rows of chat.
+- The help bar draws keys as keycaps with short labels (`ctrl+p palette`,
+  `? help`, `q quit`) and leaves whole hints out when it runs out of room
+  instead of cutting one mid-word. It names `q` once instead of `q quit` and
+  `ctrl+c quit` (`ctrl+c` still quits and stays in the `?` help), drops the
+  `⌨` glyph, and shows the chat source as one pill. Overlay, sidebar,
+  Stream Info and theme page key hints use the same style.
+- The theme page shows the highlighted theme's preview card beside the list
+  on terminals 90 columns wide or more: a sample tab strip, status bar, chat
+  cards, raid row and composer drawn in that palette, and its nine colors
+  with their hex values. Each theme is tagged `dark` or `light`, and the
+  header shows the list position (`23/58`).
+- The command palette and the emote, channel and category pickers open on a
+  `❯` search row with the match count on the right (`27 commands`). Palette
+  shortcuts are keycaps lined up on the right, an open filter or channel is
+  tagged `active` next to them, and the emote picker tags each emote
+  `global`, `#channel` or `emoji`. The emote picker no longer repeats
+  `Emote search` inside its pane.
+- Inspect and Stream Info drop the header row that repeated the pane title.
+  Their fields are a two-column table with the names muted and aligned and
+  long values wrapped under the value column. Stream Info's save progress or
+  result shows under the fields.
 - The startup splash lasts 2.5 seconds instead of 10, so the dashboard
   appears sooner. Any key still skips it.
+- Drawing chat as the clock crosses a minute costs less. In the grouped
+  layout, a header whose time or "seen" age changes is measured and redrawn
+  in place instead of being laid out again with its message, so a busy
+  grouped channel draws that frame in about a quarter of the time it took.
+  The inline layout's takes about a third less. Rendered text is unchanged.
 - Inspecting a chat message older than the newest 200 in that channel no
   longer shows its raw IRC tags. The error filter still matches those
   messages.
@@ -63,10 +131,10 @@ report their build revision and `development` unless an explicit version is supp
   abc`) names its file line or environment variable and the value kept
   instead; an unknown mode (`avatar_mode = bogus`) names the setting. The
   values still load with the same fallbacks.
-- The status bar shows `malformed=N` once EventSub has skipped notifications
+- The status bar shows `N malformed` once EventSub has skipped notifications
   it could not decode, even when their `eventsub_malformed` notices were lost
-  to a full buffer. It is kept apart from `dropped=N` and records no capture
-  gap.
+  to a full buffer. It is kept apart from the `N dropped` count and records
+  no capture gap.
 - Token refresh no longer needs a client secret. A `twi login --device`
   credential on a public Twitch application now refreshes with its refresh
   token and client ID, so chat keeps running past the 4-hour access token.

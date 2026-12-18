@@ -54,27 +54,6 @@ func TestRenderRunsLeavesBlankForegroundUnstyled(t *testing.T) {
 	}
 }
 
-func TestStyleLineSpansKeepsTextAndColorsOnlyTheSpan(t *testing.T) {
-	tokens := theme.For(theme.DefaultPalette())
-	plain := " *1:Chat  2:Info"
-	line := widget.StyleLineSpans(plain, 20,
-		widget.Run{Foreground: tokens.Muted, Background: tokens.Track},
-		widget.LineSpan{Start: 0, End: 8, Piece: widget.Run{Foreground: tokens.OnAccent, Background: tokens.Accent, Bold: true}},
-	)
-	if got := lipgloss.Width(line); got != 20 {
-		t.Fatalf("styleLineSpans width = %d, want 20: %q", got, line)
-	}
-	if stripped := ansi.Strip(line); stripped != termtext.Fit(plain, 20) {
-		t.Fatalf("styleLineSpans changed the text: %q, want %q", stripped, termtext.Fit(plain, 20))
-	}
-	// The label must survive as one contiguous styled chunk: substring
-	// matching on styled output is how the tab bar tests (and terminal
-	// search) find it.
-	if !strings.Contains(line, "*1:Chat") {
-		t.Fatalf("styleLineSpans broke the label into per-cell chunks: %q", line)
-	}
-}
-
 func TestProgressBarWidthAndFillStates(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
 	for _, fraction := range []float64{0, 0.37, 0.5, 1} {
@@ -176,17 +155,19 @@ func TestHelpLinesClampsNarrowAndZeroHeight(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
 	h.press(tea.KeyPressMsg{Text: "?"})
 
-	if lines := helpLines(h.m, 30, 0); len(lines) != 0 {
-		t.Fatalf("helpLines(height=0) = %d lines, want 0", len(lines))
+	if rows := helpRows(h.m, 0); len(rows) != 0 {
+		t.Fatalf("helpRows(height=0) = %d rows, want 0", len(rows))
 	}
-	if lines := helpLines(h.m, 30, -1); len(lines) != 0 {
-		t.Fatalf("helpLines(height=-1) = %d lines, want 0", len(lines))
+	if rows := helpRows(h.m, -1); len(rows) != 0 {
+		t.Fatalf("helpRows(height=-1) = %d rows, want 0", len(rows))
 	}
-	if lines := helpLines(h.m, 30, 2); len(lines) != 2 {
-		t.Fatalf("narrow expanded helpLines(height=2) = %d lines, want 2", len(lines))
+	if rows := helpRows(h.m, 2); len(rows) != 2 {
+		t.Fatalf("expanded helpRows(height=2) = %d rows, want 2", len(rows))
 	}
-	if lines := helpLines(h.m, 100, 2); len(lines) != 2 {
-		t.Fatalf("wide expanded helpLines(height=2) = %d lines, want 2", len(lines))
+	for _, width := range []int{30, 100} {
+		if got := lineCount(helpView(h.m, width, 2)); got != 2 {
+			t.Fatalf("expanded help at width %d drew %d lines, want 2", width, got)
+		}
 	}
 }
 
@@ -196,13 +177,22 @@ func formRow(tokens theme.Tokens, width int, text, foreground string, bold bool)
 	return widget.RenderRuns(width, tokens.Surface, widget.Run{Text: termtext.Fit(text, width), Foreground: foreground, Bold: bold})
 }
 
+// fieldRow is how StyleFormLines draws an unselected key/value row: the
+// key column quiet, the value in body text.
+func fieldRow(tokens theme.Tokens, width int, key, value string) string {
+	return widget.RenderRuns(width, tokens.Surface,
+		widget.Run{Text: key, Foreground: tokens.MutedText},
+		widget.Run{Text: termtext.Fit(value, width-termtext.Width(key)), Foreground: tokens.Text},
+	)
+}
+
 func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 	const width = 80
 	tests := []struct {
 		name  string
 		lines func(h *shellHarness) []string
 		row   int
-		text  string
+		want  func(tokens theme.Tokens) string
 	}{
 		{
 			name: "stream title containing failed",
@@ -212,8 +202,8 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 				selectStreamInfoField(&h.m, streamInfoFieldLanguage)
 				return widget.StyleFormLines(tokens(h.m), streamInfoLines(h.m, width, 10), width)
 			},
-			row:  1,
-			text: "  Title: run failed",
+			row:  0,
+			want: func(tokens theme.Tokens) string { return fieldRow(tokens, width, "  Title     ", "run failed") },
 		},
 		{
 			name: "stream tags containing saved",
@@ -223,8 +213,8 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 				selectStreamInfoField(&h.m, streamInfoFieldTitle)
 				return widget.StyleFormLines(tokens(h.m), streamInfoLines(h.m, width, 10), width)
 			},
-			row:  4,
-			text: "  Tags: saved, chill",
+			row:  3,
+			want: func(tokens theme.Tokens) string { return fieldRow(tokens, width, "  Tags      ", "saved, chill") },
 		},
 		{
 			name: "marker description containing failed",
@@ -236,8 +226,10 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 				}, 1)
 				return widget.StyleFormLines(tokens(h.m), streamMarkersLines(h.m, width, 10), width)
 			},
-			row:  1,
-			text: "  1:23  boss attempt failed",
+			row: 1,
+			want: func(tokens theme.Tokens) string {
+				return formRow(tokens, width, "  1:23  boss attempt failed", tokens.Text, false)
+			},
 		},
 	}
 	for _, tt := range tests {
@@ -245,7 +237,7 @@ func TestStyleFormLinesIgnoresStatusWordsInUserValues(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
 			tokens := tokens(h.m)
 			lines := tt.lines(h)
-			if want := formRow(tokens, width, tt.text, tokens.Text, false); lines[tt.row] != want {
+			if want := tt.want(tokens); lines[tt.row] != want {
 				t.Fatalf("row %d = %q, want plain text styling %q", tt.row, lines[tt.row], want)
 			}
 		})
@@ -268,7 +260,7 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 				h.send(streamInfoLoadedMsg{err: errors.New(reason)})
 				return widget.StyleFormLines(tokens(h.m), streamInfoLines(h.m, width, 12), width)
 			},
-			first:   1,
+			first:   0,
 			message: "Load failed: " + reason,
 		},
 		{
@@ -279,8 +271,8 @@ func TestStyleFormLinesDrawsEveryWrappedErrorLineAsError(t *testing.T) {
 				h.send(streamInfoSavedMsg{err: errors.New(reason)})
 				return widget.StyleFormLines(tokens(h.m), streamInfoLines(h.m, width, 12), width)
 			},
-			first:   0,
-			message: "Stream Info: save failed: " + reason,
+			first:   int(streamInfoFieldCount) + 1,
+			message: "save failed: " + reason,
 		},
 		{
 			name: "marker create failure",
@@ -317,6 +309,7 @@ func TestStyleFormLinesDrawsConfirmationsAsSuccess(t *testing.T) {
 	tests := []struct {
 		name  string
 		lines func(h *shellHarness) []string
+		row   int
 		text  string
 	}{
 		{
@@ -327,7 +320,8 @@ func TestStyleFormLinesDrawsConfirmationsAsSuccess(t *testing.T) {
 				h.send(streamInfoSavedMsg{})
 				return widget.StyleFormLines(tokens(h.m), streamInfoLines(h.m, width, 10), width)
 			},
-			text: " Stream Info: saved",
+			row:  int(streamInfoFieldCount) + 1,
+			text: " saved",
 		},
 		{
 			name: "marker created",
@@ -343,7 +337,7 @@ func TestStyleFormLinesDrawsConfirmationsAsSuccess(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newMockHarness(t, "example", config.Default(), nil)
 			tokens := tokens(h.m)
-			if got, want := tt.lines(h)[0], formRow(tokens, width, tt.text, tokens.SuccessText, true); got != want {
+			if got, want := tt.lines(h)[tt.row], formRow(tokens, width, tt.text, tokens.SuccessText, true); got != want {
 				t.Fatalf("status row = %q, want success styling %q", got, want)
 			}
 		})

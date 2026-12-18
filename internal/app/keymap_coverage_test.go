@@ -10,19 +10,6 @@ import (
 	"github.com/worxbend/twi/internal/app/widget"
 )
 
-// bindingForKeys finds an entry of the widget.KeyBindings table by its Keys value -
-// the exact string the table uses, such as "ctrl+e" or "1-4". It lives here
-// because the coverage tests below are the only thing that looks a binding up
-// this way; the shell itself dispatches on the key, never on the table.
-func bindingForKeys(keys string) (widget.KeyBinding, bool) {
-	for _, binding := range widget.KeyBindings {
-		if binding.Keys == keys {
-			return binding, true
-		}
-	}
-	return widget.KeyBinding{}, false
-}
-
 // ctrlKeyPattern finds the native v2 control-key names the model handles.
 var ctrlKeyPattern = regexp.MustCompile(`"ctrl\+([a-z])"`)
 
@@ -83,7 +70,7 @@ func TestEveryHandledCtrlKeyIsDocumented(t *testing.T) {
 // advertising a binding the table no longer has.
 func TestCompactFooterOnlyNamesDocumentedKeys(t *testing.T) {
 	for _, entry := range widget.CompactFooter {
-		if _, ok := bindingForKeys(entry.Keys); !ok {
+		if _, ok := widget.KeyBindingFor(entry.Keys); !ok {
 			t.Errorf("compact footer names %q, which is not in widget.KeyBindings", entry.Keys)
 		}
 	}
@@ -92,25 +79,34 @@ func TestCompactFooterOnlyNamesDocumentedKeys(t *testing.T) {
 // TestExpandedHelpCoversEveryBinding makes the table the thing that is
 // rendered, rather than a list that happens to sit beside the rendering.
 func TestExpandedHelpCoversEveryBinding(t *testing.T) {
-	rendered := strings.Join([]string{
-		widget.HelpGroupLine(widget.KeyGroupChat),
-		widget.HelpGroupLine(widget.KeyGroupChannels),
-		widget.HelpGroupLine(widget.KeyGroupView),
-		widget.HelpGroupLine(widget.KeyGroupDisplay),
-		widget.HelpGroupLine(widget.KeyGroupSession),
-	}, "\n")
+	var rendered []widget.HelpEntry
+	for _, group := range []widget.KeyGroup{
+		widget.KeyGroupChat, widget.KeyGroupChannels, widget.KeyGroupView, widget.KeyGroupDisplay, widget.KeyGroupSession,
+	} {
+		rendered = append(rendered, widget.HelpGroupEntries(group)...)
+	}
 
 	for _, binding := range widget.KeyBindings {
 		// A surface's own bindings reach the footer shown while it has the
 		// keys instead (FEAT-024).
 		surface := rendered
 		if binding.Context != widget.KeyContextGlobal {
-			surface = widget.ContextHelpLine(binding.Context)
+			surface = widget.ContextHelpEntries(binding.Context)
 		}
-		if !strings.Contains(surface, binding.Keys) {
+		if !helpEntriesName(surface, binding.Keys) {
 			t.Errorf("binding %q is in the table but reaches no help surface", binding.Keys)
 		}
 	}
+}
+
+// helpEntriesName reports whether one of entries is a hint for keys.
+func helpEntriesName(entries []widget.HelpEntry, keys string) bool {
+	for _, entry := range entries {
+		if entry.Keys == keys {
+			return true
+		}
+	}
+	return false
 }
 
 // caseLinePattern finds the case clauses of a key switch, and casedKeyPattern
@@ -186,10 +182,10 @@ func TestEmotePickerKeyIsDiscoverable(t *testing.T) {
 	if !documentedKeys()["ctrl+e"] {
 		t.Fatal("ctrl+e (emote picker) is undocumented again")
 	}
-	if !strings.Contains(widget.CompactHelpLine(), "ctrl+e") {
+	if !helpEntriesName(widget.CompactFooter, "ctrl+e") {
 		t.Fatal("ctrl+e is missing from the compact footer")
 	}
-	if !strings.Contains(widget.HelpGroupLine(widget.KeyGroupChat), "ctrl+e") {
+	if !helpEntriesName(widget.HelpGroupEntries(widget.KeyGroupChat), "ctrl+e") {
 		t.Fatal("ctrl+e is missing from the expanded help")
 	}
 }

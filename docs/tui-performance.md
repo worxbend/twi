@@ -189,7 +189,7 @@ A CPU profile of `BenchmarkView/messages=5000` after the change has no `lipgloss
 
 ### Minute boundary and the View clock
 
-The row cache keys each message on the clock-dependent text its rows draw. That key used to hold the author's follow and "seen" ages for every row, but only a grouped header at least 46 cells wide draws them. Every author who speaks is in the roster, so a live channel's "seen Nm" changed every minute. Each visible inline row then missed the cache at the minute boundary, and each hit built the key's strings (5 to 8 allocations). Rows that draw no author meta now key on their timestamp alone. The key is `render.TimeKey`, a comparable struct of the unformatted labels `timestampText` and `authorTimeParts` print, so a hit allocates nothing. `TestTimeKeyMatchesDrawnText` holds key equality to drawn-text equality.
+The row cache keys each message on the clock-dependent text its rows draw. That key used to hold the author's follow and "seen" ages for every row, but only a grouped header at least 46 cells wide draws them. Every author who speaks is in the roster, so a live channel's "seen Nm" changed every minute. Each visible inline row then missed the cache at the minute boundary, and each hit built the key's strings (5 to 8 allocations). Rows that draw no author meta now key on their timestamp alone. The key is `render.TimeKey`, a comparable struct of the unformatted labels `timestampText` and `authorMetaText` print, so a hit allocates nothing. `TestTimeKeyMatchesDrawnText` holds key equality to drawn-text equality.
 
 `View` no longer reads the wall clock. Chat ages use the last frame tick, then an injected clock, then the time the shell was built or last ran `Update`. With motion off no frame tick lands, so ages move on with each `Update`. Bubble Tea calls `View` only at start and after an `Update`, so the drawn ages match what the wall clock gave. `TestViewIsPureWithoutFrameTicks` pins it.
 
@@ -228,7 +228,45 @@ Measured on 2026-12-18 (Ryzen 7 5700X, Go 1.27.4) with `go test -run '^$' -bench
 
 The grouped-steady samples at `GOMAXPROCS=2` were noisy (0.36 to 0.60 ms after the change); nothing in a steady frame changed. With the inline layout, which is the default, the boundary frame went from 2.40x to 1.91x the steady one at `GOMAXPROCS=2`, and from 2.35x to 1.87x at 16. The 2x objective is met, with little margin: across the ten paired samples the ratio ranged from 1.70x to 2.59x. Against the 20 ms reveal tick, the boundary frame now has about 28x headroom (22x before). In the same CPU profile, `refreshMetaBucket` fell from 18% to 5% of the samples and `RowCountUnchangedAcrossMinute` from 11% to 1.7%. The profile also covers the untimed rewind, which crosses the minute back. Most of the remaining 0.34 ms is the repaint of the 11 visible messages whose label changes. `render.Rows` is 11% of the samples, and `styleChatRowWindow`, which restyles their 22 rows with one `lipgloss.Style.Render` per fragment, is 27%. That repaint has to stay, or the rows would draw stale timestamps. The other benchmarks did not regress: `BenchmarkView`, `BenchmarkTUIWorkload` and `BenchmarkIngestScrolled` were 1% to 4% faster, and `render.BenchmarkRows*` up to 13% faster (`BenchmarkRowsMention`), with unchanged allocations.
 
-The grouped boundary frame went from 45x to about 5x the steady one: 4.6x at `GOMAXPROCS=2` against the noisy grouped-steady median above, 5.1x against the steadier before-change one, and 5.3x at 16. An independent interleaved rerun (ten pairs each) measured 5.25x at `GOMAXPROCS=2` (4.91x to 5.47x) and 5.30x at 16, with the inline ratio at 1.91x for both. The 2x objective is not met for the grouped layout. Its CPU profile puts 42% of the samples in rendering the 119 headers whose timestamp changed width again, although only the header rows depend on the clock. Another 19% goes to the roster lookup and key comparison for each of the 2,000 headers. Neither needs stale text to remove. Counting only the header rows, and checking the author ages once per author rather than once per message, are left for a follow-up.
+The grouped boundary frame went from 45x to about 5x the steady one: 4.6x at `GOMAXPROCS=2` against the noisy grouped-steady median above, 5.1x against the steadier before-change one, and 5.3x at 16. An independent interleaved rerun (ten pairs each) measured 5.25x at `GOMAXPROCS=2` (4.91x to 5.47x) and 5.30x at 16, with the inline ratio at 1.91x for both. The 2x objective is not met for the grouped layout. Its CPU profile puts 42% of the samples in rendering the 119 headers whose timestamp changed width again, although only the header rows depend on the clock. Another 19% goes to the roster lookup and key comparison for each of the 2,000 headers. Neither needs stale text to remove. Counting only the header rows, and checking the author ages once per author rather than once per message, are left for a follow-up. The TUI overhaul took the first of them and met the objective (next section).
+
+### Grouped minute boundary: retimed headers
+
+The TUI overhaul brought the grouped boundary frame under the 2x objective. A grouped header is one row whenever it fits the pane, and its width is the sum of its parts: avatar, name (and login), badges, the clock and the author meta. Only the clock and the author meta depend on the minute. Four changes:
+
+- `render.KeepsRowCount` adds up those widths, without drawing, for a header whose clock labels changed width. The header keeps its row count when it fits on one row at both minutes. `chatViewport.refreshMetaBucket` asks it about each of the 2,000 headers through pointers, so no `render.Options` (840 bytes) or `twitch.ChatMessage` (400 bytes) is copied per header, and `display.NormalizeLayoutMode` and `NormalizeBadgeMode` return a value that already names a mode without lowercasing it. Its first check, whether every clock label keeps its width, replaces `TimeKey.SameWidths`.
+- `render.Retime` redraws only the clock fragments of such a header: the timestamp and the author meta, built into one buffer each. The row cache keeps the body rows and their painted lines and paints only the header line again. The 119 headers that used to render again at every boundary now render none.
+- `Row.TerminalString` writes a one-line fragment in `#rrggbb` colors without strikethrough as its SGR sequence directly, as `widget.StyledText` already did, and passes any other fragment to `lipgloss.Style.Render`. `TestWriteFragmentMatchesLipgloss` holds the two byte for byte. This cut the repaint of the 11 visible inline rows whose timestamp changed.
+- The canvas ink (the SGR around each frame line, and the pane gutter) is formatted once per theme on `activeTheme`, and the help-strip memo lives on the model's own `surfaceState.helpBar` pointer. Neither is on `channelStateSet` any more, and `paintCanvas` takes the ink instead of the channel set.
+
+`TestFastRowCountCheckAgreesWithFullRender` now runs `KeepsRowCount` and `Retime` themselves over 13,680 cases, with badges, text badges and logins beside names added: whenever `KeepsRowCount` keeps a row count the full render agrees, and whenever `Retime` redraws a header its rows equal `render.Rows`. `TestHeaderCellsMatchDrawnHeader` holds the arithmetic to the drawn header cell for cell. `TestMinuteBoundaryWarmFrameMatchesCold` holds a frame drawn from the warm cache after the clock moves a minute, an hour or forty days to the frame an empty cache draws.
+
+Measured on 2026-12-18 (Ryzen 7 5700X, Go 1.27.4) with `go test -run '^$' -bench '^BenchmarkMinuteBoundaryFrame$' -benchmem -cpu 2`. Test binaries built from `ebc61c93`, before the TUI overhaul, and from the tree after it ran interleaved, and the table gives medians of five 300 ms samples:
+
+| Benchmark | Before ms/op | After ms/op | Before B/op | After B/op | Before allocs/op | After allocs/op |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| MinuteBoundaryFrame/steady | 0.329 | 0.284 | 160,807 | 157,927 | 930 | 858 |
+| MinuteBoundaryFrame/boundary | 0.653 | 0.408 | 277,974 | 245,796 | 2,937 | 1,430 |
+| MinuteBoundaryFrame/grouped-steady | 0.331 | 0.276 | 160,873 | 157,028 | 965 | 879 |
+| MinuteBoundaryFrame/grouped-boundary | 1.903 | 0.531 | 926,160 | 170,344 | 5,617 | 1,034 |
+
+The grouped boundary frame went from 5.75x to 1.92x the grouped steady frame in time (1.90x to 1.94x across the five pairs) and from 5.8x to 1.18x in allocations. The objective is met, with little margin in time. The inline boundary frame went from 1.99x to 1.44x, and 1.67x in allocations. Most of what is left in the grouped frame is the per-header check itself: in a CPU profile, `refreshMetaBucket` is 40% of the boundary frame: about half of that is the row cache and roster map lookups for the 2,000 headers, and about a third the label and width checks. `paintSizedCanvas` measuring each frame line is another 19%, in the steady frame too.
+
+The same binaries, interleaved the same way at the default `GOMAXPROCS=16`, give the View and workload benchmarks below. Every frame got faster, and only `InspectView` allocates more: the two-column field table of the overhaul costs 36 allocations (+2%) and 9.6 KB (+7%) per View, under the 10% line, while its time fell 8%. The `render.BenchmarkRows*` times moved by +1% to +6%, with unchanged allocations except `RowsGrouped`, which makes 21 instead of 22: its timestamp is one string now. A second run, interleaving a build from just before these four changes, put `RowsASCII` and `RowsGrouped` about 5% slower before them and level after them, so the 5% came with the overhaul's earlier card and body work, under the 10% line.
+
+| Benchmark | Before ms/op | After ms/op | Before B/op | After B/op | Before allocs/op | After allocs/op |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| View/messages=5000 | 0.319 | 0.265 | 150,340 | 147,764 | 968 | 866 |
+| ViewSize/80x24 | 0.186 | 0.152 | 67,246 | 65,704 | 748 | 695 |
+| ViewSize/120x40 | 0.367 | 0.307 | 153,316 | 146,352 | 968 | 866 |
+| ViewSize/320x90 | 1.287 | 1.201 | 454,102 | 425,730 | 986 | 900 |
+| TUIWorkload/quiet-many | 0.407 | 0.351 | 254,399 | 255,716 | 2,287 | 1,038 |
+| TUIWorkload/busy-one | 0.659 | 0.460 | 387,111 | 357,473 | 2,953 | 1,499 |
+| TUIWorkload/busy-animated | 0.576 | 0.440 | 461,250 | 445,312 | 3,082 | 1,696 |
+| ComposerViewWithMentions | 0.501 | 0.422 | 125,672 | 120,792 | 916 | 686 |
+| CommandPaletteView | 0.331 | 0.296 | 138,898 | 140,505 | 1,163 | 1,049 |
+| ChannelPickerView | 0.387 | 0.352 | 188,637 | 186,832 | 1,153 | 1,014 |
+| InspectView | 0.437 | 0.401 | 131,885 | 141,462 | 1,668 | 1,704 |
 
 ### Update copies and span styling
 
@@ -287,16 +325,17 @@ Warm View allocations, which `TestViewAllocBudget` pins, went from 1,088 to 880 
 | `TestMinuteBoundaryRendersOnlyVisibleGroupedHeaders` | With every author's "seen" age changing within its width, a minute boundary re-renders only the grouped headers on screen: at least one, and no more than the pane has rows, of 500 | iteration 4 | 500 of 500 re-rendered |
 | `TestRowCacheHitDoesNotAllocate` | A row cache hit allocates nothing, inline or grouped | iteration 4 | 8 allocations per hit |
 | `TestAnimationOffRendersOnce` | With motion off, `render.Rows` runs once per message | T-156 | already passed at T-010: one render per message |
-| `TestViewAllocBudget` | Warm 120x40 View allocations within 25% of the iteration 5 counts: busy-one 1,100, busy-many 1,750, quiet-many 2,775 | T-158; tightened in iterations 4 and 5 | 41,248 busy-one allocations per warm View at T-010; 1,088 before iteration 4, under a single 28,090 budget |
+| `TestViewAllocBudget` | Warm 120x40 View allocations within 25% of the TUI overhaul counts: busy-one 1,015, busy-many 1,185, quiet-many 1,215 | T-158; tightened in iterations 4 and 5 and the TUI overhaul | 41,248 busy-one allocations per warm View at T-010; 1,088 before iteration 4, under a single 28,090 budget |
 | `TestUpdateFrameAllocationPin` | Warm busy-one `Update(frameMsg)` within 25% of 3 allocations and 4,632 B | iteration 4 | 3 allocations, 8,216 B |
-| `TestGroupedMinuteBoundaryAllocationPin` | The warm grouped busy-one frame that crosses a minute, every author in the roster, within 25% of 5,616 allocations | iteration 5 | no fix: 5,616 allocations, about 5.8x the grouped steady frame |
+| `TestGroupedMinuteBoundaryAllocationPin` | The warm grouped busy-one frame that crosses a minute, every author in the roster, within 25% of 1,034 allocations and at most twice the grouped steady frame's | iteration 5; lowered in the TUI overhaul | 5,616 allocations, about 5.8x the grouped steady frame |
+| `TestMinuteBoundaryWarmFrameMatchesCold` | After the clock moves a minute, an hour or forty days, the frame drawn from the warm row cache equals the one an empty cache draws, inline and grouped, at the tail and scrolled back | TUI overhaul | new with the retimed headers it guards |
 | `TestTrimScrollbackLeavesAppendHeadroom` | After a trim, the appends up to the next trim allocate nothing | iteration 4 | the first append after a trim copied the backlog |
 
 The ingest test compares allocated bytes because the per-message backlog rebuild is a few large slices: the allocation count barely moves (about 42,000 vs 47,000) while the bytes triple.
 
-The View budgets sit 25% above the counts of 880, 1,397 and 2,217 allocations, which repeat exactly from run to run, and above the `-race` counts of up to 898, 1,417 and 2,237. Iteration 4 set them at about twice those counts (1,800, 2,800 and 4,400), replacing a single busy-one budget of 28,090, about 26 times the count, which a View that allocated 20 times as much still passed. Iteration 5 tightened them to the quarter: 300 extra allocations in `shellModel.View` now fail the busy-one case, which the iteration 4 budgets let through.
+The View budgets sit at most 25% above the counts of 815, 949 and 973 allocations measured on 2026-12-18, which repeat exactly from run to run and are the same under `-race`. Iteration 4 set them at about twice its counts (1,800, 2,800 and 4,400), replacing a single busy-one budget of 28,090, about 26 times the count, which a View that allocated 20 times as much still passed. Iteration 5 tightened them to a quarter over its counts of 880, 1,397 and 2,217, and the TUI overhaul to a quarter over its own: 201 extra allocations in `shellModel.View` now fail the busy-one case. `TestUpdateFrameAllocationPin` measured the same 3 allocations and 4,632 B on 2026-12-18: the help memo pointer the model gained still fits the same allocation size class.
 
-`TestGroupedMinuteBoundaryAllocationPin` measures the `grouped-boundary` case of `BenchmarkMinuteBoundaryFrame` with the same fixture: 5,616 allocations, about 5.8 times the 965 of the grouped steady frame. It is a regression pin, not the objective. The <= 2x minute-boundary objective below stays deferred for the grouped layout to the TUI overhaul, and until then the pin keeps that frame from growing by more than a quarter.
+`TestGroupedMinuteBoundaryAllocationPin` measures the `grouped-boundary` case of `BenchmarkMinuteBoundaryFrame` with the same fixture. It was 5,616 allocations, about 5.8 times the 965 of the grouped steady frame, when iteration 5 pinned it. The TUI overhaul brought it to 1,034, 1.18 times the 879 of the steady frame, the same under `-race`, and lowered the pin to that count. The test also measures the steady frame and fails when the boundary frame allocates more than twice as much, the allocation half of the <= 2x objective below. The time half is measured by the benchmark, not gated: it is too noisy on shared runners.
 
 ### CI performance evidence
 
@@ -309,7 +348,7 @@ These targets apply to the model benchmark on the reference machine with `GOMAXP
 | Objective | Target | Owning work |
 | --- | --- | --- |
 | busy-one Update+View | <= 12 ms/op | PERF-003 step 1 (T-018), then T-154 |
-| Minute-boundary frame | <= 2x a normal frame | T-153 (`BenchmarkMinuteBoundaryFrame`). 2026-12-18: met for the inline layout at 1.91x; not met for the grouped layout at about 5x (see "Minute boundary without re-measuring the backlog"). The grouped objective is deferred to the TUI overhaul; meanwhile `TestGroupedMinuteBoundaryAllocationPin` holds the grouped frame within 25% of its 5,616 allocations |
+| Minute-boundary frame | <= 2x a normal frame | T-153 (`BenchmarkMinuteBoundaryFrame`). 2026-12-18, after the TUI overhaul: met for the inline layout at 1.44x and for the grouped layout at 1.92x, 1.18x in allocations (see "Grouped minute boundary: retimed headers"). `TestGroupedMinuteBoundaryAllocationPin` holds the grouped frame within 25% of its 1,034 allocations and under twice the steady frame's |
 | quiet-many Update+View | <= 3 ms/op | T-159 |
 
 T-159 (2026-11-30, Ryzen 7 5700X, Go 1.27.4, `GOMAXPROCS=2`, `scripts/profile-tui.py --check`). The chrome clock follows the fastest motion on screen, and the sidebar styles only the lines its pane keeps. quiet-many model median 2.77 ms/op, 1.30 MB/op, 36,914 allocs/op. Native quiet-many: 5.3 views/s at 2.8% CPU/core (October baseline 10.3 views/s at 5.9%).

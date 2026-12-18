@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/animation"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/termtext"
@@ -42,9 +43,9 @@ func splashViewAt(m shellModel, now time.Time) string {
 	logoLines := make([]string, 0, len(logo))
 	for row, line := range logo {
 		centered := widget.CenteredFittedLine(line, contentWidth)
-		logoLines = append(logoLines, gradientForegroundText(centered, gradientStyle{
-			start: m.theme.Accent, end: gradientEndColor(m), background: canvas,
-			phase: phase + row*2, bold: true,
+		logoLines = append(logoLines, chrome.GradientText(centered, chrome.Gradient{
+			Start: m.theme.Accent, End: gradientEndColor(m), Background: canvas,
+			Phase: phase + row*2, Bold: true,
 		}))
 	}
 

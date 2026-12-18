@@ -26,6 +26,9 @@ type shellLayout struct {
 	chatWidth     int
 	sidebarWidth  int
 	activityWidth int
+	// gutter is the blank columns between the chat pane and each side
+	// column beside it: 1 on wide terminals (paneGutterMinWidth), else 0.
+	gutter int
 	// overlay is the one overlay pane sized this frame, and overlayKind names
 	// it; overlayKind is overlayNone when no overlay got any rows.
 	overlay     paneGeometry
@@ -81,19 +84,19 @@ func sizeHelpAndComposer(m shellModel, layout *shellLayout, height int, fullBody
 		}
 	}
 	if !fullBody {
-		layout.composerHeight = 4
+		layout.composerHeight = composerCardHeight
 		if activeChannelState(m).composer.replyTo != nil {
 			layout.composerHeight++
 		}
-		layout.composerFramed = layout.width >= 8
-		if height < 10 {
-			layout.composerHeight = 3
+		if height <= composerCompactMaxHeight {
+			layout.composerHeight = composerCompactHeight
 		}
+		layout.composerFramed = layout.width >= 8
 	}
 
 	remaining := height - layout.tabBarHeight - layout.statusHeight - layout.helpHeight - layout.composerHeight
-	if remaining < 3 && layout.composerHeight > 3 {
-		layout.composerHeight = 3
+	if remaining < 3 && layout.composerHeight > composerCompactHeight {
+		layout.composerHeight = composerCompactHeight
 		remaining = height - layout.tabBarHeight - layout.statusHeight - layout.helpHeight - layout.composerHeight
 	}
 	if remaining < 1 && layout.helpHeight > 0 {
@@ -102,17 +105,31 @@ func sizeHelpAndComposer(m shellModel, layout *shellLayout, height int, fullBody
 	}
 	if remaining < 1 && layout.composerHeight > 0 {
 		layout.composerHeight = max(height-layout.tabBarHeight-layout.statusHeight, 0)
-		layout.composerFramed = layout.composerHeight >= 3 && layout.width >= 8
+		layout.composerFramed = layout.composerHeight >= composerCompactHeight && layout.width >= 8
 		remaining = height - layout.tabBarHeight - layout.statusHeight - layout.composerHeight
 	}
 	return remaining
 }
+
+// The composer card is a draft row between two border rows, plus a reply
+// chip row while replying. At most composerCompactMaxHeight rows tall, a
+// terminal gets the compact card: the draft row over the bottom border.
+const (
+	composerCardHeight       = 3
+	composerCompactHeight    = 2
+	composerCompactMaxHeight = 16
+)
 
 func sizeHorizontalColumns(m shellModel, layout *shellLayout, height, remaining int) {
 	chatHeight := max(remaining, 0)
 	layout.activityWidth = activityWidthFor(m, layout.width, chatHeight)
 	layout.sidebarWidth = sidebarWidth(m, layout.width, chatHeight, layout.activityWidth)
 	layout.chatWidth = max(layout.width-layout.sidebarWidth-layout.activityWidth, 1)
+	if gutters := layout.sideColumns(); layout.width >= paneGutterMinWidth &&
+		layout.chatWidth-gutters >= widget.MinChatWidthAfterPanes {
+		layout.gutter = 1
+		layout.chatWidth -= gutters
+	}
 	// The border is decided at the measured height; leftover rows only grow
 	// the pane below.
 	chatFramed := chatHeight >= 3 && layout.width >= 5
@@ -121,6 +138,29 @@ func sizeHorizontalColumns(m shellModel, layout *shellLayout, height, remaining 
 		chatHeight += height - used
 	}
 	layout.chat = newPaneGeometry(chatHeight, chatFramed)
+}
+
+// paneGutterMinWidth is the terminal width from which a blank column
+// separates the chat pane from the columns beside it.
+const paneGutterMinWidth = 100
+
+// sideColumns is how many side columns stand beside the chat pane.
+func (l shellLayout) sideColumns() int {
+	count := 0
+	for _, width := range [2]int{l.sidebarWidth, l.activityWidth} {
+		if width > 0 {
+			count++
+		}
+	}
+	return count
+}
+
+// chatLeft is the chat pane's first column: past the sidebar and its gutter.
+func (l shellLayout) chatLeft() int {
+	if l.sidebarWidth <= 0 {
+		return 0
+	}
+	return l.sidebarWidth + l.gutter
 }
 
 // columnContentHeight is the content row count of the sidebar and activity
@@ -139,6 +179,7 @@ func (l *shellLayout) takeBodyFromChat(width int, tab shellTab) {
 	}
 	l.sidebarWidth = 0
 	l.activityWidth = 0
+	l.gutter = 0
 	l.chatWidth = width
 	l.chat = paneGeometry{}
 }

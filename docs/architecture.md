@@ -24,9 +24,10 @@ allowed-edge list.
  Presentation     Chat                     Automation /       Recording /
  app,             chatservice,             Producer           History
  app/timeline,    livechat                 producer,          capture,
- render, reveal,                           sendquota,         history,
- animation, theme,                         automation,        history/replay,
- assets, notify                            fromtwitch, output history/sqlite
+ app/chrome,                               sendquota,         history,
+ render, reveal,                           automation,        history/replay,
+ animation, theme,                         fromtwitch, output history/sqlite
+ assets, notify
        |               |                         |                |
        +-------+-------+-------------------------+----------------+
                v
@@ -56,7 +57,8 @@ support package; production code must not import it.
 | `internal/cli/account` | Composition | L5 | `login`, `logout`, `account`, and `setup`. |
 | `internal/app` | Presentation | L4 | Bubble Tea shell and per-channel UI state. |
 | `internal/app/timeline` | Presentation | L4 | One channel's chat timeline: ingest, reveal settling, moderation redaction, the chatter roster, and filter predicates. No Bubble Tea types. |
-| `internal/app/widget` | Presentation | L4 | Shared TUI kit moved out of the shell package so package-lines stay under the ratchet: line editor, filter lists, keymap table, clip offsets, status notices, components, activity log, status bar, help bar, theme picker page, @mention strip, pane geometry, notification throttle, and preference saving. It does not import `internal/app`. |
+| `internal/app/widget` | Presentation | L4 | Shared TUI kit moved out of the shell package so package-lines stay under the ratchet: line editor, filter lists and key/value form rows, keymap table, clip offsets, status notices, components (keycaps among them), chat message card rows, the activity log and its rows, @mention chips, pane geometry and column joins, notification throttle, and preference saving. It does not import `internal/app`. |
+| `internal/app/chrome` | Presentation | L4 | Shell chrome drawn from plain values: the segmented tab strip with its identity chip and click geometry, the two-zone status bar that drops whole segments by priority, the rounded pane frame title row, the channel sidebar's rows (connection mark, unread pill, close affordance) and footer hint, the composer's input card and reply chip, the keycap help bar that drops whole hints by priority, and the theme page with its live preview card. Stateless; it does not import `internal/app`. |
 | `internal/render` | Presentation | L4 | Normalized messages to width-bounded terminal rows. |
 | `internal/reveal` | Presentation | L4 | Chat-row reveal sequences and the bounded reveal queue. |
 | `internal/animation` | Presentation | L4 | Chrome text effects. |
@@ -164,14 +166,17 @@ or a custom hex palette (`theme.Resolve`, fed the `config.ThemeColors` a config
 file spells; config itself does not import theme); `internal/app` reads
 one active palette (`shellModel.theme`) and every widget derives its colors
 from it. The full viewport and terminal OSC background use a slightly darker
-derived canvas, while framed panes share a raised surface, icon-bearing title,
-quiet frame, and role-colored left rail. Adding a widget therefore means reading
-`m.theme` and using the shared pane primitive rather than adding new literals.
+derived canvas, while framed panes share a raised surface, a rounded quiet
+frame with a single-cell glyph and the title in its top border, and an accent
+left rail. Adding a widget therefore means reading `m.theme` and using the
+shared pane primitive rather than adding new literals. Which token each surface
+uses, the chrome glyph set and the degradation rules are in the
+[design system](design-system.md).
 
 A single shared `frameMsg` tick (`internal/app/frame_clock.go`,
 as fast as the fastest motion on screen and skipped when `animation_mode = "off"`) drives every chrome animation
-effect — the theme-derived top-bar, auxiliary focused pane-title/rail, and
-splash gradients, pulsing status-bar LIVE/REC and incoming-message rails, the staged
+effect — the auxiliary focused pane-title/rail, focused composer frame and
+splash gradients, pulsing status-bar LIVE/REC pills and incoming-message card bars, the staged
 block-logo splash, and a command-palette typewriter reveal that reuses the same
 `reveal.Sequence` machinery (`internal/reveal`) built for chat-row reveals — instead of each
 effect running its own ad hoc ticker. The Chat pane frame and title are kept
@@ -199,19 +204,22 @@ drawn this way. Chat message text stays on `Sequence`, which keeps chat
 readable and scroll-stable. After local filtering, adjacent
 messages are grouped by normalized Twitch login (then stable author ID/display
 name fallbacks); authorless events receive separate message/event-identity
-groups instead of being conflated by event type. Consecutive messages in one author group share the same
-background surface and colored rail; an explicit non-selectable separator row
-is inserted only when the visible author changes. These decorations and their
+groups instead of being conflated by event type. Consecutive messages in one author group form one card:
+a left accent bar in the author's identity color over a background tinted
+toward it, and the author named once. A blank, non-selectable gap row is
+inserted only when the visible author changes. These decorations and their
 scroll/mouse row accounting are added at the app layout boundary so the
 normalized message renderer stays reusable.
 Moving gradients use a mirrored `start → end → start` palette whose first
 and last colors match, avoiding a hard seam when phase rotation wraps at either
 side of a line or rail.
-A borderless, inset composer follows the same boundary: it renders a
-theme-surface panel with a focus rail, shared-clock block cursor, optional reply
-context, and a compact channel/send-state footer without changing the existing
-per-channel draft or send-queue model. It collapses to a three-row or plain
-text form when terminal dimensions cannot support the full four-row surface.
+The composer follows the same boundary: `chrome.ComposerCard` draws it as a
+rounded input card whose frame lights up and whose left edge turns heavy while
+it has the keys, with a shared-clock block cursor, a reply chip above the draft,
+and a bottom border that carries the @mention chips while a name is being
+completed and the channel and send state otherwise. None of it changes the
+per-channel draft or send-queue model. On terminals 16 rows tall or less it is
+the compact card (the draft over the bottom border), and below that plain text.
 A future animated widget should hook into this same tick rather than
 scheduling a second clock.
 

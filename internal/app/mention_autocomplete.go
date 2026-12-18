@@ -7,9 +7,9 @@ import (
 	"github.com/worxbend/twi/internal/app/widget"
 )
 
-// mentionSuggestionLimit bounds how many completions are offered at once. The
-// suggestion strip is one composer row, so more than this cannot be shown
-// without stealing space from the draft.
+// mentionSuggestionLimit bounds how many completions are offered at once.
+// The chips share the composer card's bottom border, which leaves out those
+// that do not fit.
 const mentionSuggestionLimit = 6
 
 // mentionAutocompleteState tracks the @mention completion popup for the
@@ -114,10 +114,4 @@ func dismissMentionSuggestions(m *shellModel) bool {
 // different candidate list.
 func resetMentionSelection(m *shellModel) {
 	m.mentionAutocomplete.selected = 0
-}
-
-// composerMentionSegments renders the suggestion strip for matches with the
-// live selection highlighted.
-func composerMentionSegments(m shellModel, matches []*timeline.Chatter) []widget.Run {
-	return widget.MentionStrip(matches, mentionSelectedIndex(m, matches), m.theme.Palette)
 }

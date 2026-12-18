@@ -127,7 +127,7 @@ func TestThemeSettingsRendersAsFullScreenPage(t *testing.T) {
 	if strings.Contains(page, "Chat · #alpha") {
 		t.Fatalf("theme page still renders the chat pane, want a full-screen replacement:\n%s", page)
 	}
-	if !strings.Contains(page, "🎨 Themes") || !strings.Contains(page, "enter save") {
+	if !strings.Contains(page, "◐ Themes") || !strings.Contains(page, "enter save") {
 		t.Fatalf("theme page missing title or key hints:\n%s", page)
 	}
 	if lines := strings.Split(page, "\n"); len(lines) != h.m.height {

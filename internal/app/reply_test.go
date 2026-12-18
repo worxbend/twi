@@ -27,7 +27,7 @@ func TestLiveShellSelectsReplyContextAndEscCancelsWithoutLosingDraft(t *testing.
 	if h.reply() == nil || h.reply().MessageID != "parent-1" {
 		t.Fatalf("replyTo = %#v, want parent-1 context", h.reply())
 	}
-	for _, want := range []string{"Replying to viewer", "question for chat"} {
+	for _, want := range []string{"Replying to @viewer", "question for chat"} {
 		if !strings.Contains(h.view(), want) {
 			t.Fatalf("reply context view missing %q:\n%s", want, h.view())
 		}
@@ -42,7 +42,7 @@ func TestLiveShellSelectsReplyContextAndEscCancelsWithoutLosingDraft(t *testing.
 	if got, want := h.composer(), "draft reply"; got != want {
 		t.Fatalf("composerText after esc = %q, want %q", got, want)
 	}
-	if strings.Contains(h.view(), "Replying to viewer") {
+	if strings.Contains(h.view(), "Replying to @viewer") {
 		t.Fatalf("reply context still visible after esc:\n%s", h.view())
 	}
 }

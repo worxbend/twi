@@ -3,6 +3,7 @@ package theme
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -434,5 +435,34 @@ func TestIdentityColorIsStableDistinctAndReadable(t *testing.T) {
 	}
 	if got := IdentityColor("", backgrounds, palette.Foreground); got != palette.Foreground {
 		t.Fatalf("empty identity color = %q, want fallback %q", got, palette.Foreground)
+	}
+}
+
+func TestPaletteLightFollowsBackgroundLuminance(t *testing.T) {
+	cases := []struct {
+		name      string
+		palette   Palette
+		light, ok bool
+	}{
+		{"claude", Presets()["claude"], false, true},
+		{"github-light", Presets()["github-light"], true, true},
+		{"mono", Presets()["mono"], false, true},
+		{"unset custom", Palette{}, false, false},
+		{"half set", Palette{Background: "#ffffff"}, false, false},
+	}
+	for _, c := range cases {
+		light, ok := c.palette.Light()
+		if light != c.light || ok != c.ok {
+			t.Errorf("%s: Light() = %v, %v, want %v, %v", c.name, light, ok, c.light, c.ok)
+		}
+	}
+	for _, name := range PresetNames() {
+		light, ok := Presets()[name].Light()
+		if !ok {
+			t.Errorf("preset %s: Light() did not parse its colors", name)
+		}
+		if strings.HasSuffix(name, "-light") && !light {
+			t.Errorf("preset %s is named light but Light() = false", name)
+		}
 	}
 }

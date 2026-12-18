@@ -78,6 +78,8 @@ not as a sweep.
 | --- | --- | --- |
 | Shell | The root Bubble Tea model and its routing. | `app.shellModel` |
 | Pane | A framed rectangular region. | `pane.go` |
+| Chrome | The fixed shell around the content: tab bar, status bar, pane titles, sidebar rows, composer card, help bar and theme page ([design system](design-system.md)). | `app/chrome` |
+| Message card | One author's run of chat rows: a bar in the author's color over a fill tinted toward it. | `widget.MessageCardRow` |
 | Overlay | A modal panel; at most one is open. | `overlayKind`, `overlayPanel` (T-137) |
 | Timeline | Per-channel ordered messages plus reveal state, without UI types. | `app/timeline` (T-139) |
 | Reveal | Animated appearance of a new message. | `reveal.Queue` (T-123) |

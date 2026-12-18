@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/config"
 )
 
@@ -149,8 +150,9 @@ func TestSidebarFocusNavigatesSwitchesAndCloses(t *testing.T) {
 		t.Fatalf("active channel after l = %q, want %q", got, want)
 	}
 
-	// The close affordance only appears on the focused, highlighted row.
-	if !strings.Contains(h.view(), sidebarCloseAffordance) {
+	// The close affordance only appears on the focused, highlighted row, at
+	// its end against the pane border.
+	if !strings.Contains(h.view(), chrome.SidebarClose+"│") {
 		t.Fatalf("focused sidebar missing the close affordance:\n%s", h.view())
 	}
 
@@ -193,9 +195,9 @@ func TestFooterFollowsTheFocusedSurface(t *testing.T) {
 		want  string
 	}{
 		{name: "chat view", setup: func(*shellHarness) {}, want: "ctrl+p"},
-		{name: "focused sidebar", setup: focusSidebarByKey, want: "x/d/delete: close"},
-		{name: "stream info tab", setup: func(h *shellHarness) { h.press(tea.KeyPressMsg{Code: '2', Mod: tea.ModAlt}) }, want: "ctrl+s: save"},
-		{name: "open picker", setup: func(h *shellHarness) { h.press(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}) }, want: "pgup/pgdn: page"},
+		{name: "focused sidebar", setup: focusSidebarByKey, want: "x/d/delete close"},
+		{name: "stream info tab", setup: func(h *shellHarness) { h.press(tea.KeyPressMsg{Code: '2', Mod: tea.ModAlt}) }, want: "ctrl+s save"},
+		{name: "open picker", setup: func(h *shellHarness) { h.press(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}) }, want: "pgup/pgdn page"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

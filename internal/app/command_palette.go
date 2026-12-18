@@ -159,6 +159,7 @@ func commandPaletteCommandMatches(command commandPaletteCommand, tokens []string
 		string(command.action),
 		command.title,
 		command.shortcut,
+		command.note,
 		command.channel,
 		strings.Join(command.keywords, " "),
 	}
@@ -189,20 +190,15 @@ func commandPaletteRows(m shellModel, width, height int) widget.FilterListRows {
 	return paletteRows(visibleCommandPaletteCommands(m), m.overlays.palette.FilterList, width, height)
 }
 
-// paletteRows lays out commands, the palette's visible rows, under a header
-// that shows list's query, with list's selection marked.
+// paletteRows lays out commands, the palette's visible rows, under a prompt
+// that shows list's query and the match count, with list's selection marked
+// and each command's note and key flush right.
 func paletteRows(commands []commandPaletteCommand, list widget.FilterList, width, height int) widget.FilterListRows {
-	header := " Command"
-	if list.Query != "" {
-		header += ": " + list.Query
-	}
-	labels := make([]string, len(commands))
+	n := len(commands)
+	view := widget.FilterListView{Query: list.Query, Placeholder: "search commands", Count: widget.Count(n, "command", "commands"),
+		Labels: make([]string, n), Keys: make([]string, n), Tags: make([]string, n), Selected: list.Selected, Empty: widget.FilterListEmptyRow}
 	for i, command := range commands {
-		labels[i] = command.title
-		if command.shortcut != "" {
-			labels[i] += "  " + command.shortcut
-		}
+		view.Labels[i], view.Keys[i], view.Tags[i] = command.title, command.shortcut, command.note
 	}
-	view := widget.FilterListView{Header: header, Labels: labels, Selected: list.Selected, Empty: widget.FilterListEmptyRow}
 	return view.Rows(width, height)
 }

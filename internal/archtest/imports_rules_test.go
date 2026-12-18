@@ -294,7 +294,7 @@ var productionRules = []rule{
 			"internal/termtext", "internal/textsafe", "internal/display", "internal/twitch",
 			"internal/livechat", "internal/broadcast", "internal/render", "internal/reveal", "internal/animation",
 			"internal/theme", "internal/config", "internal/debuglog", "internal/assets",
-			"internal/app/timeline", "internal/app/widget",
+			"internal/app/timeline", "internal/app/widget", "internal/app/chrome",
 		},
 		allowThirdParty: []string{bubbletea, lipgloss, xansi, xterm},
 		denyExternal:    adapterLibs, transitive: true,
@@ -312,6 +312,17 @@ var productionRules = []rule{
 		denyExternal:    adapterLibs, transitive: true,
 		why: "ADR 0011 L4: widgets draw over livechat, broadcast and render; never app, animation, debuglog, " +
 			"cli, storage, history, output, SQLite or Twitch adapters, nor their libraries through any import",
+	},
+	{
+		pkgs: []string{"internal/app/chrome"},
+		allow: []string{
+			"internal/app/widget", "internal/livechat", "internal/theme", "internal/termtext", "internal/display",
+		},
+		allowThirdParty: []string{lipgloss, xansi},
+		denyExternal:    adapterLibs, transitive: true,
+		why: "ADR 0011 L4: the shell chrome (tab strip, status bar, pane frame titles) draws from values " +
+			"the shell hands it; never app, animation, debuglog, cli, storage, history, output, SQLite or " +
+			"Twitch adapters, nor their libraries through any import",
 	},
 	{
 		pkgs: []string{"internal/cli"},

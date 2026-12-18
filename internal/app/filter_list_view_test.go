@@ -92,26 +92,33 @@ func pickerRowLines(rows func(m shellModel, width, height int) widget.FilterList
 	}
 }
 
+// paletteCountRow is a pinned prompt row: the prompt and query on the left,
+// the count flush right at pickerPinWidth.
+func paletteCountRow(query, count string) string {
+	left := widget.FilterListPrompt + query
+	return left + strings.Repeat(" ", pickerPinWidth-termtext.Width(left)-termtext.Width(count)) + count
+}
+
 func TestCommandPaletteLinesPins(t *testing.T) {
 	runPickerPins(t, []pickerLinesPin{
 		{name: "no room", height: 0, want: []string{}},
-		{name: "height 1 is the header alone", height: 1, want: []string{" Command"}},
+		{name: "height 1 is the prompt alone", height: 1, want: []string{paletteCountRow("search commands", "32 commands")}},
 		{
 			name:   "empty list",
 			height: 4,
 			setup:  func(h *shellHarness) { h.m.overlays.palette.Query = "zz-no-such" },
-			want:   []string{" Command: zz-no-such", "  no matches", "", ""},
+			want:   []string{paletteCountRow("zz-no-such", "0 commands"), "  no matches", "", ""},
 		},
 		{
 			name:   "scrolled selection",
 			height: 5,
 			setup:  func(h *shellHarness) { h.m.overlays.palette.Selected = 10 },
 			want: []string{
-				" Command",
-				"  Toggle activity column  space a",
-				"  Widen chat  <",
-				"> Narrow chat  >",
-				"  Reset pane sizes  =",
+				paletteCountRow("search commands", "32 commands"),
+				"  Toggle activity column                space a",
+				"  Widen chat                                  <",
+				"> Narrow chat                                 >",
+				"  Reset pane sizes                            =",
 			},
 		},
 		{
@@ -124,7 +131,7 @@ func TestCommandPaletteLinesPins(t *testing.T) {
 				h.m.overlays.palette.Query = "channel"
 				h.m.overlays.palette.Selected = 99
 			},
-			want: []string{" Command: channel", "  Previous channel  [", "> Switch to #alpha  active"},
+			want: []string{paletteCountRow("channel", "6 commands"), "  Previous channel                            [", "> Switch to #alpha                        active"},
 		},
 	}, pickerRowLines(commandPaletteRows))
 }
@@ -132,18 +139,25 @@ func TestCommandPaletteLinesPins(t *testing.T) {
 func TestEmotePickerLinesPins(t *testing.T) {
 	runPickerPins(t, []pickerLinesPin{
 		{name: "no room", height: 0, want: []string{}},
-		{name: "height 1 is the header alone", height: 1, want: []string{" Emote search"}},
+		{name: "height 1 is the prompt alone", height: 1, want: []string{paletteCountRow("search emotes", "28 emotes")}},
 		{
 			name:   "empty list",
 			height: 3,
 			setup:  func(h *shellHarness) { h.m.overlays.emotePicker.Query = "zz-no-such" },
-			want:   []string{" Emote search: zz-no-such", "  no matches", ""},
+			want:   []string{paletteCountRow("zz-no-such", "0 emotes"), "  no matches", ""},
 		},
 		{
+			// The built-in emoji are badged as such, flush right.
 			name:   "scrolled selection",
 			height: 5,
 			setup:  func(h *shellHarness) { h.m.overlays.emotePicker.Selected = 6 },
-			want:   []string{" Emote search", "  😂", "  🎉", "> 👀", "  🚀"},
+			want: []string{
+				paletteCountRow("search emotes", "28 emotes"),
+				"  😂                                       emoji",
+				"  🎉                                       emoji",
+				"> 👀                                       emoji",
+				"  🚀                                       emoji",
+			},
 		},
 	}, pickerRowLines(emotePickerRows))
 }
@@ -158,7 +172,7 @@ func TestChannelPickerLinesPins(t *testing.T) {
 	}
 	runPickerPins(t, []pickerLinesPin{
 		{name: "no room", height: 0, want: []string{}},
-		{name: "height 1 is the header alone", height: 1, want: []string{" Open channel:"}},
+		{name: "height 1 is the prompt alone", height: 1, want: []string{paletteCountRow("channel name", "1 channel")}},
 		{
 			name:   "no channel to offer",
 			height: 3,
@@ -168,7 +182,7 @@ func TestChannelPickerLinesPins(t *testing.T) {
 				cfg.Chat.DefaultChannels = nil
 				h.m = newMockModel("", cfg)
 			},
-			want: []string{" Open channel:", "  no open or followed channels - type a name", ""},
+			want: []string{paletteCountRow("channel name", "0 channels"), "  no open or followed channels - type a name", ""},
 		},
 		{
 			name:   "scrolled selection",
@@ -178,7 +192,7 @@ func TestChannelPickerLinesPins(t *testing.T) {
 				h.m.overlays.channelPicker.Selected = 4
 			},
 			want: []string{
-				" Open channel:",
+				paletteCountRow("channel name", "6 channels"),
 				"  #epsilon · followed",
 				"> #zeta · followed",
 				"  #eta · followed",
@@ -193,7 +207,7 @@ func TestChannelPickerLinesPins(t *testing.T) {
 				h.m.followedChannels = broadcast.FollowedChannelList{Channels: follows[:2], Partial: true}
 			},
 			want: []string{
-				" Open channel:",
+				paletteCountRow("channel name", "3 channels"),
 				"  showing first 2 followed channels",
 				"> #alpha · open",
 				"  #gamma (GammaTV) · followed",
@@ -216,9 +230,9 @@ func TestCategoryPickerLinesPins(t *testing.T) {
 	runPickerPins(t, []pickerLinesPin{
 		{name: "no room", height: 0, want: []string{}},
 		{
-			name:   "height 1 is the header alone",
+			name:   "height 1 is the bare prompt alone",
 			height: 1,
-			want:   []string{" Category search:"},
+			want:   []string{" ❯"},
 		},
 		{
 			name:   "scrolled selection",
@@ -228,7 +242,7 @@ func TestCategoryPickerLinesPins(t *testing.T) {
 				h.m.overlays.categoryPicker.Selected = 4
 			},
 			want: []string{
-				" Category search: e",
+				paletteCountRow("e", "5 categories"),
 				"  Music",
 				"> Retro",
 				"  Science & Technology",
@@ -245,7 +259,7 @@ func TestChannelPickerStatusRowPins(t *testing.T) {
 			name:   "loading status sits under the header",
 			height: 3,
 			setup:  func(h *shellHarness) { h.m.overlays.channelPicker.loading = true },
-			want:   []string{" Open channel:", "  loading follows...", "> #alpha · open"},
+			want:   []string{paletteCountRow("channel name", "1 channel"), "  loading follows...", "> #alpha · open"},
 		},
 		{
 			name:   "the query survives loading",
@@ -254,7 +268,7 @@ func TestChannelPickerStatusRowPins(t *testing.T) {
 				h.m.overlays.channelPicker.loading = true
 				h.m.overlays.channelPicker.Query = "gam"
 			},
-			want: []string{" Open channel: gam", "  loading follows...", "> #gam · open by name"},
+			want: []string{paletteCountRow("gam", "1 channel"), "  loading follows...", "> #gam · open by name"},
 		},
 		{
 			name:   "the query survives an error",
@@ -263,13 +277,13 @@ func TestChannelPickerStatusRowPins(t *testing.T) {
 				h.m.overlays.channelPicker.err = "follow list unavailable"
 				h.m.overlays.channelPicker.Query = "al"
 			},
-			want: []string{" Open channel: al", "  follow list unavailable", "> #alpha · open"},
+			want: []string{paletteCountRow("al", "2 channels"), "  follow list unavailable", "> #alpha · open"},
 		},
 		{
 			name:   "a status row leaves no room at height 2",
 			height: 2,
 			setup:  func(h *shellHarness) { h.m.overlays.channelPicker.loading = true },
-			want:   []string{" Open channel:", "  loading follows..."},
+			want:   []string{paletteCountRow("channel name", "1 channel"), "  loading follows..."},
 		},
 	}, pickerRowLines(channelPickerRows))
 }
@@ -284,7 +298,7 @@ func TestCategoryPickerStatusRowPins(t *testing.T) {
 			name:   "unavailable status sits under the header",
 			height: 3,
 			want: []string{
-				" Category search:",
+				" ❯",
 				"  unavailable (missing Twitch API credentials)",
 				"> (no category)",
 			},
@@ -293,7 +307,7 @@ func TestCategoryPickerStatusRowPins(t *testing.T) {
 			name:   "an empty query shows a hint",
 			height: 3,
 			setup:  available,
-			want:   []string{" Category search:", "  type to search Twitch categories", "> (no category)"},
+			want:   []string{" ❯", "  type to search Twitch categories", "> (no category)"},
 		},
 		{
 			name:   "the query survives a search",
@@ -303,7 +317,7 @@ func TestCategoryPickerStatusRowPins(t *testing.T) {
 				h.m.overlays.categoryPicker.Query = "che"
 				h.m.overlays.categoryPicker.loading = true
 			},
-			want: []string{" Category search: che", "  searching...", "> (no category)"},
+			want: []string{paletteCountRow("che", "0 categories"), "  searching...", "> (no category)"},
 		},
 		{
 			name:   "the query survives an error",
@@ -313,7 +327,7 @@ func TestCategoryPickerStatusRowPins(t *testing.T) {
 				h.m.overlays.categoryPicker.Query = "che"
 				h.m.overlays.categoryPicker.err = "Twitch rejected the request"
 			},
-			want: []string{" Category search: che", "  Twitch rejected the request", "> (no category)"},
+			want: []string{paletteCountRow("che", "0 categories"), "  Twitch rejected the request", "> (no category)"},
 		},
 	}, pickerRowLines(categoryPickerRows))
 }
@@ -321,7 +335,7 @@ func TestCategoryPickerStatusRowPins(t *testing.T) {
 func TestThemeSettingsLinesPins(t *testing.T) {
 	runPickerPins(t, []pickerLinesPin{
 		{name: "no room", height: 0, want: []string{}},
-		{name: "height 1 is the header alone", height: 1, want: []string{"Select a theme — the preview applies live"}},
+		{name: "height 1 is the header alone", height: 1, want: []string{"Select a theme — the preview applies live   1/58"}},
 	}, func(m shellModel, width, height int) []string {
 		return themeSettingsLines(m, width, height, m.theme.Background)
 	})
@@ -342,7 +356,7 @@ func TestThemeSettingsLinesScrolledSelection(t *testing.T) {
 		"  " + names[selected-1] + " ",
 		"❯ " + names[selected] + " ",
 		"  " + names[selected+1] + " ",
-		"↑/↓ move",
+		"  ↑/↓ move  enter save  esc cancel",
 	}
 	if len(lines) != len(wantPrefixes) {
 		t.Fatalf("theme page has %d rows, want %d", len(lines), len(wantPrefixes))

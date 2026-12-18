@@ -83,7 +83,7 @@ func TestChatPaneTitleAlwaysShowsActiveChatterCount(t *testing.T) {
 	h.resize(100, 24)
 
 	// Without membership the count is marked approximate.
-	if got := h.view(); !strings.Contains(got, "👥 ~") {
+	if got := h.view(); !strings.Contains(got, " · ~0 chatters ") {
 		t.Fatalf("chat title missing approximate chatter count:\n%s", got)
 	}
 
@@ -93,7 +93,7 @@ func TestChatPaneTitleAlwaysShowsActiveChatterCount(t *testing.T) {
 
 	// Once membership arrives the count becomes exact and drops the "~".
 	view := h.view()
-	if !strings.Contains(view, "👥 1") || strings.Contains(view, "👥 ~") {
+	if !strings.Contains(view, " · 1 chatter ") || strings.Contains(view, " · ~") {
 		t.Fatalf("chat title should show an exact count once membership is seen:\n%s", view)
 	}
 }
@@ -193,7 +193,7 @@ func TestActiveChatterLabelExcludesStaleSpeakersWhenAnimationOff(t *testing.T) {
 	roster.ObserveMessage(twitch.ChatMessage{AuthorLogin: "recent", Timestamp: now.Add(-time.Minute)})
 	roster.ObserveMessage(twitch.ChatMessage{AuthorLogin: "stale", Timestamp: now.Add(-30 * time.Minute)})
 
-	if got, want := activeChatterLabel(h.m), "👥 ~1"; got != want {
+	if got, want := activeChatterLabel(h.m), "~1 chatter"; got != want {
 		t.Fatalf("activeChatterLabel() = %q, want %q (stale speaker must not be counted with animation off)", got, want)
 	}
 }

@@ -63,7 +63,7 @@ docker compose run --rm mock
 | `K` | Open or close the selected-message inspect panel. |
 | `ctrl+g` | Cycle the message layout: `grouped`, `inline`, `compact`. Saved to config. |
 | `ctrl+b` | Cycle badge style: `glyph`, `text`, `off`. Saved to config. |
-| `ctrl+y` | Toggle the highlight chip behind emotes and emoji. Saved to config. |
+| `ctrl+y` | Toggle the highlight chip behind emotes (emoji never get one). Saved to config. |
 | `ctrl+n` | Toggle full usernames (`DisplayName (login)`). Saved to config. |
 | `@` + `tab` | Complete a chatter's name from the live roster. |
 | `ctrl+l` | Clear the active channel's local chat history. Press twice — the first press asks, any other key cancels. |

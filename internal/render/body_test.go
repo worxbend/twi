@@ -2,6 +2,7 @@ package render
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -159,5 +160,71 @@ func TestIsMentionPartRejectsMultiRuneCombiningClusters(t *testing.T) {
 	want := []string{"@a", "@Zoë"}
 	if !reflect.DeepEqual(mentions, want) {
 		t.Fatalf("mentions = %#v, want %#v", mentions, want)
+	}
+}
+
+// TestRowsDrawKnownEmoteNamesAsEmotes pins plain-text emote names: a whole
+// word that Options.Emotes names is an emote, drawn like a tagged one, and
+// a word that only contains a name, or a set that leaves the name out,
+// stays text.
+func TestRowsDrawKnownEmoteNamesAsEmotes(t *testing.T) {
+	msg := twitch.ChatMessage{
+		DisplayName: "viewer", Type: twitch.MessageTypeChat,
+		Text: "Kappa in my terminal Kappa xKappa Kappas",
+	}
+	opts := DefaultOptions(80)
+	opts.HighlightEmotes = true
+	if hasKind(Rows(msg, opts), FragmentEmoteFallback) {
+		t.Fatal("drew an emote with no emote names")
+	}
+	opts.Emotes = NewEmoteNames(map[string]twitch.AssetRef{"Kappa": {ID: "25"}, "✨": {}, "": {}, "two words": {}})
+	rows := Rows(msg, opts)
+	var emotes []string
+	for _, row := range rows {
+		for _, fragment := range row.Fragments {
+			if fragment.Kind == FragmentEmoteFallback {
+				emotes = append(emotes, fragment.Text)
+				if fragment.Ref.Kind != twitch.AssetKindTwitchEmote || fragment.Ref.ID != "25" {
+					t.Fatalf("emote ref = %#v, want the lookup's twitch emote 25", fragment.Ref)
+				}
+			}
+		}
+	}
+	if !reflect.DeepEqual(emotes, []string{"Kappa", "Kappa"}) {
+		t.Fatalf("emotes = %q, want the two whole-word Kappas", emotes)
+	}
+	if got, want := rows[0].Plain(), "--:-- viewer: Kappa in my terminal Kappa xKappa Kappas"; got != want {
+		t.Fatalf("row = %q, want %q", got, want)
+	}
+	if NewEmoteNames(map[string]twitch.AssetRef{"✨": {}, " ": {}}) != nil {
+		t.Fatal("a set of only emoji and blank names is not nil")
+	}
+}
+
+// TestRepeatedEmotesKeepSingleGapsAndEmojiGetNoChip pins how emotes and
+// emoji sit in text: repeated emotes are one space apart, chip or not, and
+// an emoji is never drawn on a highlight chip.
+func TestRepeatedEmotesKeepSingleGapsAndEmojiGetNoChip(t *testing.T) {
+	msg := twitch.ChatMessage{
+		DisplayName: "viewer", Type: twitch.MessageTypeChat, Text: "LUL LUL LUL ✨ 💜 🔥",
+		Emotes: []twitch.Emote{
+			{ID: "425618", Name: "LUL", Start: 0, End: 2},
+			{ID: "425618", Name: "LUL", Start: 4, End: 6},
+			{ID: "425618", Name: "LUL", Start: 8, End: 10},
+		},
+	}
+	for _, highlight := range []bool{true, false} {
+		opts := DefaultOptions(80)
+		opts.Assets = FallbackAssetOptions()
+		opts.HighlightEmotes = highlight
+		rows := Rows(msg, opts)
+		if got, want := rows[0].Plain(), "viewer: LUL LUL LUL ✨ 💜 🔥"; !strings.HasSuffix(got, want) {
+			t.Fatalf("highlight=%v row = %q, want it to end with single gaps %q", highlight, got, want)
+		}
+		for _, fragment := range rows[0].Fragments {
+			if fragment.Kind == FragmentEmojiFallback && fragment.Style.Background != "" {
+				t.Fatalf("highlight=%v emoji %q drawn on chip %q", highlight, fragment.Text, fragment.Style.Background)
+			}
+		}
 	}
 }

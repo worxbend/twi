@@ -75,14 +75,14 @@ func newShellModel(channel string, cfg config.Config, clock reveal.Clock) shellM
 		mouseEnabled:   cfg.UI.EnableMouse,
 		showAvatars:    cfg.UI.AvatarMode.ShowsAvatars(),
 		debugRecording: cfg.Debug.Enabled,
-		emojiIcons:     true,
 		display: displayState{
 			messageLayout:   display.NormalizeLayoutMode(string(cfg.UI.MessageLayout)),
 			badgeMode:       display.NormalizeBadgeMode(string(cfg.UI.BadgeMode)),
 			highlightEmotes: cfg.UI.HighlightEmotes,
 			fullUsername:    cfg.UI.FullUsername,
 		},
-		ticks: new(tickScheduleState),
+		ticks:   new(tickScheduleState),
+		helpBar: new(helpMemo),
 		panes: paneState{
 			sidebarWidthOverride:  cfg.UI.SidebarWidth,
 			activityWidthOverride: cfg.UI.ActivityWidth,

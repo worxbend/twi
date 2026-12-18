@@ -27,12 +27,12 @@ func TestMockShellNarrowLayoutStaysWithinBounds(t *testing.T) {
 	view := h.view()
 
 	assertViewFits(t, view, 24, 8)
-	for _, notWant := range []string{"animation=", "images=", "mock source ready"} {
+	for _, notWant := range []string{"anim ", "images", "mock source ready"} {
 		if strings.Contains(view, notWant) {
 			t.Fatalf("narrow view contains nonessential status text %q:\n%s", notWant, view)
 		}
 	}
-	for _, want := range []string{"#example connected", "hello"} {
+	for _, want := range []string{"● connected", "hello"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("narrow view missing %q:\n%s", want, view)
 		}

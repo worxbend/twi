@@ -25,7 +25,19 @@ const sharedFetchTimeout = 30 * time.Second
 type EmoteEntry struct {
 	Name string
 	Ref  twitch.AssetRef
+	// Source is the list the emote came from, or "" when it is not known.
+	Source EmoteSource
 }
+
+// EmoteSource names the list an EmoteEntry came from, for the emote
+// picker's badge.
+type EmoteSource string
+
+const (
+	EmoteSourceGlobal  EmoteSource = "global"
+	EmoteSourceChannel EmoteSource = "channel"
+	EmoteSourceEmoji   EmoteSource = "emoji"
+)
 
 // EmoteLister resolves the full available emote set for a channel, for
 // autocomplete search.
@@ -146,7 +158,12 @@ func (idx *EmoteIndex) fetchAndStore(ctx context.Context, key string, fetch func
 	if err != nil {
 		return nil, err
 	}
-	emotes := emoteEntries(metadata)
+	// The global list is cached under "" and each channel's under its ID.
+	source := EmoteSourceChannel
+	if key == "" {
+		source = EmoteSourceGlobal
+	}
+	emotes := emoteEntries(metadata, source)
 
 	now := idx.now()
 	idx.mu.Lock()
@@ -213,9 +230,9 @@ func (idx *EmoteIndex) now() time.Time {
 	return time.Now()
 }
 
-// emoteEntries converts one fetched metadata list into name-sorted,
-// deduplicated entries.
-func emoteEntries(metadata []twitch.EmoteMetadata) []EmoteEntry {
+// emoteEntries converts one fetched metadata list, all from source, into
+// name-sorted, deduplicated entries.
+func emoteEntries(metadata []twitch.EmoteMetadata, source EmoteSource) []EmoteEntry {
 	seen := make(map[string]bool, len(metadata))
 	entries := make([]EmoteEntry, 0, len(metadata))
 	for _, emote := range metadata {
@@ -225,8 +242,9 @@ func emoteEntries(metadata []twitch.EmoteMetadata) []EmoteEntry {
 		}
 		seen[name] = true
 		entries = append(entries, EmoteEntry{
-			Name: name,
-			Ref:  twitch.AssetRef{Kind: twitch.AssetKindTwitchEmote, ID: strings.TrimSpace(emote.ID), URL: emote.ImageURL()},
+			Name:   name,
+			Ref:    twitch.AssetRef{Kind: twitch.AssetKindTwitchEmote, ID: strings.TrimSpace(emote.ID), URL: emote.ImageURL()},
+			Source: source,
 		})
 	}
 	sortEmoteEntries(entries)

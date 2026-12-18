@@ -15,17 +15,16 @@ type chatRowBlock struct {
 	// block past the Update or View that built it: a later append can move
 	// the settled slice, and the animating copy lives only as long as the
 	// block slice that points at it.
-	message         *twitch.ChatMessage
-	rows            []render.Row
-	groupIndex      int // chatGroupCounter number; its parity picks the stripe
+	message    *twitch.ChatMessage
+	rows       []render.Row
+	groupIndex int // chatGroupCounter number; its parity picks the stripe
+	// separatorBefore marks the first message of a group after another
+	// group: a blank gap row is drawn above it.
 	separatorBefore bool
 	// continuesGroup marks a message that follows another from the same
-	// author, so LayoutGrouped can omit the repeated author header.
+	// author, so Rows can omit the repeated author header or prefix.
 	continuesGroup bool
-	// groupEnd marks the last block of a group, so its last rendered row
-	// draws the rail's closing corner instead of a plain bar.
-	groupEnd  bool
-	animating bool
+	animating      bool
 	// revealed marks a block whose rows are an in-progress animation frame
 	// and must not be re-rendered from the message.
 	revealed bool
@@ -112,7 +111,7 @@ func visibleChatRowBlocks(m shellModel, layout shellLayout) []chatRowBlock {
 		}
 		opts := paneOpts
 		opts.ContinuesGroup = blocks[index].continuesGroup
-		opts.Meta = authorMetaAt(active, now, blockMessage(blocks[index]))
+		opts.Meta = authorMetaAt(active, now, blocks[index].message)
 		blocks[index].rows = cachedMessageRows(active.timeline.rowCache, blocks[index].message, opts)
 	}
 	return blocks
@@ -166,6 +165,7 @@ func renderOptions(m shellModel, width int) render.Options {
 	opts.Badges = m.display.badgeMode
 	opts.HighlightEmotes = m.display.highlightEmotes
 	opts.FullUsername = m.display.fullUsername
+	opts.Emotes = m.emotes.emoteNames[twitch.ChannelKey(activeChannelName(m))]
 	return opts
 }
 
@@ -184,7 +184,7 @@ func messageRenderOptions(m shellModel, width int, message twitch.ChatMessage, c
 // since render.timestampText needs it for every message's relative/absolute
 // timestamp decision, not just ones with roster context to show.
 func authorMeta(m shellModel, message twitch.ChatMessage) render.AuthorMeta {
-	return authorMetaAt(activeChannelState(m), chatMetaNow(m), message)
+	return authorMetaAt(activeChannelState(m), chatMetaNow(m), &message)
 }
 
 // chatMetaNow is shellModel.now truncated to the minute, the clock shared by
@@ -196,7 +196,12 @@ func chatMetaNow(m shellModel) time.Time {
 	return m.now().Truncate(time.Minute)
 }
 
-func authorMetaAt(state *channelState, now time.Time, message twitch.ChatMessage) render.AuthorMeta {
+// authorMetaAt is authorMeta for message on state's roster at now. A nil
+// message has no author.
+func authorMetaAt(state *channelState, now time.Time, message *twitch.ChatMessage) render.AuthorMeta {
+	if message == nil {
+		return render.AuthorMeta{Now: now}
+	}
 	login := message.AuthorLogin
 	if strings.TrimSpace(login) == "" {
 		login = message.DisplayName

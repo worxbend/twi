@@ -180,19 +180,28 @@ func categoryPickerView(m shellModel, layout shellLayout) string {
 
 func categoryPickerRows(m shellModel, width, height int) widget.FilterListRows {
 	picker := m.overlays.categoryPicker
-	header := widget.QueryHeader("Category search", picker.Query)
 	entries := categoryPickerEntries(m)
 	labels := make([]string, len(entries))
 	for i, entry := range entries {
 		labels[i] = entry.Name
 	}
 	view := widget.FilterListView{
-		Header:   header,
+		Query:    picker.Query,
+		Count:    picker.count(),
 		Status:   picker.status(m.services.broadcast),
 		Labels:   labels,
 		Selected: picker.Selected,
 	}
 	return view.Rows(width, height)
+}
+
+// count is the number of results the prompt row shows once something is
+// typed; before that there is no search to count.
+func (s categoryPickerState) count() string {
+	if strings.TrimSpace(s.Query) == "" {
+		return ""
+	}
+	return widget.Count(len(s.results), "category", "categories")
 }
 
 // status is the note the picker draws under its header, so the typed query

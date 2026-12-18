@@ -6,25 +6,13 @@ import (
 )
 
 func (v *chatViewport) materialize(index, nSettled int, anim []animBlock) chatRowBlock {
-	groupEnd := v.groupEnds(index, nSettled, anim)
 	if index < nSettled {
-		return v.materializeSettled(v.settled[index], groupEnd)
+		return v.materializeSettled(v.settled[index])
 	}
-	return materializeAnimating(&anim[index-nSettled], groupEnd)
+	return materializeAnimating(&anim[index-nSettled])
 }
 
-func (v *chatViewport) groupEnds(index, nSettled int, anim []animBlock) bool {
-	next := index + 1
-	if next >= nSettled+len(anim) {
-		return true
-	}
-	if next < nSettled {
-		return v.settled[next].separatorBefore
-	}
-	return anim[next-nSettled].separatorBefore
-}
-
-func (v *chatViewport) materializeSettled(block retainedBlock, groupEnd bool) chatRowBlock {
+func (v *chatViewport) materializeSettled(block retainedBlock) chatRowBlock {
 	message := &v.state.timeline.messages[block.msgIndex]
 	rows, _ := v.renderMessage(message, block.continuesGroup)
 	return chatRowBlock{
@@ -33,18 +21,16 @@ func (v *chatViewport) materializeSettled(block retainedBlock, groupEnd bool) ch
 		groupIndex:      block.groupIndex,
 		separatorBefore: block.separatorBefore,
 		continuesGroup:  block.continuesGroup,
-		groupEnd:        groupEnd,
 	}
 }
 
-func materializeAnimating(block *animBlock, groupEnd bool) chatRowBlock {
+func materializeAnimating(block *animBlock) chatRowBlock {
 	return chatRowBlock{
 		message:         &block.message,
 		rows:            block.rows,
 		groupIndex:      block.groupIndex,
 		separatorBefore: block.separatorBefore,
 		continuesGroup:  block.continuesGroup,
-		groupEnd:        groupEnd,
 		animating:       true,
 		revealed:        true,
 	}
@@ -88,7 +74,7 @@ func (v *chatViewport) Append(message *twitch.ChatMessage) {
 
 // TrimHead drops settled blocks for the n oldest timeline messages and fixes
 // the new head. A message that continued a dropped group becomes a group
-// start, which can add its author header back.
+// start, which can add its author header or prefix back.
 func (v *chatViewport) TrimHead(n int) {
 	if v == nil || n <= 0 {
 		return
@@ -166,7 +152,7 @@ func (v *chatViewport) MarkChanged(ids ...string) {
 func (v *chatViewport) renderMessage(message *twitch.ChatMessage, continues bool) ([]render.Row, int) {
 	opts := v.paneOpts
 	opts.ContinuesGroup = continues
-	opts.Meta = authorMetaAt(v.state, v.metaNow, *message)
+	opts.Meta = authorMetaAt(v.state, v.metaNow, message)
 	rows := cachedMessageRows(v.state.timeline.rowCache, message, opts)
 	if len(rows) == 0 {
 		return rows, 1

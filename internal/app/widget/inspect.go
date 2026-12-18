@@ -35,64 +35,66 @@ var (
 
 // InspectEmptyLines formats the placeholder rows shown when the inspect pane
 // is open without a selected message.
-func InspectEmptyLines(width, height int) []string {
-	if height <= 0 {
-		return nil
-	}
-	lines := []string{
-		" Inspect: no selected message",
+func InspectEmptyLines() []FormLine {
+	return FormLines(FormQuiet,
+		" No message selected.",
 		" Select with up/down or click a message, then press i.",
-	}
-	return fitInspectLines(lines, width, height)
+	)
 }
 
-// InspectMessageLines formats the redacted diagnostic view of message and its
-// parked rawTags, truncated and fitted to width by height.
-func InspectMessageLines(message twitch.ChatMessage, rawTags map[string]string, width, height int) []string {
-	if height <= 0 {
-		return nil
-	}
-	lines := make([]string, 0, height)
-	lines = append(lines,
-		" Inspect: selected message",
-		InspectMessageLine(message),
-		InspectAuthorLine(message),
-		InspectBadgesLine(message.Badges),
-		InspectRawTagsLine(rawTags),
+// InspectFields is the redacted diagnostic view of message and its parked
+// rawTags, one field per row of the inspect pane's table, at most limit of
+// them: every field takes a row at least, so a table limit-1 rows tall
+// draws no more than that and needs one past it only to know it was cut;
+// redacting the rest would be wasted. Every value returned has been
+// through RedactDiagnosticText.
+func InspectFields(message twitch.ChatMessage, rawTags map[string]string, limit int) []Field {
+	fields := make([]Field, 0, 8)
+	fields = append(fields,
+		Field{"message", inspectMessageValue(message)},
+		Field{"author", inspectAuthorValue(message)},
+		Field{"badges", inspectBadgesValue(message.Badges)},
+		Field{"raw tags", inspectRawTagsValue(rawTags)},
 	)
 	if message.Reply != nil {
-		lines = append(lines, InspectReplyLine(message.Reply))
+		fields = append(fields, Field{"reply", inspectReplyValue(message.Reply)})
 	}
 	if len(message.Fragments) > 0 {
-		lines = append(lines, inspectFragmentsLine(message.Fragments))
+		fields = append(fields, Field{"fragments", inspectFragmentsValue(message.Fragments)})
 	}
 	if len(message.Emotes) > 0 {
-		lines = append(lines, InspectEmotesLine(message.Emotes))
+		fields = append(fields, Field{"emotes", inspectEmotesValue(message.Emotes)})
 	}
 	if strings.TrimSpace(message.Text) != "" {
-		lines = append(lines, "text: "+RedactDiagnosticText(compactDiagnosticText(message.Text)))
+		fields = append(fields, Field{"text", compactDiagnosticText(message.Text)})
 	}
-	return fitInspectLines(lines, width, height)
+	fields = fields[:min(len(fields), max(limit, 0))]
+	for i := range fields {
+		fields[i].Value = RedactDiagnosticText(fields[i].Value)
+	}
+	return fields
 }
 
-// fitInspectLines clamps lines to at most height entries, redacts control
-// characters and credentials on each line, and fits every line to width cells.
-func fitInspectLines(lines []string, width, height int) []string {
+// InspectLines lays fields out as the inspect pane's table, width cells
+// wide and at most height rows. A table cut short at the bottom ends its
+// last row with Ellipsis.
+func InspectLines(fields []Field, width, height int) []FormLine {
 	if height <= 0 {
 		return nil
 	}
-	if len(lines) > height {
-		lines = lines[:height]
+	lines := FieldRows(fields, -1, width)
+	if len(lines) <= height {
+		return lines
 	}
-	for i := range lines {
-		lines[i] = termtext.Fit(RedactDiagnosticText(lines[i]), width)
-	}
+	lines = lines[:height]
+	last := &lines[height-1]
+	last.Text = Cut(last.Text+Ellipsis, max(width-termtext.Width(last.Key), 0))
 	return lines
 }
 
-// InspectMessageLine formats the message header diagnostic row with redacted
+// inspectMessageValue formats the message header diagnostics with redacted
 // wire fields.
-func InspectMessageLine(message twitch.ChatMessage) string {
+func inspectMessageValue(message twitch.ChatMessage) string {
 	parts := []string{
 		inspectIDPrefix + safeDiagnosticValue(message.ID),
 		"channel=#" + safeDiagnosticValue(message.Channel),
@@ -104,12 +106,12 @@ func InspectMessageLine(message twitch.ChatMessage) string {
 	if message.Deleted {
 		parts = append(parts, "deleted=true")
 	}
-	return "message: " + strings.Join(parts, " ")
+	return strings.Join(parts, " ")
 }
 
-// InspectAuthorLine formats the author diagnostic row with redacted display,
+// inspectAuthorValue formats the author diagnostics with redacted display,
 // login, id and color.
-func InspectAuthorLine(message twitch.ChatMessage) string {
+func inspectAuthorValue(message twitch.ChatMessage) string {
 	parts := []string{
 		"display=" + safeDiagnosticValue(inspectAuthorDisplay(message)),
 	}
@@ -122,14 +124,14 @@ func InspectAuthorLine(message twitch.ChatMessage) string {
 	if message.AuthorColor != "" {
 		parts = append(parts, "color="+safeDiagnosticValue(message.AuthorColor))
 	}
-	return "author: " + strings.Join(parts, " ")
+	return strings.Join(parts, " ")
 }
 
-// InspectBadgesLine formats the message badge diagnostic row with every wire
+// inspectBadgesValue formats the message badge diagnostics with every wire
 // field sanitized and asset URLs omitted.
-func InspectBadgesLine(badges []twitch.Badge) string {
+func inspectBadgesValue(badges []twitch.Badge) string {
 	if len(badges) == 0 {
-		return "badges: none"
+		return "none"
 	}
 	parts := make([]string, 0, len(badges))
 	for _, badge := range badges {
@@ -145,27 +147,27 @@ func InspectBadgesLine(badges []twitch.Badge) string {
 		}
 		parts = append(parts, label)
 	}
-	return "badges: " + strings.Join(parts, ", ")
+	return strings.Join(parts, ", ")
 }
 
-// InspectRawTagsLine formats sorted raw IRC tags with sensitive keys masked
+// inspectRawTagsValue formats sorted raw IRC tags with sensitive keys masked
 // and all keys and values stripped of terminal controls and credentials.
-func InspectRawTagsLine(tags map[string]string) string {
+func inspectRawTagsValue(tags map[string]string) string {
 	if len(tags) == 0 {
-		return "raw tags: none"
+		return "none"
 	}
 	keys := slices.Sorted(maps.Keys(tags))
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
 		parts = append(parts, safeDiagnosticKey(key)+"="+redactDiagnosticValue(key, tags[key]))
 	}
-	return "raw tags: " + strings.Join(parts, "; ")
+	return strings.Join(parts, "; ")
 }
 
-// InspectReplyLine formats reply parent metadata with redacted wire values.
-func InspectReplyLine(reply *twitch.Reply) string {
+// inspectReplyValue formats reply parent metadata with redacted wire values.
+func inspectReplyValue(reply *twitch.Reply) string {
 	if reply == nil {
-		return "reply: none"
+		return "none"
 	}
 	parts := []string{
 		inspectIDPrefix + safeDiagnosticValue(reply.ParentMessageID),
@@ -177,11 +179,11 @@ func InspectReplyLine(reply *twitch.Reply) string {
 	if reply.ParentText != "" {
 		parts = append(parts, "text="+safeDiagnosticValue(compactDiagnosticText(reply.ParentText)))
 	}
-	return "reply: " + strings.Join(parts, " ")
+	return strings.Join(parts, " ")
 }
 
-// inspectFragmentsLine formats parsed message fragments and their asset refs.
-func inspectFragmentsLine(fragments []twitch.MessageFragment) string {
+// inspectFragmentsValue formats parsed message fragments and their asset refs.
+func inspectFragmentsValue(fragments []twitch.MessageFragment) string {
 	parts := make([]string, 0, len(fragments))
 	for _, fragment := range fragments {
 		label := string(fragment.Type)
@@ -193,11 +195,11 @@ func inspectFragmentsLine(fragments []twitch.MessageFragment) string {
 		}
 		parts = append(parts, label)
 	}
-	return "fragments: " + strings.Join(parts, ", ")
+	return strings.Join(parts, ", ")
 }
 
-// InspectEmotesLine formats emote spans and asset refs with redacted wire data.
-func InspectEmotesLine(emotes []twitch.Emote) string {
+// inspectEmotesValue formats emote spans and asset refs with redacted wire data.
+func inspectEmotesValue(emotes []twitch.Emote) string {
 	parts := make([]string, 0, len(emotes))
 	for _, emote := range emotes {
 		label := fmt.Sprintf("%s/%s[%d:%d]", safeDiagnosticValue(emote.Name), safeDiagnosticValue(emote.ID), emote.Start, emote.End)
@@ -206,7 +208,7 @@ func InspectEmotesLine(emotes []twitch.Emote) string {
 		}
 		parts = append(parts, label)
 	}
-	return "emotes: " + strings.Join(parts, ", ")
+	return strings.Join(parts, ", ")
 }
 
 // RedactDiagnosticText makes a raw protocol value safe to print.

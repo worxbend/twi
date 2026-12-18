@@ -3,30 +3,72 @@ package widget
 import (
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/termtext"
+	"github.com/worxbend/twi/internal/theme"
 )
 
-// GroupHeaderStyle carries the theme colors for a chat message group rule/header.
-type GroupHeaderStyle struct {
-	Color      string
-	Background string
-	Border     string
-	Surface    string
+// messageBar is the accent bar down the left edge of every row of a chat
+// message group, and the cell that separates it from the text.
+const messageBar = "▎ "
+
+// MessageGutterWidth returns the cells a chat row's accent bar takes at
+// rowWidth: the bar and one space, or none on a row too narrow to spare them.
+func MessageGutterWidth(rowWidth int) int {
+	if rowWidth >= 12 {
+		return 2
+	}
+	return 0
 }
 
-// MessageGutterWidth returns the left gutter cell width reserved for a chat
-// message's rail and icon at rowWidth.
-func MessageGutterWidth(rowWidth int) int {
-	switch {
-	case rowWidth >= 24:
-		return 4
-	case rowWidth >= 12:
-		return 2
-	default:
-		return 0
+// CardColors are one chat message group's card: its accent bar and the
+// surface every row of the group is drawn on.
+type CardColors struct {
+	Bar        string
+	Background string
+}
+
+// Card tints are how far an authored chat card is pulled from the pane
+// surface toward its author's identity color, on even and odd groups. They
+// are small on purpose: the tint has to stay a background that message text
+// remains readable on, while every card still stands out from the gap rows
+// and makes a user's block recognizable.
+const (
+	cardTint    = 0.10
+	cardTintOdd = 0.07
+)
+
+// CardTint is an authored chat group's card surface: surface pulled toward
+// the author's identity color, a little less on odd groups so neighbouring
+// cards differ.
+func CardTint(surface, author string, odd bool) string {
+	if odd {
+		return theme.Mix(surface, author, cardTintOdd)
 	}
+	return theme.Mix(surface, author, cardTint)
+}
+
+// MessageCardRow draws one chat row on its group's card, exactly rowWidth
+// cells: the accent bar, then row's fragments, all over the card surface.
+// bold draws the bar bold, for a message still arriving.
+func MessageCardRow(row render.Row, rowWidth int, colors CardColors, bold bool) string {
+	gutter := MessageGutterWidth(rowWidth)
+	content := TerminalRowString(row, max(rowWidth-gutter, 1), colors.Background)
+	if gutter == 0 {
+		return content
+	}
+	return StyledText(messageBar, colors.Bar, colors.Background, bold) + content
+}
+
+// MessageCardRuns is MessageCardRow for a row drawn from runs rather than
+// rendered fragments, such as the theme preview's sample chat.
+func MessageCardRuns(rowWidth int, colors CardColors, runs ...Run) string {
+	gutter := MessageGutterWidth(rowWidth)
+	content := RenderRuns(max(rowWidth-gutter, 0), colors.Background, runs...)
+	if gutter == 0 {
+		return content
+	}
+	return StyledText(messageBar, colors.Bar, colors.Background, false) + content
 }
 
 // TerminalRowString renders row to an exact-width terminal line with background
@@ -55,45 +97,6 @@ func BackgroundStyledLine(text, background string) string {
 	return StyledText(text, "", background, false)
 }
 
-// MessageGroupPlainRule draws the bare horizontal rule separating message
-// groups. A row with no cells draws nothing.
-func MessageGroupPlainRule(border, surface string, rowWidth int) string {
-	if rowWidth <= 0 {
-		return ""
-	}
-	line := strings.Repeat("─", rowWidth)
-	if rowWidth >= 5 {
-		line = "  " + strings.Repeat("─", rowWidth-4) + "  "
-	}
-	return lipgloss.NewStyle().
-		Foreground(lipgloss.Color(border)).
-		Background(lipgloss.Color(surface)).
-		Render(line)
-}
-
-// MessageGroupHeader draws the rounded top border naming a message group's author.
-func MessageGroupHeader(label string, style GroupHeaderStyle, rowWidth int) string {
-	leftWidth := MessageGutterWidth(rowWidth)
-	if leftWidth < 2 {
-		return MessageGroupPlainRule(style.Border, style.Surface, rowWidth)
-	}
-	left := "╭" + strings.Repeat("─", leftWidth-1)
-	const rightCap = "╮"
-	fixed := leftWidth + 3
-	if rowWidth < fixed {
-		return MessageGroupPlainRule(style.Border, style.Surface, rowWidth)
-	}
-	name := termtext.Fit(label, rowWidth-fixed)
-	fillWidth := rowWidth - fixed - termtext.Width(name)
-	rule := lipgloss.NewStyle().Foreground(lipgloss.Color(style.Border)).Background(lipgloss.Color(style.Background))
-	title := lipgloss.NewStyle().Foreground(lipgloss.Color(style.Color)).Background(lipgloss.Color(style.Background)).Bold(true)
-	right := " " + rightCap
-	if fillWidth > 0 {
-		right = strings.Repeat("─", fillWidth) + right
-	}
-	return rule.Render(left+" ") + title.Render(name) + rule.Render(right)
-}
-
 // RowInWindow reports whether index falls inside [start, start+count) and
 // whether the caller has already collected count rows.
 func RowInWindow(index, start, count, nRows int) (keep, done bool) {
@@ -104,15 +107,4 @@ func RowInWindow(index, start, count, nRows int) (keep, done bool) {
 		return false, true
 	}
 	return true, false
-}
-
-// RunsNeedLipglossWidth reports whether any run contains Unicode modifiers or
-// ANSI escapes where termtext and lipgloss cell widths can diverge.
-func RunsNeedLipglossWidth(runs []Run) bool {
-	for _, r := range runs {
-		if strings.ContainsAny(r.Text, "\uFE0E\uFE0F\u20E3\u200D\x1b") {
-			return true
-		}
-	}
-	return false
 }

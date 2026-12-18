@@ -171,11 +171,11 @@ func streamMarkersLines(m shellModel, width, height int) []widget.FormLine {
 	var lines []widget.FormLine
 	switch {
 	case !m.services.broadcast.Has(broadcast.FeatureMarkers):
-		lines = broadcastUnavailableLines(streamMarkersPaneHeader)
+		lines = append(widget.FormLines(widget.FormHeader, streamMarkersPaneHeader), broadcastUnavailableLines()...)
 	case m.markers.load.status == asyncInFlight && !m.markers.loaded:
 		lines = []widget.FormLine{{Text: streamMarkersPaneHeader, Kind: widget.FormHeader}, {Text: " Loading markers...", Kind: widget.FormQuiet}}
 	case m.markers.load.status == asyncFailed:
-		lines = broadcastLoadFailedLines(streamMarkersPaneHeader, m.markers.load.err, "alt+3", width)
+		lines = append(widget.FormLines(widget.FormHeader, streamMarkersPaneHeader), broadcastLoadFailedLines(m.markers.load.err, "alt+3", width)...)
 	default:
 		lines = streamMarkerListLines(m, width, height)
 	}

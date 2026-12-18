@@ -95,6 +95,9 @@ func (d prefixDecorations) width(msg twitch.ChatMessage, opts Options) int {
 func messagePrefix(msg twitch.ChatMessage, opts Options) []Fragment {
 	author := displayAuthor(msg)
 	decorations := chooseDecorations(msg, opts, author)
+	if opts.ContinuesGroup && opts.layout() == display.LayoutInline {
+		return continuationPrefix(msg, opts, decorations)
+	}
 	// The avatar chip and the username fragment both color themselves by the
 	// author's identity, so the hash-and-contrast-search in usernameColor is
 	// computed once here and shared instead of running it twice per message.
@@ -105,11 +108,7 @@ func messagePrefix(msg twitch.ChatMessage, opts Options) []Fragment {
 		fragments = append(fragments, avatarFallbackFragment(msg, opts, author, identityColor))
 	}
 	if decorations.timestamp {
-		fragments = append(fragments, Fragment{
-			Kind:  FragmentTimestamp,
-			Text:  timestampText(msg.Timestamp, opts.Meta.Now) + " ",
-			Style: opts.styles.timestamp,
-		})
+		fragments = append(fragments, timestampFragment(msg, opts))
 	}
 	if decorations.badges {
 		fragments = append(fragments, badgeFragments(msg, opts)...)
@@ -138,6 +137,42 @@ func messagePrefix(msg twitch.ChatMessage, opts Options) []Fragment {
 	})
 	return fragments
 }
+
+// continuationPrefix is the inline prefix of a message that continues its
+// author's group: the author's avatar column left blank, then the clock.
+// The name, badges and first-message mark were drawn on the group's first
+// message, so the text starts at the same column on every continuation
+// row. An action keeps its mark, so it still reads as one.
+func continuationPrefix(msg twitch.ChatMessage, opts Options, decorations prefixDecorations) []Fragment {
+	fragments := make([]Fragment, 0, 3)
+	if decorations.avatar {
+		fragments = append(fragments, Fragment{Kind: FragmentAvatar, Text: " ", WidthCells: opts.Assets.AvatarWidthCells})
+	}
+	if decorations.timestamp {
+		fragments = append(fragments, timestampFragment(msg, opts))
+	}
+	if msg.Type == twitch.MessageTypeAction {
+		fragments = append(fragments, Fragment{Kind: FragmentAction, Text: actionMark, Style: opts.styles.action})
+	}
+	return fragments
+}
+
+// timestampFragment is the inline clock, right-aligned in the width of a
+// clock time ("15:04 ") whatever it draws: "now" and "4m" end where an older
+// message's clock does, so the name and the text keep their columns, and the
+// minute a relative age turns into a clock time never moves a row's words.
+func timestampFragment(msg twitch.ChatMessage, opts Options) Fragment {
+	label := stampLabelOf(msg.Timestamp, opts.Meta.Now)
+	pad := clockPad[:min(max(timestampWidth-1-label.width(), 0), len(clockPad))]
+	return Fragment{
+		Kind:  FragmentTimestamp,
+		Text:  pad + label.String() + " ",
+		Style: opts.styles.timestamp,
+	}
+}
+
+// clockPad is the most padding a clock label needs: a clock time's width.
+const clockPad = "     "
 
 // firstMessageFragment marks a viewer's first-ever message in the channel
 // before their name, where it reads as a property of the person rather than

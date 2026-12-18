@@ -10,8 +10,8 @@ active_channel_state_calls=0
 # Seeded when these three metrics were added.
 # Re-baselined when harness_model_reach widened from the fixed string h.m. to
 # every <var>.m use.
-harness_model_reach=539
-harness_channel_reach=79
+harness_model_reach=523
+harness_channel_reach=78
 harness_literals=0
 # Seeded when this metric was added.
 direct_model_constructions=109

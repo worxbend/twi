@@ -13,6 +13,7 @@ package widget
 // keep working unchanged.
 
 import (
+	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -122,207 +123,38 @@ func RenderRunsUnpadded(width int, background string, runs ...Run) (line string,
 // Builder once instead of letting it grow run by run.
 const styledRunBytes = 48
 
-// keycap styles one keyboard hint the way help and footer surfaces draw it:
-// raised fill, accent text, bold -- the keyboard-equivalent of a button.
-func keycap(label string, tokens theme.Tokens) Run {
-	return Run{
-		Text:       label,
-		Foreground: tokens.Accent,
-		Background: tokens.SurfaceHi,
-		Bold:       true,
-	}
-}
+// Ellipsis ends a label that had to be shortened. It is one cell.
+const Ellipsis = "…"
 
-// SeparatorRun is the faint vertical divider between segments on chrome
-// strips. It takes the exact text the line already carries (" | ") so the
-// plain-text run a hit-test or assertion measures never changes.
-func SeparatorRun(text string, tokens theme.Tokens) Run {
-	return Run{Text: text, Foreground: tokens.Faint}
-}
-
-// StyleLineSpans re-styles an already-assembled plain line by cell spans
-// without changing its text: each span colors [start, end) of the line's
-// cells, everything outside the spans gets base. Chrome whose plain text is
-// mirrored by mouse hit-testing (the tab bar) styles this way so the drawn
-// run and the measured run cannot drift apart.
-func StyleLineSpans(line string, width int, base Run, spans ...LineSpan) string {
-	if width <= 0 {
+// Cut shortens s to at most cells, ending a cut with Ellipsis, so a label is
+// either whole or visibly shortened. Spaces and "·" separators left before
+// the ellipsis are trimmed: "Channels · 3" cut is "Channels…".
+func Cut(s string, cells int) string {
+	if cells <= 0 {
 		return ""
 	}
-	plain := termtext.Fit(line, width)
-	// Resolve each cluster's piece by display cell and emit maximal
-	// same-style byte slices directly from plain: ANSI must never land inside
-	// a label, because rendering tests (and terminal search) match substrings
-	// like "*1:Chat" on the styled line.
-	var builder strings.Builder
-	builder.Grow(len(plain) + 64)
-	var current Run
-	hasChunk := false
-	chunkStart, bytePos, cell := 0, 0, 0
-	flush := func(end int) {
-		if !hasChunk || end <= chunkStart {
-			return
-		}
-		builder.WriteString(lipgloss.NewStyle().
-			Foreground(lipgloss.Color(current.Foreground)).
-			Background(lipgloss.Color(current.Background)).
-			Bold(current.Bold).
-			Italic(current.Italic).
-			Render(plain[chunkStart:end]))
+	if termtext.Width(s) <= cells {
+		return s
 	}
-	for cluster, clusterWidth := range termtext.Clusters(plain) {
-		piece := spanPieceAt(cell, base, spans)
-		if !hasChunk {
-			current, chunkStart, hasChunk = piece, bytePos, true
-		} else if piece != current {
-			flush(bytePos)
-			current, chunkStart = piece, bytePos
-		}
-		bytePos += len(cluster)
-		cell += clusterWidth
-	}
-	flush(bytePos)
-	return builder.String()
+	return strings.TrimRight(termtext.Take(s, cells-1), " ·") + Ellipsis
 }
 
-func spanPieceAt(cell int, base Run, spans []LineSpan) Run {
-	for _, span := range spans {
-		if cell >= span.Start && cell < span.End {
-			return span.Piece
-		}
+// Count is n followed by the noun in its singular or plural form: "1
+// command", "27 commands".
+func Count(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
 	}
-	return base
+	return strconv.Itoa(n) + " " + many
 }
 
-// LineSpan colors the half-open cell range [Start, End) of a line with Piece.
-type LineSpan struct {
-	Start, End int
-	Piece      Run
+// Keycap draws one key the way every hint surface does (the help bar, the
+// composer's reply and mention chips): " keys " on the raised fill in bold
+// accent text, the keyboard's counterpart of a button.
+func Keycap(keys string, tokens theme.Tokens) Run {
+	return Run{Text: " " + keys + " ", Foreground: tokens.AccentText, Background: tokens.SurfaceHi, Bold: true}
 }
 
 // PickerSelectedPrefix is the plain-text marker every searchable overlay
 // draws in front of its highlighted row.
 const PickerSelectedPrefix = "> "
-
-// StylePickerLines styles the plain rows every searchable overlay builds
-// (command palette, emote/channel/category pickers): the header row raised
-// with an accent name, the highlighted row on the Selection token with an
-// accent marker, the status and empty-list rows quiet. Text is never altered,
-// only the spans it is drawn with.
-func StylePickerLines(tokens theme.Tokens, rows FilterListRows, width int) []string {
-	styled := make([]string, len(rows.Lines))
-	for index, line := range rows.Lines {
-		switch {
-		case index == 0:
-			styled[index] = RenderRuns(width, tokens.SurfaceHi, pickerHeaderRuns(line, tokens)...)
-		case index == rows.SelectedRow:
-			prefix, rest := "", line
-			if after, marked := strings.CutPrefix(line, PickerSelectedPrefix); marked {
-				prefix, rest = PickerSelectedPrefix, after
-			}
-			styled[index] = RenderRuns(width, tokens.Selection,
-				Run{Text: prefix, Foreground: tokens.Accent, Background: tokens.Selection, Bold: true},
-				Run{Text: rest, Foreground: tokens.SelectionText, Background: tokens.Selection, Bold: true},
-			)
-		case index == rows.StatusRow || index == rows.EmptyRow:
-			styled[index] = RenderRuns(width, tokens.Surface, Run{Text: line, Foreground: tokens.Muted, Italic: true})
-		default:
-			styled[index] = RenderRuns(width, tokens.Surface, Run{Text: line, Foreground: tokens.Text})
-		}
-	}
-	return styled
-}
-
-// pickerHeaderRuns styles an overlay's query row: the prompt name in bold
-// accent, the typed query (everything from the first ": ") in primary text.
-func pickerHeaderRuns(line string, tokens theme.Tokens) []Run {
-	name, query, found := strings.Cut(line, ": ")
-	runs := []Run{{Text: name, Foreground: tokens.Accent, Background: tokens.SurfaceHi, Bold: true}}
-	if found {
-		runs = append(runs, Run{Text: ": " + query, Foreground: tokens.Text, Background: tokens.SurfaceHi})
-	}
-	return runs
-}
-
-// FormLineKind says how StyleFormLines draws a form row. The code that
-// builds a row sets it, so user text in a row (a stream title, a tag, a
-// marker description) can never borrow a status colour.
-type FormLineKind int
-
-const (
-	FormField    FormLineKind = iota // plain row; the zero value, so padding rows are plain
-	FormHeader                       // pane title, with an optional " (hint)"
-	FormSelected                     // the "> "-marked row
-	FormError                        // every line of a failure message
-	FormSuccess                      // a confirmation
-	FormQuiet                        // in-progress or placeholder text
-)
-
-// FormLine is one row of a form-like tab screen and the kind it is drawn as.
-type FormLine struct {
-	Text string
-	Kind FormLineKind
-}
-
-// FormLines gives each text, one row apiece, the same kind.
-func FormLines(kind FormLineKind, texts ...string) []FormLine {
-	lines := make([]FormLine, len(texts))
-	for index, text := range texts {
-		lines[index] = FormLine{Text: text, Kind: kind}
-	}
-	return lines
-}
-
-// PadFormLines fits each row to width and returns exactly height rows,
-// filling the tail with blank field rows.
-func PadFormLines(lines []FormLine, width, height int) []FormLine {
-	if height <= 0 {
-		return nil
-	}
-	padded := make([]FormLine, height)
-	copy(padded, lines)
-	for index := range padded {
-		padded[index].Text = termtext.Fit(padded[index].Text, width)
-	}
-	return padded
-}
-
-// StyleFormLines styles the rows of the form-like tab screens (Stream Info,
-// Stream Markers) by kind alone: the header gets an accent name with a muted
-// hint, the selection is raised with an accent marker, failures use the
-// error token, confirmations success, and in-progress or placeholder rows
-// recede to mute. Each row is styled in as few chunks as possible so the
-// strings tests match ("Title: Hello world", "Load failed: ...") stay
-// contiguous.
-func StyleFormLines(tokens theme.Tokens, lines []FormLine, width int) []string {
-	styled := make([]string, len(lines))
-	for index, line := range lines {
-		styled[index] = styleFormLine(line, width, tokens)
-	}
-	return styled
-}
-
-func styleFormLine(line FormLine, width int, tokens theme.Tokens) string {
-	switch line.Kind {
-	case FormHeader:
-		name, hint, found := strings.Cut(line.Text, " (")
-		runs := []Run{{Text: name, Foreground: tokens.Accent, Background: tokens.SurfaceHi, Bold: true}}
-		if found {
-			runs = append(runs, Run{Text: " (" + hint, Foreground: tokens.Muted, Background: tokens.SurfaceHi})
-		}
-		return RenderRuns(width, tokens.SurfaceHi, runs...)
-	case FormSelected:
-		return RenderRuns(width, tokens.Selection,
-			Run{Text: PickerSelectedPrefix, Foreground: tokens.Accent, Background: tokens.Selection, Bold: true},
-			Run{Text: strings.TrimPrefix(line.Text, PickerSelectedPrefix), Foreground: tokens.SelectionText, Background: tokens.Selection, Bold: true},
-		)
-	case FormError:
-		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.ErrorText})
-	case FormSuccess:
-		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.SuccessText, Bold: true})
-	case FormQuiet:
-		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.Muted})
-	default:
-		return RenderRuns(width, tokens.Surface, Run{Text: line.Text, Foreground: tokens.Text})
-	}
-}

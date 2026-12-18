@@ -1,6 +1,11 @@
 package widget
 
-import "time"
+import (
+	"time"
+
+	"github.com/worxbend/twi/internal/livechat"
+	"github.com/worxbend/twi/internal/theme"
+)
 
 // A status notice is the status line's short-lived feedback for an action
 // that is not a chat send: a clip, a display toggle, a preference save, a
@@ -55,4 +60,34 @@ func LiveNotices(now time.Time, notices ...StatusNotice) []StatusNotice {
 		}
 	}
 	return live
+}
+
+// NoticeColor is the token a notice of kind is drawn in. Plain information
+// stays quiet; progress, success and errors take their semantic colour.
+func NoticeColor(kind NoticeKind, tokens theme.Tokens) string {
+	switch kind {
+	case NoticeProgress:
+		return tokens.WarningText
+	case NoticeSuccess:
+		return tokens.SuccessText
+	case NoticeError:
+		return tokens.ErrorText
+	default:
+		return tokens.Muted
+	}
+}
+
+// ConnectionStatusColor maps a channel's connection state onto the semantic
+// token that should announce it.
+func ConnectionStatusColor(status livechat.ConnectionStatus, tokens theme.Tokens) string {
+	switch status {
+	case livechat.ConnectionConnected:
+		return tokens.SuccessText
+	case livechat.ConnectionConnecting, livechat.ConnectionReconnecting:
+		return tokens.WarningText
+	case livechat.ConnectionDisconnected, livechat.ConnectionFailed:
+		return tokens.ErrorText
+	default:
+		return tokens.Muted
+	}
 }

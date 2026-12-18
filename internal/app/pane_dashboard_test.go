@@ -19,11 +19,11 @@ func TestDashboardPanesExposeIconTitlesAndComposerIdentity(t *testing.T) {
 
 	plain := ansi.Strip(model.View().Content)
 	for _, want := range []string{
-		"💬 Chat · #alpha",
-		"📡 Channels",
-		"⚡ Activity",
-		"✉ Chat · #alpha · ready",
-		"⌨ ctrl+p",
+		"▤ Chat · #alpha",
+		"≡ Channels · 3",
+		"↯ Activity · 1",
+		"╰─ #alpha · ready ─",
+		" ctrl+p palette",
 	} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("dashboard missing %q:\n%s", want, plain)
@@ -45,12 +45,12 @@ func TestModalAndTabPanesExposeIconTitles(t *testing.T) {
 		want string
 		view string
 	}{
-		{name: "command palette", want: "⌘ Command Palette", view: commandPaletteView(model, layout)},
-		{name: "inspect", want: "🔎 Inspect", view: inspectView(model, layout)},
-		{name: "emote picker", want: "😀 Emote Search", view: emotePickerView(model, layout)},
-		{name: "category picker", want: "🎮 Category Search", view: categoryPickerView(model, layout)},
-		{name: "stream info", want: "📺 Stream Info", view: streamInfoView(model, layout)},
-		{name: "stream markers", want: "⏺ Stream Markers", view: streamMarkersView(model, layout)},
+		{name: "command palette", want: "▸ Command Palette", view: commandPaletteView(model, layout)},
+		{name: "inspect", want: "⊙ Inspect", view: inspectView(model, layout)},
+		{name: "emote picker", want: "◡ Emote Search", view: emotePickerView(model, layout)},
+		{name: "category picker", want: "▦ Category Search", view: categoryPickerView(model, layout)},
+		{name: "stream info", want: "◎ Stream Info", view: streamInfoView(model, layout)},
+		{name: "stream markers", want: "◇ Stream Markers", view: streamMarkersView(model, layout)},
 	}
 	for _, test := range views {
 		if plain := ansi.Strip(test.view); !strings.Contains(plain, test.want) {

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/broadcast"
-	"github.com/worxbend/twi/internal/theme"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -52,12 +51,19 @@ const MembershipActivityBurst = 5
 // to count as one burst.
 const membershipBurstWindow = 2 * time.Second
 
-// ActivityEntry is one row in the activity log column.
+// ActivityEntry is one event in the activity log. Membership is join or
+// part on a single membership entry, and empty on a burst summary and on
+// every other kind; the column collapses adjacent entries with the same
+// Membership in one channel into one row. Actor names who did it (the
+// cheerer, subscriber, raider, follower or joining login) so the row can set
+// the name apart; it is empty when unknown.
 type ActivityEntry struct {
-	Kind    ActivityKind
-	Channel string
-	Text    string
-	At      time.Time
+	Kind       ActivityKind
+	Channel    string
+	Text       string
+	At         time.Time
+	Membership twitch.MembershipType
+	Actor      string
 }
 
 // RecordMessage appends an activity log entry for a Twitch
@@ -79,6 +85,7 @@ func (a *ActivityLog) RecordMessage(message twitch.ChatMessage) {
 			Channel: twitch.NormalizeChannel(message.Channel),
 			Text:    CheerActivityText(message),
 			At:      at,
+			Actor:   message.AuthorLabel(),
 		})
 	}
 
@@ -91,12 +98,28 @@ func (a *ActivityLog) RecordMessage(message twitch.ChatMessage) {
 	if strings.EqualFold(notification.EventID, "system") {
 		return
 	}
+	actor := message.AuthorLabel()
 	a.Add(ActivityEntry{
 		Kind:    ActivityIRCEvent,
 		Channel: notification.Channel,
-		Text:    systemNotificationSummary(notification),
+		Text:    ircActivityText(notification, actor),
 		At:      at,
+		Actor:   actor,
 	})
+}
+
+// ircActivityText is what the activity column says about a Twitch event:
+// Twitch's own sentence when it names the actor ("byte_bard subscribed at
+// Tier 1."), so the narrow row leads with who did it, else the event's label
+// and the sentence ("Announcement: stream starts soon"). It leaves out the
+// title's "in #channel": the entry keeps its channel in its own field, shown
+// as a tag only on rows from a background channel.
+func ircActivityText(notification SystemNotification, actor string) string {
+	if actor != "" && strings.Contains(notification.Body, actor) {
+		return notification.Body
+	}
+	notification.Title = systemNotificationTitle(notification.EventID, "", 1)
+	return SystemNotificationSummary(notification)
 }
 
 func CheerActivityText(message twitch.ChatMessage) string {
@@ -136,15 +159,17 @@ func (a *ActivityLog) RecordMembership(channel string, event twitch.MembershipEv
 	a.MembershipBurstCount++
 
 	if a.MembershipBurstCount <= MembershipActivityBurst {
-		verb := "joined"
+		membership, verb := twitch.MembershipJoin, "joined"
 		if event.Type == twitch.MembershipPart {
-			verb = "left"
+			membership, verb = twitch.MembershipPart, "left"
 		}
 		a.Add(ActivityEntry{
-			Kind:    ActivityMembership,
-			Channel: channel,
-			Text:    login + " " + verb,
-			At:      at,
+			Kind:       ActivityMembership,
+			Channel:    channel,
+			Text:       login + " " + verb,
+			At:         at,
+			Membership: membership,
+			Actor:      login,
 		})
 		return
 	}
@@ -221,9 +246,10 @@ func (a *ActivityLog) RecordNewFollowers(page []broadcast.Follower) {
 			name = follower.UserLogin
 		}
 		a.Add(ActivityEntry{
-			Kind: ActivityFollow,
-			Text: name + " followed",
-			At:   follower.FollowedAt,
+			Kind:  ActivityFollow,
+			Text:  name + " followed",
+			At:    follower.FollowedAt,
+			Actor: name,
 		})
 	}
 }
@@ -247,24 +273,4 @@ type ActivityLog struct {
 // NewActivityLog returns an empty log with no membership burst open.
 func NewActivityLog() ActivityLog {
 	return ActivityLog{}
-}
-
-// ActivityKindGlyph returns the display glyph and semantic palette color for kind.
-func ActivityKindGlyph(kind ActivityKind, palette theme.Palette) (string, string) {
-	switch kind {
-	case ActivityFollow:
-		return "♥", palette.Success
-	case ActivityIRCEvent:
-		return "★", palette.Accent
-	case ActivityClip:
-		return "✂", palette.Warning
-	case ActivityCheer:
-		return "◈", palette.Warning
-	case ActivityStreamStatus:
-		return "●", palette.Success
-	case ActivityMembership:
-		return "⇄", palette.Muted
-	default:
-		return "·", palette.Muted
-	}
 }

@@ -111,18 +111,15 @@ type mutedColors struct {
 	messageColors
 }
 
-// messageColors is emote and emoji washes plus the message text that has to
-// clear 4.5:1. EmoteChip is Mix(Surface, Accent, chipBlend). EmojiChip is the
-// same blend toward Warning, so the two chips stay distinct. EmoteOnChip walks
-// Success toward the foreground until it clears on EmoteChip. EmojiOnChip
-// walks body text until it clears on EmojiChip. SuccessText and WarningText
-// clear on Background and Surface. The washes are not that check. Success and
-// Warning themselves stay the raw hues, for solid badges.
+// messageColors is the emote wash plus the message text that has to clear
+// 4.5:1. EmoteChip is Mix(Surface, Accent, chipBlend). EmoteOnChip walks
+// Success toward the foreground until it clears on EmoteChip. SuccessText and
+// WarningText clear on Background and Surface. The wash is not that check.
+// Success and Warning themselves stay the raw hues, for solid badges. Emoji
+// get no chip: they draw in body text.
 type messageColors struct {
 	EmoteChip   string
 	EmoteOnChip string
-	EmojiChip   string
-	EmojiOnChip string
 	SuccessText string
 	WarningText string
 }
@@ -131,7 +128,6 @@ type messageColors struct {
 func For(p Palette) Tokens {
 	canvas := canvasColor(p.Background, p.Foreground)
 	emoteChip := Mix(p.Surface, p.Accent, chipBlend)
-	emojiChip := Mix(p.Surface, p.Warning, chipBlend)
 	page := []string{p.Background, p.Surface}
 	accentWash := Mix(p.Surface, p.Accent, 0.25)
 	onAccent := ContrastCorrectedForeground(p.Foreground, p.Accent, p.Background)
@@ -150,8 +146,6 @@ func For(p Palette) Tokens {
 		SelectionText: selectionTextColor(p.Foreground, accentWash),
 		EmoteChip:     emoteChip,
 		EmoteOnChip:   contrastText(p.Success, p.Foreground, []string{emoteChip}),
-		EmojiChip:     emojiChip,
-		EmojiOnChip:   contrastText(p.Foreground, contrastPole([]string{emojiChip}), []string{emojiChip}),
 		SuccessText:   contrastText(p.Success, p.Foreground, page),
 		WarningText:   contrastText(p.Warning, p.Foreground, page),
 		Faint:         faintColor(p),
@@ -251,9 +245,9 @@ func selectionTextColor(foreground, selection string) string {
 // softBadgeBlend is how far a quiet badge leaves Surface toward its hue.
 const softBadgeBlend = 0.18
 
-// chipBlend is how far an emote or emoji chip leaves Surface toward its hue.
-// The wash stays small so the chip reads as a raised surface. Text contrast
-// is EmoteOnChip and EmojiOnChip, not the wash.
+// chipBlend is how far an emote chip leaves Surface toward the accent. The
+// wash stays small so the chip reads as a raised surface. Text contrast is
+// EmoteOnChip, not the wash.
 const chipBlend = 0.22
 
 // canvasDarken is how far Canvas sits below Background.

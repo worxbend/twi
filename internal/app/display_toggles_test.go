@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
@@ -69,12 +70,29 @@ func TestGroupedLayoutNamesAuthorOncePerRun(t *testing.T) {
 	}
 }
 
-func TestInlineLayoutNamesAuthorOnEveryMessage(t *testing.T) {
+// TestInlineLayoutNamesAuthorOncePerRun pins the inline group rhythm: an
+// author's run names them once, with their badge, on its first message. A
+// continuation draws its clock in the first message's clock column and its
+// text right after it, with no badge or name.
+func TestInlineLayoutNamesAuthorOncePerRun(t *testing.T) {
 	h := displayTestHarness(t)
 	h.m.display.messageLayout = display.LayoutInline
 
-	if got := strings.Count(harnessChatText(h), "Alice_L"); got != 2 {
-		t.Fatalf("inline chat names Alice_L %d times, want 2 (one per message)", got)
+	text := harnessChatText(h)
+	for author, want := range map[string]int{"Alice_L": 1, "Bobby": 1, "⚔": 1} {
+		if got := strings.Count(text, author); got != want {
+			t.Fatalf("inline chat draws %q %d times, want %d:\n%s", author, got, want, text)
+		}
+	}
+	rows := strings.Split(text, "\n")
+	first := ansi.Strip(chatRowContaining(t, rows, "hey everyone"))
+	continued := ansi.Strip(chatRowContaining(t, rows, "still me talking"))
+	clock := strings.Index(first, "20:00")
+	if clock < 0 || strings.Index(continued, "20:00") != clock {
+		t.Fatalf("continuation clock is not in the first message's column:\n%s\n%s", first, continued)
+	}
+	if got, want := strings.Index(continued, "still"), clock+len("20:00 "); got != want {
+		t.Fatalf("continuation text starts at column %d, want %d after the clock:\n%s", got, want, continued)
 	}
 }
 
@@ -220,9 +238,9 @@ func TestNoticeRowsKeepNeutralAccentTreatment(t *testing.T) {
 	}}
 
 	// A notice has no real author, so it must not be tinted by a fabricated
-	// identity color.
-	if got, want := paintBlock(h.m, notice, 0, gradientPhase(h.m, railGradientSteps)).background, h.m.theme.Background; got != want {
-		t.Fatalf("notice background = %q, want the untinted theme background %q", got, want)
+	// identity color: it sits on the neutral raised surface.
+	if got, want := paintBlock(h.m, notice, 0, gradientPhase(h.m, railGradientSteps)).background, tokens(h.m).SurfaceHi; got != want {
+		t.Fatalf("notice background = %q, want the untinted raised surface %q", got, want)
 	}
 }
 

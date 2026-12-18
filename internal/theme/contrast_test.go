@@ -17,7 +17,7 @@ type tokenPair struct {
 // is timestamp, deleted, reply, and author-meta text. HintText is status-line
 // text. Faint is decoration. AccentText, ErrorText, SuccessText, and
 // WarningText are page text; the solid fills stay the raw hues. EmoteOnChip
-// and EmojiOnChip are chip text. SelectionText and SoftBadge are the UI-014
+// is chip text. SelectionText and SoftBadge are the UI-014
 // pairs.
 var tokenPairs = []tokenPair{
 	{"Text/Canvas", minimumTextContrast, func(_ Palette, t Tokens) (string, string) { return t.Text, t.Canvas }},
@@ -50,9 +50,6 @@ var tokenPairs = []tokenPair{
 	}},
 	{"EmoteOnChip/EmoteChip", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
 		return t.EmoteOnChip, t.EmoteChip
-	}},
-	{"EmojiOnChip/EmojiChip", minimumTextContrast, func(_ Palette, t Tokens) (string, string) {
-		return t.EmojiOnChip, t.EmojiChip
 	}},
 	{"SuccessText/Background", minimumTextContrast, func(p Palette, t Tokens) (string, string) {
 		return t.SuccessText, p.Background

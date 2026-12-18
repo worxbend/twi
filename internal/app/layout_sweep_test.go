@@ -41,6 +41,9 @@ func sweepSurfaces() []sweepSurface {
 	shows := func(text string) func(*shellHarness) bool {
 		return func(h *shellHarness) bool { return strings.Contains(h.view(), text) }
 	}
+	activeTab := func(label string) func(*shellHarness) bool {
+		return func(h *shellHarness) bool { return harnessShowsActiveTab(h, label) }
+	}
 	return []sweepSurface{
 		{name: "default", reached: shows("Message #pixelforge")},
 		{name: "reply", keys: []tea.KeyPressMsg{{Text: "r"}}, reached: func(h *shellHarness) bool { return h.reply() != nil }},
@@ -49,14 +52,14 @@ func sweepSurfaces() []sweepSurface {
 		{name: "theme", keys: []tea.KeyPressMsg{{Code: 't', Mod: tea.ModCtrl}}, reached: overlay(overlayTheme)},
 		{name: "emotes", keys: []tea.KeyPressMsg{{Code: 'e', Mod: tea.ModCtrl}}, reached: overlay(overlayEmotes)},
 		{name: "channels", keys: []tea.KeyPressMsg{{Code: tea.KeySpace}, {Text: "c"}}, reached: overlay(overlayChannels)},
-		{name: "help", keys: []tea.KeyPressMsg{{Text: "?"}}, reached: shows("space c: open channel")},
+		{name: "help", keys: []tea.KeyPressMsg{{Text: "?"}}, reached: shows("space c open channel")},
 		{
 			name:    "composer",
 			keys:    []tea.KeyPressMsg{{Code: tea.KeyTab}, {Text: "hello 😀 表 world with a long draft that wraps"}},
 			reached: func(h *shellHarness) bool { return strings.HasSuffix(h.composer(), "that wraps") },
 		},
-		{name: "stream-info", keys: []tea.KeyPressMsg{{Code: '2', Mod: tea.ModAlt}}, reached: shows("*2:Stream Info")},
-		{name: "misc", keys: []tea.KeyPressMsg{{Code: '3', Mod: tea.ModAlt}}, reached: shows("*3:Misc")},
+		{name: "stream-info", keys: []tea.KeyPressMsg{{Code: '2', Mod: tea.ModAlt}}, reached: activeTab(" 2 Stream Info ")},
+		{name: "misc", keys: []tea.KeyPressMsg{{Code: '3', Mod: tea.ModAlt}}, reached: activeTab(" 3 Misc ")},
 	}
 }
 

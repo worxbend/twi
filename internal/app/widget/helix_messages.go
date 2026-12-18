@@ -42,9 +42,11 @@ func helixSafeDetail(err error) string {
 	if twitch.IsAuthError(err) {
 		return HelixAuthFailedDetail
 	}
-	return redactCredentialText(err.Error())
+	return RedactCredentialText(err.Error())
 }
 
-func redactCredentialText(value string) string {
+// RedactCredentialText strips terminal controls from value and redacts
+// anything credential-shaped, for error text shown in chrome.
+func RedactCredentialText(value string) string {
 	return credentialRedactor.RedactDisplay(value)
 }

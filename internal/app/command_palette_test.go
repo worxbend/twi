@@ -166,7 +166,7 @@ func TestCommandPaletteOpensFiltersExecutesAndCloses(t *testing.T) {
 		t.Fatal("palette open = false, want true")
 	}
 	view := h.view()
-	for _, want := range []string{"Command", "Focus composer", "focus=palette"} {
+	for _, want := range []string{"Command", "Focus composer", "focus palette"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("palette view missing %q:\n%s", want, view)
 		}

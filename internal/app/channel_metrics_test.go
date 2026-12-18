@@ -35,8 +35,8 @@ func TestChannelMetricsResolvesFollowerAndSubscriberCounts(t *testing.T) {
 	}
 
 	line := formatStatusMetrics(model, metricsNow(model), false)
-	if !strings.Contains(line, "followers=42") || !strings.Contains(line, "subs=7") {
-		t.Fatalf("status metrics = %q, want followers=42 and subs=7", line)
+	if !strings.Contains(line, "42 followers") || !strings.Contains(line, "7 subs") {
+		t.Fatalf("status metrics = %q, want 42 followers and 7 subs", line)
 	}
 }
 

@@ -61,12 +61,10 @@ func newMockModelWithClock(channel string, cfg config.Config, clock reveal.Clock
 		state.timeline.seedSettled(seededMockMessages(channelName, connectedAt))
 		state.stream = liveStatus{live: true, known: true, since: connectedAt, viewerCount: 128}
 	}
-	emoteEntries := make(map[string][]assets.EmoteEntry, len(channels.channelNames()))
 	for _, channelName := range channels.channelNames() {
-		emoteEntries[twitch.ChannelKey(channelName)] = sampleEmoteEntries()
+		model.emotes.store(twitch.ChannelKey(channelName), sampleEmoteEntries())
 	}
 	model.sourceDetail = "mock source: no network"
-	model.emotes.emoteEntries = emoteEntries
 	return model
 }
 
@@ -80,10 +78,10 @@ func sampleEmoteEntries() []assets.EmoteEntry {
 		"NotLikeThis", "SeemsGood", "HeyGuys", "DansGame",
 	}
 	entries := make([]assets.EmoteEntry, 0, len(names)+11)
-	entries = append(entries, assets.EmoteEntry{Name: "Kappa"})
+	entries = append(entries, assets.EmoteEntry{Name: "Kappa", Source: assets.EmoteSourceGlobal})
 	entries = append(entries, widget.BuiltInEmojiEntries()...)
 	for _, name := range names {
-		entries = append(entries, assets.EmoteEntry{Name: name})
+		entries = append(entries, assets.EmoteEntry{Name: name, Source: assets.EmoteSourceGlobal})
 	}
 	return entries
 }

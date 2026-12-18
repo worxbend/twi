@@ -39,7 +39,12 @@ func LayoutModes() []string {
 
 // NormalizeLayoutMode maps a config string onto a known layout, falling back
 // to DefaultLayoutMode so an unrecognized value degrades instead of failing.
+// A value that already names one is returned as it is: the renderer asks
+// for every row it lays out.
 func NormalizeLayoutMode(value string) LayoutMode {
+	if mode := LayoutMode(value); mode == LayoutInline || mode == LayoutGrouped || mode == LayoutCompact {
+		return mode
+	}
 	switch LayoutMode(strings.ToLower(strings.TrimSpace(value))) {
 	case LayoutInline:
 		return LayoutInline
@@ -75,8 +80,12 @@ func BadgeModes() []string {
 }
 
 // NormalizeBadgeMode maps a config string onto a known mode, falling back to
-// DefaultBadgeMode so an unrecognized value degrades instead of failing.
+// DefaultBadgeMode so an unrecognized value degrades instead of failing. A
+// value that already names one is returned as it is.
 func NormalizeBadgeMode(value string) BadgeMode {
+	if mode := BadgeMode(value); mode == BadgeModeText || mode == BadgeModeGlyph || mode == BadgeModeOff {
+		return mode
+	}
 	switch BadgeMode(strings.ToLower(strings.TrimSpace(value))) {
 	case BadgeModeText:
 		return BadgeModeText

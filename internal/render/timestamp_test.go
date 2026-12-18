@@ -1,6 +1,7 @@
 package render
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,22 +35,22 @@ func TestTimeKeyFollowsRenderedText(t *testing.T) {
 	later := now.Add(61 * time.Second)
 	old := twitch.ChatMessage{Timestamp: now.Add(-2 * time.Hour)}
 	recent := twitch.ChatMessage{Timestamp: now.Add(-2 * time.Minute)}
-	if TimeKeyOf(old, AuthorMeta{Now: now}) != TimeKeyOf(old, AuthorMeta{Now: later}) {
+	if timeKeyOf(old.Timestamp, &AuthorMeta{Now: now}) != timeKeyOf(old.Timestamp, &AuthorMeta{Now: later}) {
 		t.Fatal("hour-old timestamp changed across a minute")
 	}
-	if TimeKeyOf(recent, AuthorMeta{Now: now}) == TimeKeyOf(recent, AuthorMeta{Now: later}) {
+	if timeKeyOf(recent.Timestamp, &AuthorMeta{Now: now}) == timeKeyOf(recent.Timestamp, &AuthorMeta{Now: later}) {
 		t.Fatal("two-minute-old timestamp did not change across a minute")
 	}
 	followed := AuthorMeta{FollowKnown: true, FollowsSince: now.Add(-72 * time.Hour), Now: now}
 	followedLater := followed
 	followedLater.Now = later
-	if TimeKeyOf(old, followed) != TimeKeyOf(old, followedLater) {
+	if timeKeyOf(old.Timestamp, &followed) != timeKeyOf(old.Timestamp, &followedLater) {
 		t.Fatal("day-scale follow age changed across a minute")
 	}
 	minutes := AuthorMeta{FollowKnown: true, FollowsSince: now.Add(-30 * time.Minute), Now: now}
 	minutesLater := minutes
 	minutesLater.Now = later
-	if TimeKeyOf(old, minutes) == TimeKeyOf(old, minutesLater) {
+	if timeKeyOf(old.Timestamp, &minutes) == timeKeyOf(old.Timestamp, &minutesLater) {
 		t.Fatal("minute-scale follow age did not change across a minute")
 	}
 }
@@ -72,8 +73,8 @@ func TestTimeKeyMatchesDrawnText(t *testing.T) {
 			if step >= 0 {
 				meta.Now = start.Add(time.Duration(step) * 20 * time.Second)
 			}
-			text := timestampText(msg.Timestamp, meta.Now) + "|" + strings.Join(authorTimeParts(meta), "|")
-			samples = append(samples, drawn{key: TimeKeyOf(msg, meta), text: text})
+			text := timestampText(msg.Timestamp, meta.Now) + "|" + authorMetaText(meta)
+			samples = append(samples, drawn{key: timeKeyOf(msg.Timestamp, &meta), text: text})
 		}
 	}
 	for i, a := range samples {
@@ -195,7 +196,12 @@ func TestRowsWithZeroNowShowClockTime(t *testing.T) {
 	}
 }
 
-func TestRowCountUnchangedAcrossMinuteMatchesFullRender(t *testing.T) {
+// TestInlineRowsKeepTheirShapeAcrossMinutes pins the fixed-width inline
+// clock: whatever the timestamp draws ("now", "4m", "15:04"), a message keeps
+// its row count and every row its width, so the text column does not move
+// when a relative age turns into a clock time, on a group's first message and
+// on its continuations alike.
+func TestInlineRowsKeepTheirShapeAcrossMinutes(t *testing.T) {
 	base := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 	messages := []twitch.ChatMessage{
 		{ID: "1", AuthorLogin: "a", DisplayName: "A", Text: "short"},
@@ -206,28 +212,35 @@ func TestRowCountUnchangedAcrossMinuteMatchesFullRender(t *testing.T) {
 	ages := []time.Duration{10 * time.Second, 90 * time.Second, 4*time.Minute + 30*time.Second, 20 * time.Minute}
 	steps := []time.Duration{61 * time.Second, -61 * time.Second, 5 * time.Minute}
 	for _, width := range []int{8, 16, 24, 32, 48, 60, 78, 100} {
-		opts := DefaultOptions(width)
-		opts.Assets = FallbackAssetOptions()
-		for _, baseMsg := range messages {
-			for _, age := range ages {
-				msg := baseMsg
-				msg.Timestamp = base.Add(-age)
-				oldOpts := opts
-				oldOpts.Meta.Now = base
-				oldRows := Rows(msg, oldOpts)
-				for _, step := range steps {
-					newNow := base.Add(step)
-					if !RowCountUnchangedAcrossMinute(oldRows, width, msg.Timestamp, newNow) {
-						continue
-					}
-					newOpts := opts
-					newOpts.Meta.Now = newNow
-					if got, want := len(oldRows), len(Rows(msg, newOpts)); got != want {
-						t.Fatalf("width=%d msg=%s age=%s step=%s: claimed unchanged %d rows, full render %d",
-							width, msg.ID, age, step, got, want)
+		for _, continues := range []bool{false, true} {
+			opts := DefaultOptions(width)
+			opts.Assets = FallbackAssetOptions()
+			opts.ContinuesGroup = continues
+			for _, msg := range messages {
+				for _, age := range ages {
+					msg.Timestamp = base.Add(-age)
+					oldOpts := opts
+					oldOpts.Meta.Now = base
+					oldRows := Rows(msg, oldOpts)
+					for _, step := range steps {
+						newOpts := opts
+						newOpts.Meta.Now = base.Add(step)
+						newRows := Rows(msg, newOpts)
+						if !slices.Equal(rowWidths(oldRows), rowWidths(newRows)) {
+							t.Fatalf("width=%d continues=%v msg=%s age=%s step=%s: row widths %v became %v",
+								width, continues, msg.ID, age, step, rowWidths(oldRows), rowWidths(newRows))
+						}
 					}
 				}
 			}
 		}
 	}
+}
+
+func rowWidths(rows []Row) []int {
+	widths := make([]int, len(rows))
+	for i, row := range rows {
+		widths[i] = row.Width()
+	}
+	return widths
 }

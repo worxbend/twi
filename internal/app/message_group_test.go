@@ -19,7 +19,6 @@ func TestChatRowsGroupConsecutiveAuthorsAndSeparateChanges(t *testing.T) {
 
 	wantGroups := []int{0, 0, 1, 1, 2}
 	wantSeparators := []bool{false, false, true, false, true}
-	wantGroupEnd := []bool{false, true, false, true, true}
 	if len(blocks) != len(wantGroups) {
 		t.Fatalf("visible block count = %d, want %d", len(blocks), len(wantGroups))
 	}
@@ -34,9 +33,6 @@ func TestChatRowsGroupConsecutiveAuthorsAndSeparateChanges(t *testing.T) {
 				wantSeparators[index],
 			)
 		}
-		if block.groupEnd != wantGroupEnd[index] {
-			t.Errorf("block %d groupEnd = %v, want %v", index, block.groupEnd, wantGroupEnd[index])
-		}
 		if got := chatRowBlockRowCount(block); got != 1 {
 			t.Fatalf("test message block %d row count = %d, want 1", index, got)
 		}
@@ -44,18 +40,24 @@ func TestChatRowsGroupConsecutiveAuthorsAndSeparateChanges(t *testing.T) {
 
 	rows := chatRows(h.m, layout)
 	if got, want := len(rows), 7; got != want {
-		t.Fatalf("rendered row count = %d, want %d (5 messages + 2 author separators)", got, want)
+		t.Fatalf("rendered row count = %d, want %d (5 messages + 2 author gaps)", got, want)
 	}
-	bobHeader := strings.TrimSpace(ansi.Strip(rows[2]))
-	if !strings.Contains(bobHeader, "Bob") || !strings.Contains(bobHeader, "╭") {
-		t.Fatalf("Bob's group header = %q, want it to name Bob under an opening corner", bobHeader)
-	}
-	aliceHeader := strings.TrimSpace(ansi.Strip(rows[5]))
-	if !strings.Contains(aliceHeader, "Alice") || !strings.Contains(aliceHeader, "╭") {
-		t.Fatalf("Alice's group header = %q, want it to name Alice under an opening corner", aliceHeader)
-	}
-	if bobHeader == aliceHeader {
-		t.Fatalf("Bob's and Alice's group headers are identical: %q", bobHeader)
+	// Each author's group opens with its name, continuations draw none, and
+	// a blank gap row separates one author's card from the next.
+	for index, want := range []string{"Alice", "", "gap", "Bob", "", "gap", "Alice"} {
+		row := ansi.Strip(rows[index])
+		switch {
+		case want == "gap":
+			if strings.TrimSpace(row) != "" {
+				t.Fatalf("row %d = %q, want the blank gap between author groups", index, row)
+			}
+		case !strings.HasPrefix(row, "▎ "):
+			t.Fatalf("row %d = %q, want the group's accent bar", index, row)
+		case want == "" && (strings.Contains(row, "Alice") || strings.Contains(row, "Bob")):
+			t.Fatalf("continuation row %d repeats its author: %q", index, row)
+		case want != "" && !strings.Contains(row, want+":"):
+			t.Fatalf("row %d = %q, want it to open %s's group", index, row, want)
+		}
 	}
 }
 
@@ -182,26 +184,15 @@ func TestDifferentAuthorAppendPreservesScrolledViewport(t *testing.T) {
 	}
 }
 
-func TestMessageGroupSeparatorPreservesResponsiveWidth(t *testing.T) {
+func TestMessageGroupGapIsABlankRowOfExactWidth(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
-	notice := chatRowBlock{message: &twitch.ChatMessage{Type: twitch.MessageTypeNotice}}
-	named := chatRowBlock{message: &twitch.ChatMessage{AuthorLogin: "alice", DisplayName: "Alice", Type: twitch.MessageTypeChat}}
-	phase := gradientPhase(model, railGradientSteps)
 	for width := 1; width <= 60; width++ {
-		plain := messageGroupSeparatorColored(model, notice, paintBlock(model, notice, 0, phase), width)
-		if got := lipgloss.Width(plain); got != width {
-			t.Fatalf("plain separator width at %d cells = %d: %q", width, got, ansi.Strip(plain))
+		gap := rowCacheOf(model).gapLine(width, model.theme.Surface)
+		if got := lipgloss.Width(gap); got != width {
+			t.Fatalf("gap width at %d cells = %d: %q", width, got, ansi.Strip(gap))
 		}
-		if !strings.Contains(ansi.Strip(plain), "─") {
-			t.Fatalf("plain separator at %d cells has no visible rule: %q", width, ansi.Strip(plain))
-		}
-
-		line := messageGroupSeparatorColored(model, named, paintBlock(model, named, 0, phase), width)
-		if got := lipgloss.Width(line); got != width {
-			t.Fatalf("named header width at %d cells = %d: %q", width, got, ansi.Strip(line))
-		}
-		if !strings.Contains(ansi.Strip(line), "─") {
-			t.Fatalf("named header at %d cells has no visible rule: %q", width, ansi.Strip(line))
+		if strings.TrimSpace(ansi.Strip(gap)) != "" {
+			t.Fatalf("gap at %d cells draws a mark: %q", width, ansi.Strip(gap))
 		}
 	}
 }

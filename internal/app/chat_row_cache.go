@@ -12,31 +12,12 @@ import (
 // names, and the next frames refill the map from the visible window.
 const identityColorCap = 4096
 
-// authorMetaKey is the author context a cached row draws, minus the raw
-// clock. timeKey stands for the drawn timestamp and age text, so a minute
-// tick hits when that text is unchanged.
-type authorMetaKey struct {
-	Role             string
-	SubscribedMonths int
-	FollowKnown      bool
-	timeKey          render.TimeKey
-}
-
-// authorMetaKeyOf keys a row on the author text it draws. Only a grouped
-// header wide enough for author meta draws the roster context. Every other
-// row keys on its timestamp alone, so a "seen" age ticking over cannot make
-// a row miss that never shows it.
-func authorMetaKeyOf(message twitch.ChatMessage, opts render.Options) authorMetaKey {
-	meta := opts.Meta
-	if !opts.Settings.RendersAuthorMeta() || opts.ContinuesGroup {
-		meta = render.AuthorMeta{Now: meta.Now}
-	}
-	return authorMetaKey{meta.Role, meta.SubscribedMonths, meta.FollowKnown, render.TimeKeyOf(message, meta)}
-}
-
+// chatRowCacheEntry is one message's rows and what they were drawn for:
+// meta stands for the author and clock text, so a minute tick hits when
+// that text is unchanged (render.AuthorKey).
 type chatRowCacheEntry struct {
 	continuesGroup bool
-	meta           authorMetaKey
+	meta           render.AuthorKey
 	deleted        bool
 	rows           []render.Row
 	// styled is the painted lines for rows from the first paint on. It dies
@@ -55,16 +36,14 @@ type styledLines struct {
 }
 
 // styledBlockKey is what can change a message's painted lines without
-// replacing the row entry. gutter is the gutter width in cells.
-// separatorBefore is the rail corner: trim clears it on the new head while
-// the wrapped rows stay cached.
+// replacing the row entry: the row width, the card colors, and the rows they
+// were painted from. rows is the first row's address, so two messages that
+// share an ID (a reused local echo) never serve each other's lines.
 type styledBlockKey struct {
-	rowWidth        int
-	background      string
-	rail            string
-	gutter          int
-	groupEnd        bool
-	separatorBefore bool
+	rowWidth   int
+	background string
+	rail       string
+	rows       *render.Row
 }
 
 // chatLineStyle groups the width and colours for one content row so
@@ -72,14 +51,6 @@ type styledBlockKey struct {
 type chatLineStyle struct {
 	rowWidth int
 	colors   blockColors
-	muted    string
-}
-
-// groupSeparatorKey identifies one painted message-group separator line in
-// chatRowCache.separators.
-type groupSeparatorKey struct {
-	label, color, background, border, surface string
-	rowWidth                                  int
 }
 
 type blockMixKey struct {
@@ -87,9 +58,11 @@ type blockMixKey struct {
 	odd         bool
 }
 
-type blockMixColors struct {
+// groupGap is the painted blank row between two author groups.
+type groupGap struct {
+	width      int
 	background string
-	rail       string
+	line       string
 }
 
 // chatRowCache memoizes render.Rows per message for one channel.
@@ -115,8 +88,8 @@ type chatRowCache struct {
 	// A palette change drops the map. At identityColorCap it is cleared.
 	identityColors  map[string]string
 	identityPalette theme.Palette
-	blockMixes      map[blockMixKey]blockMixColors
-	separators      map[groupSeparatorKey]string
+	blockMixes      map[blockMixKey]string
+	gap             groupGap
 }
 
 func newChatRowCache() *chatRowCache {
@@ -139,20 +112,17 @@ func (c *chatRowCache) lookup(message twitch.ChatMessage, opts render.Options) (
 // newRowCacheEntry holds rows rendered for message with opts, keyed as
 // matches compares them.
 func newRowCacheEntry(message twitch.ChatMessage, opts render.Options, rows []render.Row) chatRowCacheEntry {
-	return chatRowCacheEntry{continuesGroup: opts.ContinuesGroup, meta: authorMetaKeyOf(message, opts), deleted: message.Deleted, rows: rows}
+	return chatRowCacheEntry{continuesGroup: opts.ContinuesGroup, meta: render.AuthorKeyOf(message, opts), deleted: message.Deleted, rows: rows}
 }
 
-// sameWidths reports whether rows keyed k and other wrap alike: the same
-// author text but for clock labels of the same widths.
-func (k authorMetaKey) sameWidths(other authorMetaKey) bool {
-	return k.Role == other.Role && k.SubscribedMonths == other.SubscribedMonths &&
-		k.FollowKnown == other.FollowKnown && k.timeKey.SameWidths(other.timeKey)
+// drawnLike reports whether e was drawn for message in opts' group position
+// and deletion state, whatever its author key.
+func (e chatRowCacheEntry) drawnLike(message twitch.ChatMessage, opts render.Options) bool {
+	return e.continuesGroup == opts.ContinuesGroup && e.deleted == message.Deleted
 }
 
 func (e chatRowCacheEntry) matches(message twitch.ChatMessage, opts render.Options) bool {
-	return e.continuesGroup == opts.ContinuesGroup &&
-		e.deleted == message.Deleted &&
-		e.meta == authorMetaKeyOf(message, opts)
+	return e.drawnLike(message, opts) && e.meta == render.AuthorKeyOf(message, opts)
 }
 
 // rows returns cached rows for message rendered with opts, calling onMiss
@@ -169,13 +139,35 @@ func (c *chatRowCache) rows(message twitch.ChatMessage, opts render.Options, onM
 	if c.entries == nil || c.settings != opts.Settings {
 		c.settings = opts.Settings
 		c.entries = make(map[string]chatRowCacheEntry)
-		c.separators = nil
 	} else if rows, ok := c.lookup(message, opts); ok {
+		return rows
+	} else if rows, ok := c.retime(message, opts); ok {
 		return rows
 	}
 	rows := onMiss()
 	c.entries[message.ID] = newRowCacheEntry(message, opts, rows)
 	return rows
+}
+
+// retime redraws only the clock text of a cached grouped header whose
+// author key differs in nothing else (render.Retime). The other rows keep
+// their painted lines; the header's is painted again.
+func (c *chatRowCache) retime(message twitch.ChatMessage, opts render.Options) ([]render.Row, bool) {
+	entry, ok := c.entries[message.ID]
+	if !ok || !entry.drawnLike(message, opts) {
+		return nil, false
+	}
+	rows, ok := render.Retime(entry.rows, message, opts, entry.meta)
+	if !ok {
+		return nil, false
+	}
+	if entry.styled != nil {
+		entry.styled.key.rows = &rows[0]
+		entry.styled.lines[0] = ""
+	}
+	entry.meta, entry.rows = render.AuthorKeyOf(message, opts), rows
+	c.entries[message.ID] = entry
+	return rows, true
 }
 
 // seed remembers rows already rendered with opts. A later lookup with the
@@ -236,11 +228,11 @@ func (c *chatRowCache) syncPalette(palette theme.Palette) {
 	c.blockMixes = nil
 }
 
-// cachedBlockMix returns blockMix through the cache's memo. A nil cache
-// computes it directly.
-func cachedBlockMix(c *chatRowCache, palette theme.Palette, authorColor string, odd bool) blockMixColors {
+// cachedBlockMix returns widget.CardTint through the cache's memo. A nil
+// cache computes it directly.
+func cachedBlockMix(c *chatRowCache, palette theme.Palette, authorColor string, odd bool) string {
 	if c == nil {
-		return blockMix(palette, authorColor, odd)
+		return widget.CardTint(palette.Surface, authorColor, odd)
 	}
 	c.syncPalette(palette)
 	key := blockMixKey{authorColor: authorColor, odd: odd}
@@ -248,27 +240,13 @@ func cachedBlockMix(c *chatRowCache, palette theme.Palette, authorColor string, 
 		return cached
 	}
 	if c.blockMixes == nil {
-		c.blockMixes = make(map[blockMixKey]blockMixColors)
+		c.blockMixes = make(map[blockMixKey]string)
 	} else if len(c.blockMixes) >= identityColorCap {
 		clear(c.blockMixes)
 	}
-	computed := blockMix(palette, authorColor, odd)
+	computed := widget.CardTint(palette.Surface, authorColor, odd)
 	c.blockMixes[key] = computed
 	return computed
-}
-
-// blockMix is an authored block's tint: its stripe (the surface on odd
-// blocks) pulled toward the author's color by messageGroupTint, and the
-// border pulled toward it by messageRailTint for the rail.
-func blockMix(palette theme.Palette, authorColor string, odd bool) blockMixColors {
-	base := palette.Background
-	if odd {
-		base = palette.Surface
-	}
-	return blockMixColors{
-		background: theme.Mix(base, authorColor, messageGroupTint),
-		rail:       theme.Mix(palette.Border, authorColor, messageRailTint),
-	}
 }
 
 // clear drops every entry. Chat-cleared removes the messages the keys name.
@@ -277,30 +255,24 @@ func (c *chatRowCache) clear() {
 		return
 	}
 	c.entries = make(map[string]chatRowCacheEntry)
-	c.separators = nil
 }
 
 // styledChatLine returns the terminal line for one content row.
 // A settled message with an ID reuses the line stored on its row entry.
 // Animating rows and rows with no ID are painted every time.
 func styledChatLine(m shellModel, block chatRowBlock, rowIndex int, row render.Row, style chatLineStyle) string {
-	style.colors.muted = style.muted
 	if block.animating || block.message == nil || block.message.ID == "" {
-		return messageRowColored(block, rowIndex, row, style.rowWidth, style.colors)
+		return messageRowColored(block, row, style.rowWidth, style.colors)
 	}
-	key := styledBlockKey{
-		rowWidth:        style.rowWidth,
-		background:      style.colors.background,
-		rail:            style.colors.rail,
-		gutter:          widget.MessageGutterWidth(style.rowWidth),
-		groupEnd:        block.groupEnd,
-		separatorBefore: block.separatorBefore,
+	key := styledBlockKey{rowWidth: style.rowWidth, background: style.colors.background, rail: style.colors.rail}
+	if len(block.rows) > 0 {
+		key.rows = &block.rows[0]
 	}
 	cache := rowCacheOf(m)
 	if line, ok := cache.lookupStyled(block.message.ID, key, rowIndex); ok {
 		return line
 	}
-	line := messageRowColored(block, rowIndex, row, style.rowWidth, style.colors)
+	line := messageRowColored(block, row, style.rowWidth, style.colors)
 	cache.storeStyled(block.message.ID, key, rowIndex, line)
 	return line
 }
@@ -339,14 +311,15 @@ func (c *chatRowCache) storeStyled(id string, key styledBlockKey, row int, line 
 	entry.styled.lines[row] = line
 }
 
-func (c *chatRowCache) storeSeparator(key groupSeparatorKey, line string) {
-	if c == nil {
-		return
+// gapLine is the blank row between two author groups, width cells of
+// background. It is painted once per width and background.
+func (c *chatRowCache) gapLine(width int, background string) string {
+	if c != nil && c.gap.width == width && c.gap.background == background && c.gap.line != "" {
+		return c.gap.line
 	}
-	if c.separators == nil {
-		c.separators = make(map[groupSeparatorKey]string)
-	} else if len(c.separators) >= identityColorCap {
-		clear(c.separators)
+	line := widget.BackgroundSpaces(width, background)
+	if c != nil {
+		c.gap = groupGap{width: width, background: background, line: line}
 	}
-	c.separators[key] = line
+	return line
 }

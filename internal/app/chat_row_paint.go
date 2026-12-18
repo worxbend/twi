@@ -25,30 +25,31 @@ func styleChatRowWindow(m shellModel, blocks []chatRowBlock, rowWidth, start, co
 type styledBlockWindow struct {
 	rowWidth, start, count int
 	phase, index           int
-	muted                  string
 	rows                   []string
 	block                  chatRowBlock
 	colors                 blockColors
 	painted                bool
 }
 
-func (w *styledBlockWindow) emit(m shellModel, separator bool, rowIndex int, row render.Row) bool {
+func (w *styledBlockWindow) emit(m shellModel, gap bool, rowIndex int, row render.Row) bool {
 	keep, done := widget.RowInWindow(w.index, w.start, w.count, len(w.rows))
 	w.index++
 	if done || !keep {
 		return done
 	}
+	if gap {
+		w.rows = append(w.rows, rowCacheOf(m).gapLine(w.rowWidth, m.theme.Surface))
+		return false
+	}
 	if !w.painted {
 		w.colors, w.painted = paintBlock(m, w.block, w.block.groupIndex, w.phase), true
 	}
-	if separator {
-		w.rows = append(w.rows, messageGroupSeparatorColored(m, w.block, w.colors, w.rowWidth))
-	} else {
-		w.rows = append(w.rows, styledChatLine(m, w.block, rowIndex, row, chatLineStyle{rowWidth: w.rowWidth, colors: w.colors, muted: w.muted}))
-	}
+	w.rows = append(w.rows, styledChatLine(m, w.block, rowIndex, row, chatLineStyle{rowWidth: w.rowWidth, colors: w.colors}))
 	return false
 }
 
+// emitBlock emits block's rows, after the blank gap row that separates it
+// from the previous author's group when it opens a new one.
 func (w *styledBlockWindow) emitBlock(m shellModel, block chatRowBlock) bool {
 	w.block, w.painted = block, false
 	if block.separatorBefore && w.emit(m, true, 0, render.Row{}) {
@@ -75,8 +76,8 @@ func walkStyledBlocks(m shellModel, blocks []chatRowBlock, rowWidth, start, coun
 	}
 	w := styledBlockWindow{
 		rowWidth: rowWidth, start: start, count: count,
-		phase: gradientPhase(m, railGradientSteps), muted: m.theme.Muted,
-		rows: make([]string, 0, max(capacity, 0)),
+		phase: gradientPhase(m, railGradientSteps),
+		rows:  make([]string, 0, max(capacity, 0)),
 	}
 	for _, block := range blocks {
 		if w.emitBlock(m, block) {
@@ -86,32 +87,31 @@ func walkStyledBlocks(m shellModel, blocks []chatRowBlock, rowWidth, start, coun
 	return w.rows
 }
 
-// blockColors is the author tint for one message group, computed once and
-// shared by that group's header and every visible row.
+// blockColors is one message group's card: the surface every row of the
+// group is drawn on and its accent bar, computed once per group.
 type blockColors struct {
-	background  string
-	rail        string
-	authorColor string
-	muted       string
+	background string
+	rail       string
 }
 
-// paintBlock derives the colors of one block. An authored block is drawn on
-// its stripe tinted toward the author's stable identity color, so one
-// person's consecutive messages read as one block, and its rail carries
-// that color down the gutter (see blockMix). An authorless block (a notice,
-// a system line) keeps the plain stripe and rail. An animating block always
-// draws the shared-clock rail shimmer.
+// paintBlock derives the card colors of one block. An authored block's
+// surface is the pane surface tinted toward the author's stable identity
+// color, and its bar is that color, so one person's consecutive messages
+// read as one card (see widget.CardTint). An authorless block (a notice, a system
+// line) is drawn on a neutral raised card with the accent gradient bar, not
+// tinted by an identity it does not have. Stripe parity alternates both
+// cards. The bar of a message still arriving pulses with the shared-clock
+// shimmer.
 func paintBlock(m shellModel, block chatRowBlock, blockIndex, phase int) blockColors {
-	authorColor := messageAuthorColor(m, blockMessage(block))
-	if authorColor == "" {
-		return blockColors{background: groupBackground(m, blockIndex), rail: railColor(m, block, blockIndex, phase)}
+	colors := blockColors{background: m.theme.rails.neutralCards[blockIndex%2], rail: m.theme.rails.plain[blockIndex%railGradientSteps]}
+	if authorColor := messageAuthorColor(m, blockMessage(block)); authorColor != "" {
+		colors.background = cachedBlockMix(rowCacheOf(m), m.theme.Palette, authorColor, blockIndex%2 == 1)
+		colors.rail = authorColor
 	}
-	mixed := cachedBlockMix(rowCacheOf(m), m.theme.Palette, authorColor, blockIndex%2 == 1)
-	rail := mixed.rail
 	if block.animating {
-		rail = m.theme.rails.seamless[(blockIndex+phase)%railGradientSteps]
+		colors.rail = m.theme.rails.seamless[(blockIndex+phase)%railGradientSteps]
 	}
-	return blockColors{background: mixed.background, rail: rail, authorColor: authorColor}
+	return colors
 }
 
 // tooNarrowChatText is what the chat pane shows when the content column is
@@ -123,60 +123,10 @@ func tooNarrowChatRow(m shellModel, width int) string {
 	return widget.BackgroundStyledLine(termtext.Fit(tooNarrowChatText, width), m.theme.Background)
 }
 
-func messageRowColored(block chatRowBlock, rowIndex int, row render.Row, rowWidth int, colors blockColors) string {
-	gutterWidth := widget.MessageGutterWidth(rowWidth)
-	background := colors.background
-	contentWidth := max(rowWidth-gutterWidth, 1)
-	content := widget.TerminalRowString(row, contentWidth, background)
-	if gutterWidth == 0 {
-		return content
-	}
-
-	glyph := railGlyph(block, rowIndex, chatRowBlockRowCount(block))
-	rail := widget.StyledText(glyph+" ", colors.rail, background, block.animating)
-	if gutterWidth == 2 {
-		return rail + content
-	}
-	icon := "  "
-	if rowIndex == 0 {
-		icon = "✉ "
-	}
-	iconColor := colors.rail
-	if !block.animating {
-		iconColor = colors.muted
-	}
-	return rail + widget.StyledText(icon, iconColor, background, block.animating) + content
-}
-
-// messageGroupTint is how far a message group's surface is pulled toward its
-// author's identity color. It is small on purpose: the tint has to stay a
-// background that message text remains readable on, while still making a
-// user's block recognizable at a glance.
-const messageGroupTint = 0.10
-
-// messageRailTint is stronger than the surface tint because the rail is a
-// solid two-cell glyph rather than a text background, so it can carry much
-// more of the author's color without hurting legibility.
-const messageRailTint = 0.65
-
-// groupBackground is the surface an authorless message group is drawn on:
-// the alternating base/surface stripe. An authored group is tinted toward
-// its author's identity color instead (see blockMix).
-func groupBackground(m shellModel, blockIndex int) string {
-	if blockIndex%2 == 1 {
-		return m.theme.Surface
-	}
-	return m.theme.Background
-}
-
-// railColor is the left rail color for an authorless message group: the
-// plain stripe gradient. Animating messages keep the shared-clock gradient
-// shimmer that marks a message as still arriving.
-func railColor(m shellModel, block chatRowBlock, blockIndex, phase int) string {
-	if block.animating {
-		return m.theme.rails.seamless[(blockIndex+phase)%railGradientSteps]
-	}
-	return m.theme.rails.plain[blockIndex%railGradientSteps]
+// messageRowColored draws one row of a message on its group's card. The
+// bar of a message still arriving is bold as well as pulsing.
+func messageRowColored(block chatRowBlock, row render.Row, rowWidth int, colors blockColors) string {
+	return widget.MessageCardRow(row, rowWidth, widget.CardColors{Bar: colors.rail, Background: colors.background}, block.animating)
 }
 
 // messageAuthorColor returns a message author's stable identity color, or ""
@@ -194,65 +144,4 @@ func rowCacheOf(m shellModel) *chatRowCache {
 		return nil
 	}
 	return activeChannelState(m).timeline.rowCache
-}
-
-// railGlyph picks the left-rail glyph for one content row of a message
-// group: a rounded corner where the group's box opens or closes, a plain
-// bar everywhere else.
-//
-// The opening corner is normally drawn on the header row instead (see
-// messageGroupSeparatorColored), so a group's own first content row only draws
-// its own "╭" when there is no header above it to draw one -- true only for
-// the very first group in the backlog, which predates any separator.
-func railGlyph(block chatRowBlock, rowIndex, rowCount int) string {
-	if block.groupEnd && rowIndex == rowCount-1 {
-		return "╰"
-	}
-	if !block.continuesGroup && rowIndex == 0 && !block.separatorBefore {
-		return "╭"
-	}
-	return "│"
-}
-
-// messageGroupSeparatorColored draws the rule that opens a message group:
-// a titled header naming the author when there is one to name and the pane
-// is wide enough, or the bare horizontal rule it has always been otherwise.
-//
-// LayoutGrouped also gives the author their own header row inside the group
-// (see groupedHeaderFragments), so the name appears twice for that layout -
-// once on the box's own title, once on the per-message header beneath it,
-// which additionally carries role/sub/follow/seen context the box title
-// does not. That is the intended box-preview look, not a bug to dodge: the
-// box names whose conversation this is at a glance while scrolling past it,
-// and the row beneath answers "who are they" once you stop on it.
-func messageGroupSeparatorColored(m shellModel, block chatRowBlock, colors blockColors, rowWidth int) string {
-	if rowWidth <= 0 {
-		return ""
-	}
-	// A message with no real author (notices, twi's own status lines) has
-	// no label: the header falls back to a plain rule rather than titling a
-	// box with nobody's name.
-	label := blockMessage(block).AuthorLabel()
-	if label == "" || colors.authorColor == "" {
-		label, colors.authorColor, colors.background = "", "", ""
-	}
-	key := groupSeparatorKey{
-		label: label, color: colors.authorColor, background: colors.background,
-		border: m.theme.Border, surface: m.theme.Surface, rowWidth: rowWidth,
-	}
-	cache := rowCacheOf(m)
-	if cache != nil {
-		if line, ok := cache.separators[key]; ok {
-			return line
-		}
-	}
-	line := widget.MessageGroupPlainRule(m.theme.Border, m.theme.Surface, rowWidth)
-	if label != "" {
-		line = widget.MessageGroupHeader(label, widget.GroupHeaderStyle{
-			Color: colors.authorColor, Background: colors.background,
-			Border: m.theme.Border, Surface: m.theme.Surface,
-		}, rowWidth)
-	}
-	cache.storeSeparator(key, line)
-	return line
 }

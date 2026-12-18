@@ -30,12 +30,15 @@ func TestRunMockRendersInitialShellForNonInteractiveOutput(t *testing.T) {
 		"[TB]",
 		"Message #example",
 		"q quit",
-		"ctrl+c quit",
 		"no network",
 	} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("initial view missing %q:\n%s", want, view)
 		}
+	}
+	// ctrl+c still quits, but the footer names one quit key.
+	if strings.Contains(view, "ctrl+c quit") {
+		t.Fatalf("footer names quit twice:\n%s", view)
 	}
 	if strings.Contains(view, "Run without --mock") {
 		t.Fatalf("initial view still contains old static snapshot text:\n%s", view)

@@ -24,8 +24,7 @@ func TestForDerivesEveryTokenFromThePalette(t *testing.T) {
 			"Border": tokens.Border, "BorderSoft": tokens.BorderSoft,
 			"Success": tokens.Success, "Warning": tokens.Warning, "Error": tokens.Error, "Info": tokens.Info,
 			"OnSuccess": tokens.OnSuccess, "OnWarning": tokens.OnWarning, "OnError": tokens.OnError,
-			"EmoteChip": tokens.EmoteChip, "EmoteOnChip": tokens.EmoteOnChip, "EmojiChip": tokens.EmojiChip,
-			"EmojiOnChip": tokens.EmojiOnChip,
+			"EmoteChip": tokens.EmoteChip, "EmoteOnChip": tokens.EmoteOnChip,
 			"SuccessText": tokens.SuccessText, "WarningText": tokens.WarningText,
 			"Selection": tokens.Selection, "SelectionText": tokens.SelectionText,
 		} {
@@ -154,7 +153,7 @@ func TestBodyTextKeepsAPassingForeground(t *testing.T) {
 	}
 }
 
-// TestMessageColors pins UI-013. EmoteChip and EmojiChip are the 0.22 washes.
+// TestMessageColors pins UI-013. EmoteChip is the 0.22 wash.
 // EmoteOnChip is Success walked until it clears 4.5:1 on EmoteChip. SuccessText
 // and WarningText clear 4.5:1 on Background and Surface. A color that already
 // clears is kept, so a passing preset does not change.
@@ -166,14 +165,6 @@ func TestMessageColors(t *testing.T) {
 			chip := Mix(palette.Surface, palette.Accent, chipBlend)
 			if tokens.EmoteChip != chip {
 				t.Fatalf("EmoteChip = %q, want %q", tokens.EmoteChip, chip)
-			}
-			emoji := Mix(palette.Surface, palette.Warning, chipBlend)
-			if tokens.EmojiChip != emoji {
-				t.Fatalf("EmojiChip = %q, want %q", tokens.EmojiChip, emoji)
-			}
-			wantEmojiText := contrastText(palette.Foreground, contrastPole([]string{emoji}), []string{emoji})
-			if tokens.EmojiOnChip != wantEmojiText {
-				t.Fatalf("EmojiOnChip = %q, want %q", tokens.EmojiOnChip, wantEmojiText)
 			}
 			if tokens.Success != palette.Success || tokens.Warning != palette.Warning {
 				t.Fatalf("Success %q Warning %q, want the raw hues %q and %q",

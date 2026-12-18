@@ -31,27 +31,25 @@ type styleSheet struct {
 }
 
 // newStyleSheet resolves the fixed fragment styles. Highlighted emotes use
-// EmoteChip and EmoteOnChip. Emoji use EmojiChip and EmojiOnChip, a different
-// wash, so the two stay distinguishable. Notices, bits, and the first-message
-// mark use WarningText and SuccessText. With the chip off, emote text uses
-// SuccessText. Mentions, actions, and text badges use AccentText. The washes
-// are not a contrast check. The avatar's text takes the palette background,
+// EmoteChip and EmoteOnChip. Emoji are drawn as body text with no chip in
+// either mode: a pictograph on a wash shows as an empty box wherever the
+// font lacks its glyph. Notices, bits, and the first-message mark use
+// WarningText and SuccessText. With the chip off, emote text uses
+// SuccessText. Mentions, actions, and text badges use AccentText. The wash
+// is not a contrast check. The avatar's text takes the palette background,
 // which has no token.
 func newStyleSheet(t theme.Tokens, p theme.Palette, highlight bool) styleSheet {
 	emote := FragmentStyle{Foreground: t.SuccessText, Bold: true}
-	emoji := FragmentStyle{Foreground: t.Text}
 	if highlight {
 		emote.Foreground = t.EmoteOnChip
 		emote.Background = t.EmoteChip
-		emoji.Foreground = t.EmojiOnChip
-		emoji.Background = t.EmojiChip
 	}
 	aside := FragmentStyle{Foreground: t.MutedText, Italic: true}
 	return styleSheet{
 		text:         FragmentStyle{Foreground: t.Text},
 		mention:      FragmentStyle{Foreground: t.AccentText, Bold: true},
 		emote:        emote,
-		emoji:        emoji,
+		emoji:        FragmentStyle{Foreground: t.Text},
 		notice:       FragmentStyle{Foreground: t.WarningText, Bold: true},
 		bits:         FragmentStyle{Foreground: t.WarningText, Bold: true},
 		firstMessage: FragmentStyle{Foreground: t.SuccessText, Bold: true},

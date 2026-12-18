@@ -83,7 +83,8 @@ func TestMockShellPageKeysScrollViewport(t *testing.T) {
 	h := newMockHarness(t, "example", config.Default(), nil)
 	harnessSeedSettled(h, numberedMockMessages("example", 12))
 
-	h.resize(72, 13)
+	// 12 rows show five messages: a page up twice reaches the oldest.
+	h.resize(72, 12)
 	bottom := h.view()
 	if !strings.Contains(bottom, "message-11") {
 		t.Fatalf("bottom viewport missing latest message:\n%s", bottom)

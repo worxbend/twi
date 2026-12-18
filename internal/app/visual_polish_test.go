@@ -6,27 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/theme"
 )
-
-func TestGradientForegroundTextPreservesDisplayWidth(t *testing.T) {
-	const label = " ✦ twi 視聴者"
-	for _, phase := range []int{-7, -1, 0, 3} {
-		line := gradientForegroundText(label, gradientStyle{
-			start: "#ff8000", end: "#00c0ff", background: "#000000", phase: phase, bold: true,
-		})
-		if got, want := lipgloss.Width(line), lipgloss.Width(label); got != want {
-			t.Fatalf("gradient text width (phase=%d) = %d, want %d: %q", phase, got, want, line)
-		}
-		if got := ansi.Strip(line); got != label {
-			t.Fatalf("gradient text (phase=%d) = %q, want %q", phase, got, label)
-		}
-	}
-}
 
 func TestGradientPhaseNormalizesNegativeTimestamps(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
@@ -106,14 +90,17 @@ func TestSplashViewFitsVeryShortTerminals(t *testing.T) {
 	}
 }
 
-func TestChatRowsUseMessageRailsMailIconsAndEmoji(t *testing.T) {
+func TestChatRowsUseAccentBarsAndEmoji(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = 88, 22
 	rows := ansi.Strip(strings.Join(chatRows(model, model.layout()), "\n"))
-	for _, want := range []string{"│ ✉ ", "✨", "💜", "👀", "🔔"} {
+	for _, want := range []string{"▎ ", "✨", "💜", "👀", "🔔"} {
 		if !strings.Contains(rows, want) {
 			t.Fatalf("decorated chat rows missing %q:\n%s", want, rows)
 		}
+	}
+	if strings.ContainsAny(rows, "✉╭╮╰") {
+		t.Fatalf("chat rows still draw the mail icon or a group box:\n%s", rows)
 	}
 }
 
@@ -123,7 +110,7 @@ func TestAnimatingMessageRailChangesWithSharedFrame(t *testing.T) {
 	row := render.Row{Fragments: []render.Fragment{{Kind: render.FragmentText, Text: "hello"}}}
 	paint := func() string {
 		colors := paintBlock(model, block, 0, gradientPhase(model, railGradientSteps))
-		return messageRowColored(block, 0, row, 40, colors)
+		return messageRowColored(block, row, 40, colors)
 	}
 	model.frames.lastFrameAt = time.UnixMilli(1600)
 	first := paint()
@@ -132,8 +119,8 @@ func TestAnimatingMessageRailChangesWithSharedFrame(t *testing.T) {
 	if first == second {
 		t.Fatal("animated message rail did not change with the shared frame clock")
 	}
-	if !strings.Contains(first, "✉") || !strings.Contains(second, "✉") {
-		t.Fatal("animated message rail dropped the mail icon")
+	if !strings.HasPrefix(ansi.Strip(first), "▎ ") || !strings.HasPrefix(ansi.Strip(second), "▎ ") {
+		t.Fatal("animated message row dropped its accent bar")
 	}
 }
 

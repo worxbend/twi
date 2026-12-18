@@ -122,12 +122,11 @@ func normalizedFragments(in []twitch.MessageFragment, opts Options) []segmented 
 }
 
 // emoteFragment builds the text stand-in for one channel emote. Emotes are
-// never drawn as images, so the token keeps its own text but reserves a fixed
-// number of cells (Options.Assets.EmoteWidthCells): every emote then occupies
-// the same width, which stops a row of emotes from reflowing the text around
-// it. ref is the already-resolved asset reference for the emote; the two call
-// sites resolve it differently (rich message fragments carry one, the legacy
-// emote ranges do not) and hand in the result.
+// never drawn as images, so the token keeps its own text, at its own width
+// unless Options.Assets.EmoteWidthCells reserves a fixed one. ref is the
+// already-resolved asset reference for the emote; the call sites resolve it
+// differently (rich message fragments carry one, the legacy emote ranges do
+// not, and EmoteNames holds the lookup's) and hand in the result.
 func emoteFragment(text string, ref twitch.AssetRef, opts Options) Fragment {
 	return Fragment{
 		Kind:       FragmentEmoteFallback,

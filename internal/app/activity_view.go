@@ -1,7 +1,7 @@
 package app
 
 import (
-	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/worxbend/twi/internal/app/widget"
@@ -11,64 +11,38 @@ import (
 // subs/resubs/gift subs (from IRC, via widget.ActivityLog.RecordMessage), and
 // new followers (from polling and diffing Get Channel Followers, via
 // widget.ActivityLog.RecordNewFollowers) - most recent entries at the bottom,
-// matching chat's own bottom-anchored scroll convention.
+// matching chat's own bottom-anchored scroll convention. A run of joins or
+// leaves shows as one row (widget.ActivityRows), but the title still counts
+// the entries the log holds (at most widget.MaxActivityEntries), not the
+// rows on screen.
 func activityLogView(m shellModel, layout shellLayout) string {
 	if layout.activityWidth <= 0 {
 		return ""
 	}
 	contentWidth := max(layout.activityWidth-2, 1)
-	rows := layout.columnContentHeight()
-	lines := make([]string, 0, rows)
-
-	maxRows := max(rows, 0)
+	height := max(layout.columnContentHeight(), 0)
 	entries := m.activity.Entries
-	if len(entries) > maxRows {
-		entries = entries[len(entries)-maxRows:]
+	rows := widget.ActivityRows(make([]widget.ActivityRow, 0, min(height, len(entries))), entries, height)
+
+	look := widget.ActivityLook{Inks: &m.theme.activity, Width: contentWidth, ActiveChannel: m.channels.activeName()}
+	tagColors := rowCacheOf(m)
+	lines := make([]string, 0, height)
+	for _, row := range rows {
+		// A background channel's tag takes the channel's identity color.
+		tagColor := ""
+		if look.Tagged(row.Entry.Channel) {
+			tagColor = cachedIdentityColor(tagColors, row.Entry.Channel, m.theme.Palette)
+		}
+		lines = append(lines, look.Line(row, tagColor))
 	}
-	for _, entry := range entries {
-		lines = append(lines, activityLogLine(m, entry, contentWidth))
-	}
-	lines = widget.PadRows(lines, contentWidth, rows)
-	if len(lines) > rows {
-		lines = lines[:rows]
-	}
+	lines = widget.PadRows(lines, contentWidth, height)
 
 	return renderPane(m, paneSpec{
 		icon:          m.paneIcon(paneActivity),
-		title:         fmt.Sprintf("Activity · %02d", len(m.activity.Entries)),
+		title:         "Activity · " + strconv.Itoa(len(entries)),
 		content:       strings.Join(lines, "\n"),
 		width:         layout.activityWidth,
-		contentHeight: rows,
+		contentHeight: height,
 		accent:        m.frameAccent(),
 	})
-}
-
-// activityLogLine renders one activity row as "HH:MM ◆ text", where the
-// glyph and its color identify the event kind. The pane is narrow, so the
-// timestamp is dropped before the glyph and the glyph before the text as
-// width shrinks - the text is the part that always survives.
-func activityLogLine(m shellModel, entry widget.ActivityEntry, width int) string {
-	if width <= 0 {
-		return ""
-	}
-	glyph, color := widget.ActivityKindGlyph(entry.Kind, m.theme.Palette)
-	text := entry.Text
-	// The channel prefix only disambiguates when more than one channel is
-	// joined; with a single channel it just eats width in a narrow pane.
-	if entry.Channel != "" && m.channels.channelCount() > 1 {
-		text = "#" + entry.Channel + " " + text
-	}
-
-	line := widget.StyledLine{Width: width, Background: m.theme.Surface}
-	if width >= 18 && !entry.At.IsZero() {
-		line.Write(" "+entry.At.Local().Format("15:04"), m.theme.Muted, false)
-	}
-	if width >= 12 {
-		line.Write(" "+glyph, color, true)
-	}
-	line.Write(" "+text, m.theme.Foreground, false)
-	if line.Used < width {
-		line.WriteStyled(widget.StyledText(strings.Repeat(" ", width-line.Used), m.theme.Muted, m.theme.Surface, false))
-	}
-	return line.String()
 }

@@ -1,7 +1,7 @@
 package render
 
 import (
-	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -65,62 +65,47 @@ func usernameFragment(msg twitch.ChatMessage, opts Options, color string) Fragme
 	}
 }
 
-// authorMetaFragments renders the muted author context: role, subscriber
-// tenure, whether they follow the channel, and how long twi has seen them.
+// metaSeparator opens each part of the author meta.
+const metaSeparator = " · "
+
+// authorMetaText is the muted author context a grouped header ends with:
+// role, subscriber tenure, whether they follow the channel, and how long twi
+// has seen them, each after metaSeparator, or "" when there is none.
 //
 // Anything twi does not actually know is omitted rather than guessed, so an
 // absent "follows" note means "no follower data", never "does not follow".
 // Ages need a Meta.Now to measure from; without one, "follows" carries no
-// age and "seen" is left out.
-func authorMetaFragments(opts Options) []Fragment {
-	meta := opts.Meta
+// age and "seen" is left out. authorMetaCells measures the same text.
+func authorMetaText(meta AuthorMeta) string {
 	if meta.empty() {
-		return nil
+		return ""
 	}
-	parts := make([]string, 0, 4)
+	var buf [96]byte
+	text := buf[:0]
 	if meta.Role != "" {
-		parts = append(parts, meta.Role)
+		text = append(append(text, metaSeparator...), meta.Role...)
 	}
 	if meta.SubscribedMonths > 0 {
-		parts = append(parts, fmt.Sprintf("sub %dmo", meta.SubscribedMonths))
+		text = strconv.AppendInt(append(text, metaSeparator+"sub "...), int64(meta.SubscribedMonths), 10)
+		text = append(text, "mo"...)
 	}
-	parts = append(parts, authorTimeParts(meta)...)
-	if len(parts) == 0 {
-		return nil
-	}
-	return []Fragment{{
-		Kind:  FragmentText,
-		Text:  " · " + strings.Join(parts, " · "),
-		Style: opts.styles.meta,
-	}}
-}
-
-// authorTimeParts is the follow and seen text authorMetaFragments draws.
-// Role and sub tenure are not here: they do not depend on the clock.
-// A nil slice means there is no clock-dependent author text.
-func authorTimeParts(meta AuthorMeta) []string {
-	follow, seen := authorAges(meta)
-	if !meta.FollowKnown && seen.unit == 0 {
-		return nil
-	}
-	parts := make([]string, 0, 2)
+	follow, seen := authorAges(&meta)
 	if meta.FollowKnown {
-		follows := "follows"
+		text = append(text, metaSeparator+"follows"...)
 		if follow.unit != 0 {
-			follows += " " + follow.String()
+			text = follow.appendTo(append(text, ' '))
 		}
-		parts = append(parts, follows)
 	}
 	if seen.unit != 0 {
-		parts = append(parts, "seen "+seen.String())
+		text = seen.appendTo(append(text, metaSeparator+"seen "...))
 	}
-	return parts
+	return string(text)
 }
 
-// authorAges is the follow and seen ages authorTimeParts draws. Each is
+// authorAges is the follow and seen ages authorMetaText draws. Each is
 // the zero ageLabel when it is not drawn: without Now, and without a known
 // follow date or a first sighting.
-func authorAges(meta AuthorMeta) (follow, seen ageLabel) {
+func authorAges(meta *AuthorMeta) (follow, seen ageLabel) {
 	if meta.Now.IsZero() {
 		return follow, seen
 	}

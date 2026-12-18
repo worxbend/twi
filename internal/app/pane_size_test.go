@@ -60,6 +60,12 @@ func TestResizeMovesWidthBetweenChatAndActivity(t *testing.T) {
 	}
 }
 
+// columnsTotal is every column the layout hands out across the chat row:
+// the panes and the gutters between them.
+func columnsTotal(layout shellLayout) int {
+	return layout.sidebarWidth + layout.chatWidth + layout.activityWidth + layout.gutter*layout.sideColumns()
+}
+
 // TestResizeTotalWidthIsConserved guards the invariant that matters most: no
 // sequence of resizes may lose or invent terminal columns.
 func TestResizeTotalWidthIsConserved(t *testing.T) {
@@ -67,9 +73,8 @@ func TestResizeTotalWidthIsConserved(t *testing.T) {
 	for _, key := range []rune{'>', '>', '>', '<', '>', '<', '<', '<', '<', '>', '='} {
 		paneKey(h, key)
 		layout := harnessLayout(h)
-		total := layout.sidebarWidth + layout.chatWidth + layout.activityWidth
-		if total != layout.width {
-			t.Fatalf("after %q: sidebar %d + chat %d + activity %d = %d, want %d",
+		if total := columnsTotal(layout); total != layout.width {
+			t.Fatalf("after %q: sidebar %d + chat %d + activity %d + gutters = %d, want %d",
 				key, layout.sidebarWidth, layout.chatWidth, layout.activityWidth, total, layout.width)
 		}
 	}
@@ -161,9 +166,9 @@ func TestToggleActivityHidesAndRestoresTheColumn(t *testing.T) {
 	if got.activityWidth != 0 {
 		t.Fatalf("activity width = %d after space+a, want 0", got.activityWidth)
 	}
-	if got.chatWidth != original.chatWidth+original.activityWidth {
-		t.Fatalf("chat width = %d, want %d; chat should reclaim the whole column",
-			got.chatWidth, original.chatWidth+original.activityWidth)
+	if want := original.chatWidth + original.activityWidth + original.gutter; got.chatWidth != want {
+		t.Fatalf("chat width = %d, want %d; chat should reclaim the whole column and its gutter",
+			got.chatWidth, want)
 	}
 
 	leaderPress(h, leaderActivityRune)
@@ -227,8 +232,8 @@ func TestConfiguredPaneWidthsApply(t *testing.T) {
 	if layout.activityWidth != 40 {
 		t.Errorf("activity width = %d, want the configured 40", layout.activityWidth)
 	}
-	if total := layout.sidebarWidth + layout.chatWidth + layout.activityWidth; total != layout.width {
-		t.Errorf("widths sum to %d, want %d", total, layout.width)
+	if total := columnsTotal(layout); total != layout.width {
+		t.Errorf("widths and gutters sum to %d, want %d", total, layout.width)
 	}
 }
 

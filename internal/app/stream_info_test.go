@@ -16,14 +16,14 @@ func TestTabSwitchAltDigitTogglesBetweenChatAndStreamInfo(t *testing.T) {
 	h := newMockHarness(t, "example", config.Default(), nil)
 	h.resize(88, 20)
 
-	if view := h.view(); !strings.Contains(view, "*1:Chat") {
-		t.Fatalf("view missing active chat tab marker:\n%s", view)
+	if !harnessShowsActiveTab(h, " 1 Chat ") {
+		t.Fatalf("view missing active chat tab pill:\n%s", h.view())
 	}
 
 	h.press(keyStreamInfoTab)
 	view := h.view()
-	if !strings.Contains(view, "*2:Stream Info") {
-		t.Fatalf("view missing active stream-info tab marker:\n%s", view)
+	if !harnessShowsActiveTab(h, " 2 Stream Info ") {
+		t.Fatalf("view missing active stream-info tab pill:\n%s", view)
 	}
 	if !strings.Contains(view, "Unavailable") {
 		t.Fatalf("view with no channelManager should show unavailable message:\n%s", view)
@@ -68,11 +68,13 @@ func TestStreamInfoLoadsAndDisplaysChannelInfo(t *testing.T) {
 	}
 	h.send(loaded)
 	view := h.view()
+	// The fields are a key/value table, the values aligned past the
+	// longest key.
 	for _, want := range []string{
-		"Title: Hello world",
-		"Category: Just Chatting",
-		"Language: en",
-		"Tags: English, Chill",
+		"> Title     Hello world",
+		"  Category  Just Chatting",
+		"  Language  en",
+		"  Tags      English, Chill",
 	} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("stream info view missing %q:\n%s", want, view)

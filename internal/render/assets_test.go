@@ -73,7 +73,7 @@ func TestRowsReserveStableAssetFallbackWidths(t *testing.T) {
 	}{
 		{kind: FragmentAvatar, want: 5, ref: twitch.AssetRef{Kind: "avatar", ID: "user-1"}},
 		{kind: FragmentBadge, want: 6, ref: twitch.AssetRef{Kind: "badge", ID: "moderator/1"}},
-		{kind: FragmentEmoteFallback, want: 6, ref: twitch.AssetRef{Kind: "twitch_emote", ID: "25"}},
+		{kind: FragmentEmoteFallback, want: 5, ref: twitch.AssetRef{Kind: "twitch_emote", ID: "25"}},
 		{kind: FragmentEmojiFallback, want: 2, ref: twitch.AssetRef{Kind: "emoji", ID: "1f600"}},
 	}
 	for _, check := range checks {
@@ -108,7 +108,7 @@ func TestRowsNoImageFallbackOutputIsIntentional(t *testing.T) {
 	opts.Assets = FallbackAssetOptions()
 
 	rows := Rows(msg, opts)
-	want := []string{"[TB] 20:00 twi_bot: Kappa  😀"}
+	want := []string{"[TB] 20:00 twi_bot: Kappa 😀"}
 	if got := rowsToPlain(rows); !reflect.DeepEqual(got, want) {
 		t.Fatalf("fallback rows mismatch\n got: %#v\nwant: %#v", got, want)
 	}

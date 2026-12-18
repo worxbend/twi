@@ -1,10 +1,10 @@
 package app
 
 import (
-	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
@@ -89,10 +89,9 @@ func mouseWheelScrollRows(event tea.Mouse) int {
 // borders included.
 func mouseInChatRegion(event tea.Mouse, layout shellLayout) bool {
 	chatTop := layout.tabBarHeight + layout.statusHeight
-	chatLeft := layout.sidebarWidth
-	chatRight := layout.sidebarWidth + layout.chatWidth
+	chatLeft := layout.chatLeft()
 	return event.X >= chatLeft &&
-		event.X < chatRight &&
+		event.X < chatLeft+layout.chatWidth &&
 		event.Y >= chatTop &&
 		event.Y < chatTop+layout.chat.height
 }
@@ -175,54 +174,25 @@ func selectableMessage(message twitch.ChatMessage) (twitch.ChatMessage, bool) {
 	return message, true
 }
 
-// tabAtMouse resolves which tab-bar entry sits under the cursor by rebuilding
-// the same label run tabBarTabsForWidth renders, so the hit boxes cannot
-// drift from what is drawn.
+// tabAtMouse resolves which tab-bar pill sits under the cursor from the
+// same chrome.LayoutTabBar result tabBarLine draws, so the hit boxes cannot
+// drift from what is on screen.
 func tabAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (shellTab, bool) {
 	if layout.tabBarHeight <= 0 || event.Y != 0 {
 		return 0, false
 	}
-	// Measure the same label run tabBarLine drew at this width, so the hit
-	// boxes cannot drift from what is on screen.
-	username, channel := tabBarContextParts(m)
-	context := strings.Join(nonEmptyStrings(username, channel), "  ")
-	drawn := tabBarTabsForWidth(m, context, layout.width)
-	if drawn == activeTabLabel(m) {
-		// Only the active tab fit; it is the whole clickable run.
-		if event.X >= 0 && event.X < termtext.Width(drawn) {
-			return m.activeTab, true
-		}
+	index, ok := chrome.LayoutTabBar(tabBarFor(m), layout.width).TabAt(event.X)
+	if !ok {
 		return 0, false
 	}
-	compact := !strings.Contains(drawn, ":")
-	// tabBarTabsForWidth starts with one leading space and joins labels with two.
-	cursor := 1
-	for i, entry := range shellTabs {
-		marker := " "
-		if compact {
-			marker = ""
-		}
-		if entry.tab == m.activeTab {
-			marker = "*"
-		}
-		label := fmt.Sprintf("%s%d", marker, i+1)
-		if !compact {
-			label += ":" + entry.label
-		}
-		width := termtext.Width(label)
-		if event.X >= cursor && event.X < cursor+width {
-			return entry.tab, true
-		}
-		cursor += width + 2
-	}
-	return 0, false
+	return shellTabs[index].tab, true
 }
 
 // sidebarRowAtMouse resolves the channel under the cursor and reports
 // whether the click landed on that row's close affordance rather than its
-// name. The row is an offset into the window sidebarView draws. The
-// affordance is only drawn on the focused, highlighted row, so a click can
-// only close what the user can see is closable.
+// name. The row is an offset into the window sidebarView draws; its footer
+// hint sits past the last channel. The affordance is only drawn on the
+// focused, highlighted row, so a click can only close what is closable.
 func sidebarRowAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (index int, closeHit bool, ok bool) {
 	if layout.sidebarWidth <= 0 || event.X < 0 || event.X >= layout.sidebarWidth {
 		return 0, false, false
@@ -239,7 +209,7 @@ func sidebarRowAtMouse(m shellModel, event tea.Mouse, layout shellLayout) (index
 	}
 	// The affordance occupies the last two content cells of the row, inside
 	// the pane border.
-	closeWidth := termtext.Width(sidebarCloseAffordance)
+	closeWidth := termtext.Width(chrome.SidebarClose)
 	closeStart := layout.sidebarWidth - 1 - closeWidth
 	focused := m.focus == focusSidebar && !anyOverlayOpen(m)
 	closeHit = focused &&

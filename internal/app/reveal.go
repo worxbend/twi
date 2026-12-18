@@ -133,7 +133,7 @@ func refreshRevealRows(m *shellModel, state *channelState, onlyDeleted bool) {
 		}
 		opts := paneOpts
 		opts.ContinuesGroup = continues
-		opts.Meta = authorMetaAt(state, now, message)
+		opts.Meta = authorMetaAt(state, now, &message)
 		rows := renderRows(message, opts)
 		state.timeline.rowCache.seed(message, opts, rows)
 		state.timeline.revealQueue.ReplaceRows(id, rows)

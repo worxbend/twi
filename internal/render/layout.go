@@ -111,7 +111,7 @@ const (
 
 // groupedHeaderFragments builds the author row for display.LayoutGrouped:
 // avatar chip, username, badges, then muted metadata (timestamp and author
-// context).
+// context), as "[ND] nova_dev ⚔ ★  20:15 · mod · seen 8m".
 // The username carries the heading weight here - a terminal cannot vary font
 // size, so the visual hierarchy between "who" and "what" comes from putting
 // the name on its own bold, colored row above unemphasized body text.
@@ -123,19 +123,43 @@ func groupedHeaderFragments(msg twitch.ChatMessage, opts Options) []Fragment {
 		fragments = append(fragments, avatarFallbackFragment(msg, opts, author, color))
 	}
 	fragments = append(fragments, usernameFragment(msg, opts, color))
-	if badges := badgeFragments(msg, opts); len(badges) > 0 && opts.Width >= groupedMinWidthForBadges {
+	if headerDrawsBadges(&msg, &opts) {
 		fragments = append(fragments, Fragment{Kind: FragmentText, Text: " "})
-		fragments = append(fragments, badges...)
+		fragments = append(fragments, badgeFragments(msg, opts)...)
 	}
+	return appendHeaderClock(fragments, msg, opts)
+}
+
+// headerDrawsBadges reports whether a grouped header draws msg's badges.
+func headerDrawsBadges(msg *twitch.ChatMessage, opts *Options) bool {
+	return len(msg.Badges) > 0 && opts.badgeMode() != display.BadgeModeOff && opts.Width >= groupedMinWidthForBadges
+}
+
+// headerClockGap is the space before a grouped header's clock: two cells
+// after the name, one after the badges, since a badge already reserves the
+// cell after it.
+func headerClockGap(msg *twitch.ChatMessage, opts *Options) string {
+	if headerDrawsBadges(msg, opts) {
+		return " "
+	}
+	return "  "
+}
+
+// appendHeaderClock appends the end of a grouped header that moves with the
+// clock: the timestamp and the author meta, each where the width has room
+// for it. Retime draws it again on its own.
+func appendHeaderClock(fragments []Fragment, msg twitch.ChatMessage, opts Options) []Fragment {
 	if opts.Width >= groupedMinWidthForTimestamp {
+		label := stampLabelOf(msg.Timestamp, opts.Meta.Now)
+		var buf [16]byte
 		fragments = append(fragments, Fragment{
 			Kind:  FragmentTimestamp,
-			Text:  " " + timestampText(msg.Timestamp, opts.Meta.Now),
+			Text:  string(label.appendTo(append(buf[:0], headerClockGap(&msg, &opts)...))),
 			Style: opts.styles.timestamp,
 		})
 	}
-	if opts.Width >= groupedMinWidthForAuthorMeta {
-		fragments = append(fragments, authorMetaFragments(opts)...)
+	if text := authorMetaText(opts.Meta); text != "" && opts.Width >= groupedMinWidthForAuthorMeta {
+		fragments = append(fragments, Fragment{Kind: FragmentText, Text: text, Style: opts.styles.meta})
 	}
 	return fragments
 }

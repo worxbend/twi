@@ -40,11 +40,16 @@ func TestEmotePickerOpensFiltersExecutesAndCloses(t *testing.T) {
 	if !h.overlayOpen(overlayEmotes) {
 		t.Fatal("emotePicker.open = false, want true")
 	}
+	// The pane title names the overlay once; the prompt row carries the
+	// placeholder and the match count, and a known source badges its row.
 	view := h.view()
-	for _, want := range []string{"Emote search", "Kappa"} {
+	for _, want := range []string{"Emote Search", "❯ search emotes", "28 emotes", "Kappa", "global", "emoji"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("emote picker view missing %q:\n%s", want, view)
 		}
+	}
+	if strings.Contains(view, "Emote search") {
+		t.Fatalf("emote picker repeats its title inside the pane:\n%s", view)
 	}
 
 	h.typeText("champ")

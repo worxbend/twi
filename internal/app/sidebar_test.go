@@ -7,6 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/chrome"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/livechat/livechattest"
@@ -30,10 +32,14 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 	beta.timeline.unread = 2
 
 	view := h.view()
-	for _, want := range []string{"Channels", "> * #alpha", "! #beta 2", "alpha draft"} {
+	for _, want := range []string{"Channels", "▌ ● #alpha", "  ✕ #beta", "alpha draft"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("sidebar view missing %q:\n%s", want, view)
 		}
+	}
+	// The unread pill draws as the active tab pill does: Accent, bold.
+	if !strings.Contains(harnessDraw(h).Content, harnessActivePill(h, " 2 ")) {
+		t.Fatalf("sidebar has no unread pill for beta:\n%s", view)
 	}
 
 	cmd := h.typeText(string([]rune{']'}))
@@ -53,7 +59,7 @@ func TestLiveShellSidebarSwitchesChannelsAndPreservesDrafts(t *testing.T) {
 		t.Fatalf("beta unread after activation = %d, want 0", got)
 	}
 	view = h.view()
-	for _, want := range []string{"> ! #beta", "beta draft"} {
+	for _, want := range []string{"▌ ✕ #beta", "  ● #alpha", "beta draft"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("active beta view missing %q:\n%s", want, view)
 		}
@@ -192,16 +198,21 @@ func TestMockShellChannelSidebarResponsiveLayouts(t *testing.T) {
 				if strings.Contains(view, "Channels") {
 					t.Fatalf("narrow view rendered full sidebar:\n%s", view)
 				}
-				for _, want := range []string{"#alpha connected", "channels=3", "unread=4"} {
+				for _, want := range []string{"#alpha ", "● connected", "channels 3", "4 unread"} {
 					if !strings.Contains(view, want) {
 						t.Fatalf("narrow view missing collapsed channel state %q:\n%s", want, view)
 					}
 				}
 				return
 			}
-			for _, want := range []string{"Channels", "> * #alpha", "! #beta 3", "~ #gamma 1"} {
+			for _, want := range []string{"Channels", "▌ ● #alpha", "  ✕ #beta", "  ◌ #gamma"} {
 				if !strings.Contains(view, want) {
 					t.Fatalf("%s sidebar view missing %q:\n%s", tt.name, want, view)
+				}
+			}
+			for _, pill := range []string{" 3 ", " 1 "} {
+				if !strings.Contains(harnessDraw(h).Content, harnessActivePill(h, pill)) {
+					t.Fatalf("%s sidebar missing unread pill %q:\n%s", tt.name, pill, view)
 				}
 			}
 		})
@@ -223,12 +234,14 @@ func TestSidebarCloseAffordanceAlignsWithMouseHitTest(t *testing.T) {
 		t.Fatalf("sidebar lines = %d, want >= 2", len(lines))
 	}
 	rowLine := lines[1]
-	before, _, ok := strings.Cut(rowLine, sidebarCloseAffordance)
-	if !ok {
+	// The row's own connection mark can be a ✕ too; the affordance is the
+	// last one, against the border.
+	at := strings.LastIndex(rowLine, chrome.SidebarClose)
+	if at < 0 {
 		t.Fatalf("selected sidebar row missing close affordance: %q", rowLine)
 	}
-	glyphStart := termtext.Width(before)
-	glyphWidth := termtext.Width(sidebarCloseAffordance)
+	glyphStart := termtext.Width(rowLine[:at])
+	glyphWidth := termtext.Width(chrome.SidebarClose)
 	rowY := layout.tabBarHeight + layout.statusHeight + 1
 
 	for x := range layout.sidebarWidth {
@@ -248,24 +261,8 @@ func TestSidebarNarrowWidthAndOverlayClampedWidth(t *testing.T) {
 	cfg.UI.AnimationMode = "off"
 	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
 	h := newMockHarness(t, "alpha", cfg, nil)
-	state := h.channel("alpha")
 
-	for _, width := range []int{-1, 0, 1, 2, 3, 20} {
-		for _, showClose := range []bool{false, true} {
-			line := sidebarChannelLine(h.m, state, true, width, showClose)
-			plain := ansi.Strip(line)
-			wantWidth := max(width, 0)
-			if got := termtext.Width(plain); got != wantWidth {
-				t.Fatalf("width=%d showClose=%v rendered width %d, want %d (%q)", width, showClose, got, wantWidth, plain)
-			}
-			hasClose := strings.Contains(plain, sidebarCloseAffordance)
-			wantClose := showClose && width >= termtext.Width(sidebarCloseAffordance)
-			if hasClose != wantClose {
-				t.Fatalf("width=%d showClose=%v hasClose=%v, want %v (%q)", width, showClose, hasClose, wantClose, plain)
-			}
-		}
-	}
-
+	// chrome.TestSidebarLineWidthSweep pins the row itself at every width.
 	focusSidebarByKey(h)
 	h.m.panes.sidebarSelected = 0
 	narrowLayout := shellLayout{tabBarHeight: 1, statusHeight: 1, sidebarWidth: 3, chat: paneGeometry{height: 5, contentHeight: 3}}
@@ -289,5 +286,62 @@ func TestSidebarNarrowWidthAndOverlayClampedWidth(t *testing.T) {
 	})
 	if gotWidth < 1 {
 		t.Fatalf("renderOverlayPane passed width %d, want >= 1", gotWidth)
+	}
+}
+
+// TestSidebarHintComesFromTheKeymapAndNeedsRoom pins the sidebar's footer:
+// its words are the keymap's entry for the key that opens a channel, it is
+// the last content row only while every channel fits above it with a blank
+// row to spare, and a click on it selects no channel.
+func TestSidebarHintComesFromTheKeymapAndNeedsRoom(t *testing.T) {
+	binding, ok := widget.KeyBindingFor(channelPickerKeyHint)
+	if !ok {
+		t.Fatalf("%q is not in widget.KeyBindings", channelPickerKeyHint)
+	}
+	hint := " " + binding.Keys + "  " + binding.Description
+	if hint != " space c  open channel" {
+		t.Fatalf("hint = %q, want the open channel binding", hint)
+	}
+	channels := []string{"#pixelforge", "#synthwave", "#codegolf"}
+	h := newScreenshotHarness(t, "claude", "grouped", 132, 30)
+	shown, hidden := 0, 0
+	for height := 6; height <= 30; height++ {
+		h.resize(132, height)
+		layout := harnessLayout(h)
+		if layout.sidebarWidth == 0 {
+			continue
+		}
+		view := h.view()
+		rows := layout.columnContentHeight()
+		for _, channel := range channels[:min(rows, len(channels))] {
+			if !strings.Contains(view, channel) {
+				t.Fatalf("height %d: sidebar lost %s:\n%s", height, channel, view)
+			}
+		}
+		if want := rows >= len(channels)+2; strings.Contains(view, hint) != want {
+			t.Fatalf("height %d (%d rows): hint shown %v, want %v:\n%s", height, rows, !want, want, view)
+		}
+		if rows < len(channels)+2 {
+			hidden++
+			continue
+		}
+		shown++
+		y := layout.tabBarHeight + layout.statusHeight + rows
+		if line := strings.Split(view, "\n")[y]; !strings.Contains(line, hint+"│") {
+			t.Fatalf("height %d: row %d is %q, want the hint as the last content row", height, y, line)
+		}
+		harnessLeftClick(h, 3, y)
+		if got := harnessActiveChannel(h); got != "pixelforge" || h.focus() != focusChat {
+			t.Fatalf("height %d: a click on the hint made %q active with focus %v", height, got, h.focus())
+		}
+	}
+	if shown == 0 || hidden == 0 {
+		t.Fatalf("hint shown at %d heights and hidden at %d, want both", shown, hidden)
+	}
+	// The rows above the hint still take clicks.
+	layout := harnessLayout(h)
+	harnessLeftClick(h, 3, layout.tabBarHeight+layout.statusHeight+2)
+	if got := harnessActiveChannel(h); got != "synthwave" || h.focus() != focusSidebar {
+		t.Fatalf("a click on the second row made %q active with focus %v, want synthwave in the sidebar", got, h.focus())
 	}
 }

@@ -36,7 +36,7 @@ func TestLiveShellNotifiesSystemEventWhenComposerFocused(t *testing.T) {
 	if h.m.notifications.Last == nil || h.m.notifications.Last.Title != "Raid in #example" {
 		t.Fatalf("last notification = %#v, want raid summary", h.m.notifications.Last)
 	}
-	if !strings.Contains(h.view(), "notify: Raid in #example") {
+	if !strings.Contains(h.view(), "notify Raid in #example") {
 		t.Fatalf("view missing notification summary:\n%s", h.view())
 	}
 }
@@ -213,7 +213,7 @@ func TestLiveShellCoalescesABurstOfOneEventKind(t *testing.T) {
 	if summary.Body != "" {
 		t.Fatalf("summary body = %q, want empty: one body cannot speak for 11 events", summary.Body)
 	}
-	if !strings.Contains(h.view(), "notify: Gift subscription x11 in #beta") {
+	if !strings.Contains(h.view(), "notify Gift subscription x11 in #beta") {
 		t.Fatalf("status line missing summary:\n%s", h.view())
 	}
 }

@@ -59,18 +59,18 @@ type lookState struct {
 	mouseEnabled   bool
 	debugRecording bool
 	display        displayState
-	// emojiIcons is the pane-title glyph set. On, titles use the emoji they
-	// have always used. Off, they use one-cell glyphs, because some terminals
-	// draw emoji at one cell and shift the frame.
-	emojiIcons bool
 }
 type surfaceState struct {
 	mentionAutocomplete mentionAutocompleteState
 	streamInfo          streamInfoState
 	markers             streamMarkersState
 	helpExpanded        bool
-	leaderPending       bool // armed space-leader chord
-	pendingClearChat    bool // ctrl+L awaiting confirmation
+	// helpBar is the last help strip drawn, a View memo keyed on all it
+	// shows. It changes with the theme, focus, and size, not with incoming
+	// chat, so a steady frame reuses it; copies of the model share it.
+	helpBar          *helpMemo
+	leaderPending    bool // armed space-leader chord
+	pendingClearChat bool // ctrl+L awaiting confirmation
 }
 
 // tickScheduleState tracks armed repeating timers on a shared heap struct so

@@ -163,7 +163,7 @@ Supported variables:
 | `TWI_THEME_NAME` | No | Active theme: one of the 57 built-in preset names, or `custom` to use the `TWI_THEME_*` hex fields below. Defaults to `claude`. |
 | `TWI_MESSAGE_LAYOUT` | No | Chat message arrangement: `inline` (author and text on one row), `grouped` (author header row with text indented beneath, repeated authors collapsed), or `compact` (no avatars, timestamps, or badges). Defaults to `inline`. |
 | `TWI_BADGE_MODE` | No | Badge rendering beside usernames: `glyph` (single-cell icons), `text` (`[mod]` labels), or `off`. Defaults to `glyph`. |
-| `TWI_HIGHLIGHT_EMOTES` | No | Draw emotes and emoji on a tinted chip background. Defaults to `true`. |
+| `TWI_HIGHLIGHT_EMOTES` | No | Draw emotes on a tinted chip background. Emoji never get a chip. Defaults to `true`. |
 | `TWI_FULL_USERNAME` | No | Append the login when it differs from the display name (`アリス (alice_l)`). Defaults to `false`. |
 | `TWI_SIDEBAR_WIDTH` | No | Channel sidebar width in columns. `0` (default) sizes it from the terminal width. Clamped to 12-40, and further reduced if the terminal cannot spare it. |
 | `TWI_ACTIVITY_WIDTH` | No | Activity column width in columns. `0` (default) sizes it from the terminal width. Clamped to 16-60, and further reduced if the terminal cannot spare it. |

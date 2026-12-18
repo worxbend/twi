@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 // TestStyledTextMatchesLipgloss pins StyledText's direct SGR path to the
@@ -56,6 +57,40 @@ func TestBackgroundHelpersMatchLipgloss(t *testing.T) {
 	for _, count := range []int{0, -1} {
 		if got := BackgroundSpaces(count, "#000000"); got != "" {
 			t.Errorf("BackgroundSpaces(%d, ...) = %q, want empty", count, got)
+		}
+	}
+}
+
+func TestCutEndsAShortenedLabelWithTheEllipsis(t *testing.T) {
+	cases := []struct {
+		in    string
+		cells int
+		want  string
+	}{
+		{"pixelforge", 20, "pixelforge"},
+		{"pixelforge", 10, "pixelforge"},
+		{"pixelforge", 6, "pixel…"},
+		{"mock source ready", 13, "mock source…"},
+		{"Channels · 3", 11, "Channels…"},
+		{"視聴者", 4, "視…"},
+		{"abc", 1, "…"},
+		{"abc", 0, ""},
+	}
+	for _, c := range cases {
+		got := Cut(c.in, c.cells)
+		if got != c.want {
+			t.Errorf("Cut(%q, %d) = %q, want %q", c.in, c.cells, got, c.want)
+		}
+		if termtext.Width(got) > max(c.cells, 0) {
+			t.Errorf("Cut(%q, %d) = %q is wider than %d", c.in, c.cells, got, c.cells)
+		}
+	}
+}
+
+func TestCountPicksTheNounForm(t *testing.T) {
+	for n, want := range map[int]string{0: "0 emotes", 1: "1 emote", 2: "2 emotes", 1284: "1284 emotes"} {
+		if got := Count(n, "emote", "emotes"); got != want {
+			t.Errorf("Count(%d) = %q, want %q", n, got, want)
 		}
 	}
 }

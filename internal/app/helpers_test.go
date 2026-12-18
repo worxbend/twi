@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/livechat"
@@ -37,14 +38,14 @@ func chatArrived(message twitch.ChatMessage) chatClientMessageMsg {
 	return chatClientMessageMsg{message: message, ok: true}
 }
 
-// formatStatusMetrics renders the LIVE/REC telemetry segment of the status
-// bar as one plain string. The status line itself styles statusMetricParts;
-// this projection stays for tests that want the text.
+// formatStatusMetrics is every status bar segment at now as one plain
+// string, space-joined, so a test can ask for a figure without fixing the
+// width the bar is drawn at.
 func formatStatusMetrics(m shellModel, now time.Time, debugRecording bool) string {
-	parts := statusMetricParts(m, now, debugRecording)
-	texts := make([]string, 0, len(parts))
-	for _, part := range parts {
-		texts = append(texts, part.Text)
+	segments := chrome.StatusSegments(statusSnapshotAt(m, now, debugRecording), tokens(m))
+	texts := make([]string, 0, len(segments))
+	for _, segment := range segments {
+		texts = append(texts, segment.Text())
 	}
 	return strings.Join(texts, " ")
 }

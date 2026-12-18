@@ -16,13 +16,13 @@ func TestTabBarShowsConfiguredUsernameAndActiveChat(t *testing.T) {
 	model := newMockModel("alpha", cfg)
 
 	line := ansi.Strip(tabBarLine(model, 88))
-	if !strings.Contains(line, "@viewer  #alpha") {
+	if !strings.Contains(line, "@viewer · #alpha") {
 		t.Fatalf("tab bar missing username and active chat: %q", line)
 	}
 
 	model.channels.setActive("beta")
 	line = ansi.Strip(tabBarLine(model, 88))
-	if !strings.Contains(line, "@viewer  #beta") {
+	if !strings.Contains(line, "@viewer · #beta") {
 		t.Fatalf("tab bar did not follow active chat: %q", line)
 	}
 }
@@ -49,12 +49,10 @@ func TestTabBarKeepsExactWidthAndUnicodeContextAtNarrowWidth(t *testing.T) {
 	if got := lipgloss.Width(line); got != width {
 		t.Fatalf("tab bar width = %d, want %d: %q", got, width, line)
 	}
-	if !strings.Contains(line, "*1:Chat") {
-		if !strings.Contains(line, "*1") {
-			t.Fatalf("narrow tab bar lost active tab control: %q", line)
-		}
+	if !strings.HasPrefix(line, " 1 ") {
+		t.Fatalf("narrow tab bar lost active tab control: %q", line)
 	}
-	if !strings.Contains(line, "@視聴者  #配信") {
+	if !strings.Contains(line, "@視聴者 · #配信") {
 		t.Fatalf("narrow tab bar lost Unicode identity context: %q", line)
 	}
 }
@@ -65,7 +63,7 @@ func TestTabBarPrioritizesActiveChatAtVeryNarrowWidths(t *testing.T) {
 	model := newMockModel("example", cfg)
 
 	line := ansi.Strip(tabBarLine(model, 15))
-	if !strings.Contains(line, "*1") || !strings.Contains(line, "#example") {
+	if !strings.HasPrefix(line, " 1 ") || !strings.Contains(line, "#example") {
 		t.Fatalf("very narrow tab bar missing active tab or chat: %q", line)
 	}
 	if strings.Contains(line, "long_viewer_name") {

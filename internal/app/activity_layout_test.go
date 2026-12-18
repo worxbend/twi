@@ -1,12 +1,16 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/termtext"
+	"github.com/worxbend/twi/internal/twitch"
 )
 
 func TestActivityLogColumnAppearsAboveMinWidthAndRenders(t *testing.T) {
@@ -114,5 +118,45 @@ func TestSidePanesNeverStarveChatBelowFloor(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestActivityColumnCollapsesRunsOnlyInTheView drives the column through
+// Update. The five #pixelforge joins the screenshot scene seeds draw as one
+// row and three leaves as another, while the title still counts every entry
+// the log holds. Rows from #pixelforge, the channel chat shows, carry no
+// tag; a cheer from #synthwave carries a cut tag.
+func TestActivityColumnCollapsesRunsOnlyInTheView(t *testing.T) {
+	useUTCLocal(t)
+	h := newScreenshotHarness(t, "claude", "grouped", 160, 30)
+	at := time.Date(2026, 8, 1, 20, 23, 0, 0, time.UTC)
+	for _, login := range []string{"a1", "b2", "c3"} {
+		h.send(chatClientMembershipMsg{ok: true, membership: twitch.MembershipEvent{
+			Type: twitch.MembershipPart, Channel: "pixelforge", Login: login, At: at,
+		}})
+	}
+	h.send(chatClientMessageMsg{ok: true, message: twitch.ChatMessage{
+		ID: "cheer-1", Channel: "synthwave", AuthorLogin: "ada", DisplayName: "ada", Bits: 100,
+		Text: "Cheer100", Timestamp: at, Type: twitch.MessageTypeChat,
+	}})
+
+	width := harnessLayout(h).activityWidth
+	var rows []string
+	for line := range strings.SplitSeq(h.view(), "\n") {
+		if tail := termtext.TakeTail(line, width); strings.HasPrefix(tail, "│") || strings.HasPrefix(tail, "╭") {
+			rows = append(rows, strings.TrimRight(strings.Trim(tail, "│"), " "))
+		}
+	}
+	want := []string{
+		"╭─ ↯ Activity · 12 ──────────────╮",
+		" 20:14 → +5 joined",
+		" 20:19 ♥ chatfan22 followed",
+		" 20:20 ★ raid from synthwave",
+		" 20:21 ◈ nova_dev cheered 500 b…",
+		" 20:23 ← −3 left",
+		" 20:23 ◈ #synthw… ada cheered 1…",
+	}
+	if len(rows) < len(want) || !slices.Equal(rows[:len(want)], want) {
+		t.Fatalf("activity column =\n%s\nwant it to start\n%s", strings.Join(rows, "\n"), strings.Join(want, "\n"))
 	}
 }

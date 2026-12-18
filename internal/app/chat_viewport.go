@@ -91,38 +91,36 @@ func (v *chatViewport) ensure(m shellModel, state *channelState, layout shellLay
 
 // refreshMetaBucket moves the settled projection to the minute newNow
 // without a rebuild. A row keeps its count unless the time text it draws
-// changes width, so most blocks are ruled out from the timestamp alone or
-// from their cached rows, and only the rest render again.
+// changes width and outgrows its row. Only a grouped header draws time text
+// at its own width: the inline clock reserves a fixed width and compact
+// draws none. So most headers are ruled out from the timestamp alone or
+// from their cached rows (render.KeepsRowCount), and only the rest render
+// again.
 func (v *chatViewport) refreshMetaBucket(newNow time.Time) {
 	shift := render.NewMinuteShift(v.metaNow, newNow)
 	v.key.metaBucket, v.metaNow = newNow, newNow
-	if v.state == nil || len(v.settled) == 0 {
+	grouped := display.NormalizeLayoutMode(string(v.paneOpts.Layout)) == display.LayoutGrouped
+	if v.state == nil || len(v.settled) == 0 || !grouped {
 		return
 	}
 	hasAuthorMeta := v.paneOpts.Settings.RendersAuthorMeta()
 	if !hasAuthorMeta && !v.paneOpts.Settings.RendersTimestamp() {
 		return
 	}
-	grouped := display.NormalizeLayoutMode(string(v.paneOpts.Layout)) == display.LayoutGrouped
 	cache := v.paneRowCache()
 	messages := v.state.timeline.messages
+	opts := v.paneOpts
 	for i := range v.settled {
 		block := &v.settled[i]
 		if block.msgIndex < 0 || block.msgIndex >= len(messages) {
 			v.dirty = true
 			return
 		}
-		if grouped && block.continuesGroup {
+		if block.continuesGroup {
 			continue
 		}
 		message := &messages[block.msgIndex]
-		if hasAuthorMeta && v.headerRowCountUnchanged(cache, message, block) {
-			continue
-		}
-		if !hasAuthorMeta && !shift.TimestampWidthChanged(message.Timestamp) {
-			continue
-		}
-		if !hasAuthorMeta && !grouped && inlineRowCountUnchanged(cache, message, block, v.paneOpts.Width, newNow) {
+		if !hasAuthorMeta && !shift.TimestampWidthChanged(message.Timestamp) || v.headerRowCountUnchanged(cache, message, block, &opts) {
 			continue
 		}
 		_, rowLen := v.renderMessage(message, block.continuesGroup)
@@ -154,26 +152,19 @@ func cachedBlockEntry(cache *chatRowCache, msg *twitch.ChatMessage, block *retai
 	return entry, true
 }
 
-// inlineRowCountUnchanged reports whether an inline block's cached rows
-// keep their count with the timestamp drawn at newNow.
-func inlineRowCountUnchanged(cache *chatRowCache, msg *twitch.ChatMessage, block *retainedBlock, width int, newNow time.Time) bool {
-	entry, ok := cachedBlockEntry(cache, msg, block)
-	return ok && render.RowCountUnchangedAcrossMinute(entry.rows, width, msg.Timestamp, newNow)
-}
-
 // headerRowCountUnchanged reports whether a grouped header keeps its cached
-// row count at v.metaNow. Only the header draws the clock. When its author
-// text differs from the cached render only in clock labels of the same
-// widths, it wraps the same, and the next View renders it if it shows.
-func (v *chatViewport) headerRowCountUnchanged(cache *chatRowCache, msg *twitch.ChatMessage, block *retainedBlock) bool {
+// row count at v.metaNow (render.KeepsRowCount): only its clock text
+// changed, and that text either kept its widths or fits on the header's
+// one row. The next View draws its new text if it shows. opts is the
+// pane's options, reused for every header so the loop copies them once.
+func (v *chatViewport) headerRowCountUnchanged(cache *chatRowCache, msg *twitch.ChatMessage, block *retainedBlock, opts *render.Options) bool {
 	entry, ok := cachedBlockEntry(cache, msg, block)
 	if !ok {
 		return false
 	}
-	opts := v.paneOpts
 	opts.ContinuesGroup = block.continuesGroup
-	opts.Meta = authorMetaAt(v.state, v.metaNow, *msg)
-	return entry.meta.sameWidths(authorMetaKeyOf(*msg, opts))
+	opts.Meta = authorMetaAt(v.state, v.metaNow, msg)
+	return render.KeepsRowCount(msg, opts, entry.meta)
 }
 
 func viewportKeyFor(m shellModel, state *channelState, layout shellLayout) viewportKey {

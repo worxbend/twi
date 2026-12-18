@@ -42,7 +42,7 @@ func TestInspectPaneStripsTerminalEscapes(t *testing.T) {
 		},
 	}
 
-	line := widget.InspectRawTagsLine(message.RawTags)
+	line := inspectFieldValue(t, widget.InspectFields(message, message.RawTags, inspectAllFields), "raw tags")
 	for name, seq := range map[string]string{
 		"clear screen":  clearScreen,
 		"cursor move":   moveCursor,
@@ -73,17 +73,31 @@ func TestInspectPaneStripsEscapesFromEveryDiagnosticField(t *testing.T) {
 		Emotes:      []twitch.Emote{{ID: "e" + esc, Name: "Kappa" + esc}},
 	}
 
-	for name, line := range map[string]string{
-		"message": widget.InspectMessageLine(message),
-		"author":  widget.InspectAuthorLine(message),
-		"badges":  widget.InspectBadgesLine(message.Badges),
-		"reply":   widget.InspectReplyLine(message.Reply),
-		"emotes":  widget.InspectEmotesLine(message.Emotes),
-	} {
-		if strings.Contains(line, "\x1b") {
-			t.Errorf("inspect %s line leaked an escape: %q", name, line)
+	fields := widget.InspectFields(message, nil, inspectAllFields)
+	for _, name := range []string{"message", "author", "badges", "reply", "emotes"} {
+		inspectFieldValue(t, fields, name)
+	}
+	for _, field := range fields {
+		if strings.Contains(field.Key+field.Value, "\x1b") {
+			t.Errorf("inspect %s field leaked an escape: %q", field.Key, field.Value)
 		}
 	}
+}
+
+// inspectAllFields is a row limit no inspected message reaches.
+const inspectAllFields = 99
+
+// inspectFieldValue is the value of the field named key, failing the test
+// when fields has none.
+func inspectFieldValue(t *testing.T, fields []widget.Field, key string) string {
+	t.Helper()
+	for _, field := range fields {
+		if field.Key == key {
+			return field.Value
+		}
+	}
+	t.Fatalf("inspect fields %q have no %q field", fields, key)
+	return ""
 }
 
 func inspectFixtureMessage() (twitch.ChatMessage, string, []string) {
@@ -135,17 +149,21 @@ func TestInspectPanelShowsSelectedMessageMetadataAndRedactsDiagnostics(t *testin
 
 	view := h.view()
 	for _, want := range []string{
-		"Inspect: selected message",
 		"id=inspect-1",
-		"author:",
+		" author ",
 		"display=Viewer",
-		"badges: moderator/1(primary) ref=badge:moderator/1",
-		"raw tags:",
+		" badges ",
+		"moderator/1(primary) ref=badge:moderator/1",
+		" raw tags ",
 		clientSecretKey + "=[redacted]",
 	} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("inspect view missing %q:\n%s", want, view)
 		}
+	}
+	// The pane's title already says Inspect; no row inside repeats it.
+	if strings.Contains(view, "Inspect:") {
+		t.Fatalf("inspect view repeats its title inside the pane:\n%s", view)
 	}
 	for _, secret := range secrets {
 		if strings.Contains(view, secret) {

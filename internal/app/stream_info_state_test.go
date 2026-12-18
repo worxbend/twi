@@ -47,12 +47,12 @@ func TestStreamInfoStatusFollowsLoadAndSave(t *testing.T) {
 		want   string
 		absent string
 	}{
-		{name: "first load in flight", drive: func(h *shellHarness) { h.press(keyStreamInfoTab) }, want: "Loading current stream info...", absent: "Title:"},
-		{name: "reload in flight keeps the fields", drive: func(h *shellHarness) { openTab(h); h.press(keyChatTab, keyStreamInfoTab) }, want: "Title: Old title", absent: "Loading"},
-		{name: "save in flight", drive: func(h *shellHarness) { openTab(h); h.press(keySave) }, want: "Stream Info (saving...)"},
-		{name: "save without changes", drive: func(h *shellHarness) { openTab(h); h.run(h.press(keySave)) }, want: "Stream Info: no changes to save"},
-		{name: "esc dismisses a finished save", drive: func(h *shellHarness) { openTab(h); h.run(h.press(keySave)); h.press(keyEsc) }, want: "esc=dismiss", absent: "no changes to save"},
-		{name: "esc keeps a save in flight", drive: func(h *shellHarness) { openTab(h); h.press(keySave, keyEsc) }, want: "Stream Info (saving...)"},
+		{name: "first load in flight", drive: func(h *shellHarness) { h.press(keyStreamInfoTab) }, want: "Loading current stream info...", absent: "Category"},
+		{name: "reload in flight keeps the fields", drive: func(h *shellHarness) { openTab(h); h.press(keyChatTab, keyStreamInfoTab) }, want: "Title     Old title", absent: "Loading"},
+		{name: "save in flight", drive: func(h *shellHarness) { openTab(h); h.press(keySave) }, want: " saving..."},
+		{name: "save without changes", drive: func(h *shellHarness) { openTab(h); h.run(h.press(keySave)) }, want: " no changes to save"},
+		{name: "esc dismisses a finished save", drive: func(h *shellHarness) { openTab(h); h.run(h.press(keySave)); h.press(keyEsc) }, want: "Old title", absent: "no changes to save"},
+		{name: "esc keeps a save in flight", drive: func(h *shellHarness) { openTab(h); h.press(keySave, keyEsc) }, want: " saving..."},
 		{
 			name: "save before the broadcaster is known",
 			drive: func(h *shellHarness) {
@@ -61,7 +61,7 @@ func TestStreamInfoStatusFollowsLoadAndSave(t *testing.T) {
 				loadStreamInfo(&h.m, streamInfoTestChannel)
 				h.press(keySave)
 			},
-			want: "Stream Info: save failed: Cannot save yet",
+			want: " save failed: Cannot save yet",
 		},
 	}
 	for _, tt := range tests {

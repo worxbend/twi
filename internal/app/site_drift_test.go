@@ -211,7 +211,7 @@ func normalizeSiteKeyChord(kbds []string) (string, bool) {
 }
 
 func siteChordIsDocumented(chord string) bool {
-	if _, ok := bindingForKeys(chord); ok {
+	if _, ok := widget.KeyBindingFor(chord); ok {
 		return true
 	}
 	for _, binding := range widget.KeyBindings {

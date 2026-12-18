@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -69,7 +70,7 @@ func handleThemeSettingsKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	}
 	// The page is the list window themeSettingsPageView draws: the terminal
 	// minus the pane border.
-	page := widget.ThemePickerListHeight(max(m.height-2, 1))
+	page := chrome.ThemePickerListHeight(max(m.height-2, 1))
 	if next, ok := widget.StepSelection(msg.String(), m.overlays.themeSettings.selected, len(themeSettingsNames()), page); ok {
 		setThemeSettingsSelection(m, next)
 	}
@@ -129,9 +130,9 @@ func themeSettingsPageView(m shellModel) string {
 }
 
 // themeSettingsLines lays out the page body for the picker's current state;
-// see widget.ThemePickerLines.
+// see chrome.ThemePageLines.
 func themeSettingsLines(m shellModel, width, height int, background string) []string {
-	return widget.ThemePickerLines(widget.ThemePicker{
+	return chrome.ThemePageLines(chrome.ThemePicker{
 		Names:      themeSettingsNames(),
 		Selected:   m.overlays.themeSettings.selected,
 		ActiveName: m.settings.prefs.ThemeName,

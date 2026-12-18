@@ -130,7 +130,7 @@ func TestFullUsernameAppendsLoginOnlyWhenItDiffers(t *testing.T) {
 	}
 }
 
-func TestHighlightEmotesTintsEmoteAndEmojiBackgrounds(t *testing.T) {
+func TestHighlightEmotesTintsEmotesButNotEmoji(t *testing.T) {
 	msg := twitch.ChatMessage{
 		Timestamp:   time.Date(2026, 7, 1, 20, 0, 0, 0, time.Local),
 		DisplayName: "alice",
@@ -155,12 +155,13 @@ func TestHighlightEmotesTintsEmoteAndEmojiBackgrounds(t *testing.T) {
 	if !ok {
 		t.Fatal("rows missing an emoji fragment")
 	}
-	if emote.Style.Background == "" || emojiFragment.Style.Background == "" {
-		t.Fatalf("highlight left backgrounds unset: emote=%q emoji=%q", emote.Style.Background, emojiFragment.Style.Background)
+	if emote.Style.Background == "" {
+		t.Fatal("highlight left the emote background unset")
 	}
-	// Emotes and emoji get distinct tints so the two are still tellable apart.
-	if emote.Style.Background == emojiFragment.Style.Background {
-		t.Fatalf("emote and emoji share background %q, want distinct tints", emote.Style.Background)
+	// An emoji is never drawn on a chip: where the font has no glyph for
+	// it, a chip shows as an empty box.
+	if emojiFragment.Style.Background != "" {
+		t.Fatalf("emoji got highlight background %q, want none", emojiFragment.Style.Background)
 	}
 	// Plain text must stay on the pane background rather than becoming a chip.
 	text, ok := firstKind(rows, FragmentText)

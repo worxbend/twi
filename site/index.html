@@ -87,35 +87,35 @@
     <div class="demo">
       <div class="tw" id="tw" role="img" aria-label="Animated walkthrough of the twi terminal interface: opening a channel from the picker, showing the channel sidebar, opening a second channel, and sending a reply">
         <div class="tw-tabs">
-          <span>*1:Chat</span><span>2:Stream Info</span><span>3:Misc</span>
+          <span class="on">1 Chat</span><span>2 Stream Info</span><span>3 Misc</span>
           <span class="sp" id="twWho">@you</span>
         </div>
         <div class="tw-status" id="twStatus">no channel open</div>
         <div class="tw-body">
           <div class="tw-pane tw-side" id="twSide" hidden>
-            <span class="lbl">📡 Channels · <span id="twSideCount">01</span></span>
+            <span class="lbl">≡ Channels · <span id="twSideCount">1</span></span>
             <div id="twChans"></div>
           </div>
           <div class="tw-pane tw-chat">
-            <span class="lbl">💬 Chat<span id="twChatName"></span></span>
+            <span class="lbl">▤ Chat<span id="twChatName"></span></span>
             <div class="tw-rows" id="twRows"></div>
           </div>
           <div class="tw-pane tw-act">
-            <span class="lbl">⚡ Activity</span>
+            <span class="lbl">↯ Activity · <span id="twActCount">0</span></span>
             <div id="twAct"></div>
           </div>
         </div>
         <div class="tw-overlay" id="twPicker" hidden>
-          <span class="lbl">📡 Open Channel</span>
-          <div id="twPickerHead">Open channel (enter=open, esc=cancel)</div>
+          <span class="lbl">≡ Open Channel</span>
+          <div class="tw-prompt"><span class="ph">❯ channel name</span><span id="twPickerHead"></span></div>
           <div id="twOpts"></div>
         </div>
         <div class="tw-composer" id="twComposer">
           <div class="tw-reply" id="twReply" hidden></div>
           <div class="tw-draft"><span id="twDraft"></span><span class="tw-caret" id="twCaret"></span></div>
         </div>
-        <div class="tw-foot"><b>✉ Chat</b> · <span id="twFoot">ready</span></div>
-        <div class="tw-help">ctrl+p | i/esc | jk | space e/c | [] | 1-4/0 | ? | r/K | q quit</div>
+        <div class="tw-foot"><b id="twFootChan">no channel</b> · <span id="twFoot">ready</span></div>
+        <div class="tw-help"><span><b>ctrl+p</b> palette</span><span><b>i/o</b> compose</span><span><b>j/k</b> select</span><span><b>r</b> reply</span><span><b>space e</b> channels</span><span><b>[/]</b> switch</span><span><b>1-4</b> filters</span><span><b>ctrl+e</b> emotes</span><span><b>?</b> help</span><span><b>q</b> quit</span></div>
         <div class="tw-keys" id="twKeys"></div>
       </div>
 
@@ -158,7 +158,7 @@
       <article class="card">
         <span class="ico" aria-hidden="true">🌈</span>
         <h3>Per-user color, everywhere</h3>
-        <p>Each chatter gets a stable hash-derived color that carries into their name, the message surface, and the gutter rail — so you recognize regulars at a glance.</p>
+        <p>Each chatter gets a stable hash-derived color that carries into their name and their message card's accent bar and tint — so you recognize regulars at a glance.</p>
       </article>
       <article class="card">
         <span class="ico" aria-hidden="true">💬</span>
@@ -173,7 +173,7 @@
       <article class="card">
         <span class="ico" aria-hidden="true">⚡</span>
         <h3>Live activity feed</h3>
-        <p>Raids, subs, cheers, follows, and join/leave events land in a dedicated column with per-kind glyphs — noisy reconnect bursts collapse automatically.</p>
+        <p>Raids, subs, cheers, follows, and join/leave events land in a dedicated column with per-kind glyphs — runs of joins and leaves collapse into one muted row, so raids and cheers stand out.</p>
       </article>
       <article class="card">
         <span class="ico" aria-hidden="true">🔐</span>
@@ -215,20 +215,20 @@
       </div>
       <div class="panelbox">
         <figure>
-          <img src="assets/screenshots/chat-grouped.svg" width="1145" height="610" alt="Grouped layout: each author gets a header row with badges and metadata, with their consecutive messages indented beneath">
-          <figcaption><strong>Grouped layout</strong> — one header per author, consecutive messages collapsed underneath, tinted by that user's color. Theme: <code>claude</code>.</figcaption>
+          <img src="assets/screenshots/chat-grouped.svg" width="1145" height="610" alt="Grouped layout: each author's consecutive messages form one card under a header row with badges and metadata, with an accent bar in the author's color over a tinted background">
+          <figcaption><strong>Grouped layout</strong> — one card per author: a header, then their messages, on a bar and tint in that user's color. Theme: <code>claude</code>.</figcaption>
         </figure>
         <figure>
-          <img loading="lazy" src="assets/screenshots/chat-inline.svg" width="1145" height="610" alt="Inline layout: every message on a single row with timestamp, badges, username and text">
-          <figcaption><strong>Inline layout</strong> — the dense classic view, every row self-describing. Theme: <code>tokyo-night</code>.</figcaption>
+          <img loading="lazy" src="assets/screenshots/chat-inline.svg" width="1145" height="610" alt="Inline layout: one row per message with timestamp and text; the first message of an author's run also shows the badge and username">
+          <figcaption><strong>Inline layout</strong> — the dense classic view, the author named once per run. Theme: <code>tokyo-night</code>.</figcaption>
         </figure>
         <figure>
-          <img loading="lazy" src="assets/screenshots/mention-autocomplete.svg" width="1145" height="610" alt="The composer showing an @mention autocomplete strip with candidate usernames and role glyphs">
+          <img loading="lazy" src="assets/screenshots/mention-autocomplete.svg" width="1145" height="610" alt="The composer card with @mention suggestions as chips in its bottom border, each with the chatter's role glyph and the selected one highlighted">
           <figcaption><strong>@mention autocomplete</strong> — candidates come from the live chatter roster, ranked by recency. Theme: <code>catppuccin-mocha</code>.</figcaption>
         </figure>
         <figure>
-          <img loading="lazy" src="assets/screenshots/theme-picker.svg" width="1145" height="610" alt="Full-screen theme picker listing every preset with a swatch strip of its own colors">
-          <figcaption><strong>Theme picker</strong> (<kbd>ctrl+t</kbd>) — every preset with a swatch strip of its own palette, previewed live as you move.</figcaption>
+          <img loading="lazy" src="assets/screenshots/theme-picker.svg" width="1145" height="610" alt="Full-screen theme picker listing every preset with a dark or light tag and a swatch strip of its own colors, beside a preview card of the highlighted theme">
+          <figcaption><strong>Theme picker</strong> (<kbd>ctrl+t</kbd>) — every preset with a swatch strip of its own palette, previewed live as you move and on a sample card beside the list.</figcaption>
         </figure>
       </div>
     </div>
