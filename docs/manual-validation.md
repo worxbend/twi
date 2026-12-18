@@ -195,13 +195,13 @@ IRC and EventSub real suites passed sending/replies/Unicode500, recording,
 exact-ID deletion, FTS and persisted-body redaction, SIGTERM143 and clean capture
 boundaries. EventSub also observed enhanced moderation actor identity. Earlier
 three messages and nine new messages were deleted204; no test messages remain
-from these suites. Private curated reports are in `/tmp/twi-live-eventsub-moderation.json`,
-`/tmp/twi-live-irc-moderation.json`, and `/tmp/twi-live-send-modes.json`.
+from these suites. Private curated reports of the EventSub and IRC moderation
+suites and the send modes were written to local files, which are not kept.
 
 Real EventSub subscriptions recovered after forced socket closure with a capture
-gap and bounded cancellation (`/tmp/twi-live-reconnect-reviewed.json`). Two real
-recorders recovered the same invalid access token with one persisted OAuth
-rotation, validated identity, and clean shutdowns (`/tmp/twi-live-auth-rotation.json`).
+gap and bounded cancellation. Two real recorders recovered the same invalid
+access token with one persisted OAuth rotation, validated identity, and clean
+shutdowns. Their curated reports were also local files that are not kept.
 The rotated credential pair remains in the private named account.
 
 App source-only and explicit-all sends were exercised in a verified standalone

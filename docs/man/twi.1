@@ -161,7 +161,7 @@ app-token delivery: source or all; \-\-auth app sends source when unset
 skip empty records instead of failing them as invalid input
 .TP
 .B \-\-transport \fIstring\fR
-send transport: helix, acknowledged, or explicit irc, unconfirmed (default: helix)
+send transport: helix (acknowledged) or irc (explicit, unconfirmed) (default: helix)
 .SS "twi consume"
 .nf
 twi consume (\-C) \-\-channel name [\-\-last N | \-\-since TIME] [\-\-follow]
@@ -204,7 +204,7 @@ stderr diagnostic format: text or jsonl (default: text)
 maximum command lifetime, not a history lookback
 .TP
 .B \-\-events \fIstring\fR
-messages, or all to add moderation, notice and control records (default: messages)
+messages, or all to add notice, user_notice and moderation records (default: messages)
 .TP
 .B \-\-exit, \-e
 exit at the end of the history snapshot, the default for a history read

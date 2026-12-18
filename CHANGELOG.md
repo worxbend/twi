@@ -245,14 +245,15 @@ report their build revision and `development` unless an explicit version is supp
 - Laying out a chat message takes about half the time and a sixth of the
   allocations, so a resize or theme switch that re-renders the whole
   scrollback finishes sooner. Rendered text is unchanged.
-- Every command's `--help` names each flag's argument, as in
-  `-channel login`, `-config path`, `-since time` or `-reply-to id`, instead
-  of `value` or `string`, and the produce, consume, record and history flags
-  state their rules and exit codes, such as `--rate-limit`: "wait for a send
-  permit, or fail to refuse the record locally (exit 5)". `twi produce
-  --help` starts with the same synopsis as its line in `twi --help`, which
-  now reads `produce (-P) --channel name [--message TEXT | --file PATH]
-  [--dry-run]`. The flags and their behaviour are unchanged.
+- Command `--help` names the argument of every flag that printed `value`,
+  and of many that printed `string`, as in `-channel login`, `-config path`,
+  `-since time` or `-reply-to id`, and the produce, consume, record and
+  history flags state their rules and exit codes, such as `--rate-limit`:
+  "wait for a send permit, or fail to refuse the record locally (exit 5)".
+  `twi produce --help` starts with the same synopsis as its line in
+  `twi --help`, which now reads `produce (-P) --channel name
+  [--message TEXT | --file PATH] [--dry-run]`. The flags and their behaviour
+  are unchanged.
 - [SECURITY.md](SECURITY.md) names the supported versions, the latest
   release and `main`, and a patch-release policy: a vulnerability reachable
   in the latest release gets a patch release of that release.

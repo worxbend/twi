@@ -64,7 +64,7 @@ func addConsumeFlags(fs *flag.FlagSet, o *consumeOptions) {
 	fs.DurationVar(&o.duration, "duration", 0, "maximum command lifetime, not a history lookback")
 	fs.DurationVar(&o.idle, "idle-timeout", 0, "stop after this long without an emitted record; keepalives do not count")
 	fs.BoolVar(&o.allowPartial, "allow-partial", false, "accept known capture gaps with stderr warnings instead of exit 6")
-	fs.StringVar(&o.events, "events", "messages", "messages, or all to add moderation, notice and control records")
+	fs.StringVar(&o.events, "events", "messages", "messages, or all to add notice, user_notice and moderation records")
 	fs.BoolVar(&o.textOnly, "text-only", false, "print message bodies only; needs --format text and --events messages")
 	fs.StringVar((*string)(&o.transport), "transport", string(automation.TransportIRC), "live reader transport: irc or eventsub")
 }

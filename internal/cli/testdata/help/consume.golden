@@ -28,7 +28,7 @@ Usage: twi consume (-C) --channel name [--last N | --since TIME] [--follow]
     	maximum command lifetime, not a history lookback
   -e	exit at the end of the history snapshot, the default for a history read
   -events string
-    	messages, or all to add moderation, notice and control records (default "messages")
+    	messages, or all to add notice, user_notice and moderation records (default "messages")
   -exit
     	exit at the end of the history snapshot, the default for a history read
   -f	keep reading recorded messages after the history snapshot

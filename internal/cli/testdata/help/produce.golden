@@ -58,5 +58,5 @@ Usage: twi produce (-P) --channel name [--message TEXT | --file PATH] [--dry-run
   -t login
     	channel login, # optional; repeatable, duplicates dropped
   -transport string
-    	send transport: helix, acknowledged, or explicit irc, unconfirmed (default "helix")
+    	send transport: helix (acknowledged) or irc (explicit, unconfirmed) (default "helix")
 -- stderr --

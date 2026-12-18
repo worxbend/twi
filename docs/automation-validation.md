@@ -139,8 +139,8 @@ delayed-terminal workload. See [TUI performance](tui-performance.md).
 Final local tests/race, vet, staticcheck, vulnerability scan, module verification,
 idempotent tidy, whitespace checks and the PTY matrix passed.
 
-The final A20 profiling cohort `/tmp/twi-tui-performance-final-module` passed all
-budgets with unchanged source. Its Go-source/module digest is
+The final A20 profiling cohort, written to a local output directory that is not
+kept, passed all budgets with unchanged source. Its Go-source/module digest is
 `803a91335b31614b24891bfc15f5cd7cf3a7baae5a4c40ec2391481f6e1d7c10`.
 
 Hosted [CI](https://github.com/worxbend/twi/actions/runs/38244841851),

@@ -283,11 +283,13 @@ The CLI reference [cli.md](cli.md) and the man page `docs/man/twi.1` are
 generated from every command's `--help`, so a flag or usage change also needs
 `go test ./internal/cli -run 'TestHelpGolden|TestCLIReference' -update`.
 `TestCLIReference` fails while either file is stale, and
-`TestCLIReferenceCoversEveryCommand` fails for a command without a help pin
-in `internal/cli/commands_test.go`. The man page's EXIT STATUS comes from the
-exit code table in [automation.md](automation.md), and its ENVIRONMENT from
-the config settings. Check it with `groff -man -ww -z docs/man/twi.1` and
-`man -l docs/man/twi.1`. The release ships it beside the binaries.
+`TestCLIReferenceCoversEveryCommand` fails for a top-level command, or a
+subcommand its synopsis lists with its own `--help` (such as
+`history status`), without a help pin in `internal/cli/commands_test.go`.
+The man page's EXIT STATUS comes from the exit code table in
+[automation.md](automation.md), and its ENVIRONMENT from the config settings.
+Check it with `groff -man -ww -z docs/man/twi.1` and `man -l docs/man/twi.1`.
+The release ships it beside the binaries.
 
 Contract and boundary coverage:
 

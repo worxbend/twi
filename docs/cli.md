@@ -94,7 +94,7 @@ twi produce (-P) --channel name [--message TEXT | --file PATH] [--dry-run]
 | `--sender` | login |  | app-token sender login; required by --auth app |
 | `--shared-chat` | string |  | app-token delivery: source or all; --auth app sends source when unset |
 | `--skip-empty` |  |  | skip empty records instead of failing them as invalid input |
-| `--transport` | string | `helix` | send transport: helix, acknowledged, or explicit irc, unconfirmed |
+| `--transport` | string | `helix` | send transport: helix (acknowledged) or irc (explicit, unconfirmed) |
 
 ## twi consume
 
@@ -117,7 +117,7 @@ twi consume (-C) --channel name [--last N | --since TIME] [--follow]
 | `--cursor-file` | path |  | resume from and checkpoint to this path; first use needs a start selector |
 | `--diagnostic-format` | string | `text` | stderr diagnostic format: text or jsonl |
 | `--duration` | duration |  | maximum command lifetime, not a history lookback |
-| `--events` | string | `messages` | messages, or all to add moderation, notice and control records |
+| `--events` | string | `messages` | messages, or all to add notice, user_notice and moderation records |
 | `--exit`, `-e` |  |  | exit at the end of the history snapshot, the default for a history read |
 | `--follow`, `-f` |  |  | keep reading recorded messages after the history snapshot |
 | `--format` | string | `jsonl` | stdout format: jsonl or text, whatever the terminal |

@@ -221,13 +221,30 @@ func TestCLIReference(t *testing.T) {
 	goldentest.Assert(t, cliManPath, renderCLIMan(t, cmds))
 }
 
-// TestCLIReferenceCoversEveryCommand fails when a command table row has no
-// reference section, so a new command cannot ship undocumented.
+// TestCLIReferenceCoversEveryCommand fails when a command table row, or a
+// subcommand its synopsis lists (history's status|prune|..., config's
+// show|path, profile's list|show|set) whose --help exits 0, has no help pin,
+// so neither can ship without a reference section. Listed words without their
+// own help, such as completion's shells and account's verbs, need none.
 func TestCLIReferenceCoversEveryCommand(t *testing.T) {
 	t.Parallel()
+	pages := cliDocPages()
+	pinned := func(line ...string) bool {
+		return slices.ContainsFunc(pages, func(page []string) bool { return slices.Equal(page, line) })
+	}
 	for _, row := range commands() {
-		if !slices.ContainsFunc(cliDocPages(), func(line []string) bool { return line[0] == row.names[0] }) {
-			t.Errorf("command %q has no help pin, so docs/cli.md does not document it", row.names[0])
+		name := row.names[0]
+		if !pinned(name) {
+			t.Errorf("command %q has no help pin, so docs/cli.md does not document it", name)
+		}
+		fields := strings.Fields(row.synopsis)
+		if len(fields) < 2 || !strings.Contains(fields[1], "|") {
+			continue
+		}
+		for sub := range strings.SplitSeq(fields[1], "|") {
+			if runCLI(t, newTestRunner(t), name, sub, "--help").code == int(exitOK) && !pinned(name, sub) {
+				t.Errorf("subcommand %q has no help pin, so docs/cli.md does not document it", name+" "+sub)
+			}
 		}
 	}
 }

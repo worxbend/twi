@@ -60,7 +60,7 @@ type producerOptions struct {
 
 func addProducerFlags(fs *flag.FlagSet, o *producerOptions) {
 	dataflags.AddFlags(fs, &o.dataOptions, false)
-	fs.StringVar((*string)(&o.transport), "transport", string(automation.TransportHelix), "send transport: helix, acknowledged, or explicit irc, unconfirmed")
+	fs.StringVar((*string)(&o.transport), "transport", string(automation.TransportHelix), "send transport: helix (acknowledged) or irc (explicit, unconfirmed)")
 	fs.StringVar((*string)(&o.authMode), "auth", string(automation.AuthorizationUser), "authorization: user token, or app token with --sender over Helix")
 	fs.StringVar(&o.senderLogin, "sender", "", "app-token sender `login`; required by --auth app")
 	fs.StringVar((*string)(&o.sharedChat), "shared-chat", "", "app-token delivery: source or all; --auth app sends source when unset")
