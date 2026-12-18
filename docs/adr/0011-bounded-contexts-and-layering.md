@@ -247,7 +247,7 @@ uax29 (`github.com/clipperhouse/uax29/v2`), x/sys, x/sync and x/term
 | `termtext` | none | x/ansi (cell width and grapheme segmentation only) | everything internal, every other UI or adapter library |
 | `privatefs` | none | x/sys | everything internal |
 | `automation` | none | none | everything internal |
-| `twitch` | none | none | `auth` (after T-120), any adapter, `net`, `net/http`, `encoding/json`, gempir |
+| `twitch` | none | none | `auth` (after T-120), any adapter, `net`, `net/http`, `encoding/json/...` (v1, json/v2 and jsontext), gempir |
 | `auth` | `secret`, `textsafe`, `twitch/jsonbody` | none | UI, L2, L5 |
 | `chatservice` | `twitch`, `auth` (identity values, T-120) | none | UI, `livechat`, `capture`, `history`, adapters |
 | `livechat` | `twitch`, `auth` (identity values, T-120), `chatservice`, `history` (ports only), `automation`, `secret`, `debuglog` (Logger, declared exception as for `app`) | none | `app`, `render`, `theme`, `animation`, `charm.land/*`, `history/sqlite`, `twitch/irc\|helix\|eventsub` |

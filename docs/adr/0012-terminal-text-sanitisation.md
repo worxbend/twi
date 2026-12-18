@@ -69,6 +69,14 @@ Application, history, output and UI code may rely on it. They must not add
 their own sanitisation for adapter-produced text; the adapter is the
 boundary.
 
+Untrusted Twitch JSON (Helix, EventSub and the OAuth endpoints) stays on the
+`encoding/json` v1 API, which decodes leniently (case-insensitive member
+names, the last of repeated names, invalid UTF-8 as U+FFFD) before the
+adapter sanitises the result, because `encoding/json/v2` rejects repeated
+names and invalid UTF-8 by default, and a Twitch payload twi does not control
+would then become a dropped message or a failed request where sanitising
+already makes it safe.
+
 ### The render strip stays as defence in depth
 
 `render.fragmentFallbackText` keeps calling `textsafe.Display`. It also covers

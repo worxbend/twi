@@ -27,7 +27,8 @@ This document describes the configuration model for `twi`. The implemented parse
   the restrictive credential-file fallback. Non-Unix builds keep saved
   credentials disabled and users should use environment variables or a private
   flat config file.
-- Nested TOML tables are not implemented yet; keep config files flat.
+- The config file is a flat subset of TOML: no nested tables, dotted keys or
+  multi-line arrays. [File Syntax](#file-syntax) lists exactly what it reads.
 
 ## Precedence
 
@@ -237,6 +238,41 @@ to the default. A custom theme color that is not a hex color (`#rgb` or
   modes on its `feature modes` line.
 - The other subcommands load the config without printing these warnings.
 
+## File Syntax
+
+`config.toml` is read by a small flat parser, not a TOML decoder. It reads
+this subset:
+
+- One `key = value` per line. Blank lines and lines starting with `#` are
+  skipped, and a `#` outside quotes starts a comment that runs to the end of
+  the line.
+- A line starting with `[`, such as `[twitch]`, is a table header and is
+  skipped. The keys under it are read by their flat names, as if it were not
+  there.
+- A value is a double-quoted string, unescaped like a Go string literal
+  (`\"`, `\\`, `\n`; twi writes values this way), a single-quoted string
+  taken as written, or a bare word or number. One pair of surrounding quotes
+  is removed, and a quoted value is always a string, even `"[x]"`.
+- Booleans are `true` or `false`. The pane widths and `scrollback_limit` are
+  whole numbers.
+- `default_channels` takes a comma-separated string (`"alpha,beta"`) or an
+  unquoted array on one line (`["alpha", "beta"]`).
+- An unknown key is ignored, so a config written by a newer twi still loads
+  in an older one.
+
+It does not read:
+
+- Multi-line arrays. A value that opens `[` with no `]` on the same line
+  fails the load with
+  `<file>:<line>: multi-line arrays are not supported; write the list on one line`.
+- Dotted keys, such as `twitch.username = "my_login"`. The line is ignored
+  with a warning, reported like a
+  [setting-value warning](#setting-value-warnings):
+  `<file>:<line>: "twitch.username": nested/dotted keys are not supported; the line is ignored`.
+- Multi-line strings (`"""` or `'''`), inline tables (`{ ... }`) and dates.
+
+A line with no `=` fails the load with `<file>:<line>: expected key = value`.
+
 ## Example Config
 
 This example matches the current flat parser. A richer TOML schema can be added later if needed.
@@ -406,6 +442,7 @@ Current behavior:
 - Load username and OAuth token from env/config and saved credentials on
   supported Unix platforms.
 - Load channel names from `--channel`/`--channels`, `TWI_DEFAULT_CHANNELS`, or config. Channels opened later from `/channels` are session-only and are not written back to config.
+- Save display toggles and theme picker changes made in the TUI to `config.toml`. Runtime UI changes write only the UI keys: `default_channels`, the account keys and every other line stay as the file has them, so a `--channel` flag or an environment value is never written back.
 - Load animation mode.
 - Load avatar mode (`off` or `initials`).
 - Load debug logging controls from config/env/CLI and write redacted JSON debug

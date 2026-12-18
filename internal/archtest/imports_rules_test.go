@@ -67,7 +67,7 @@ var productionRules = []rule{
 	},
 	{
 		pkgs: []string{"internal/twitch"}, transitive: true,
-		denyExternal: []string{"net", "net/http", "encoding/json", "os/exec", "database/sql", "github.com/gempir/..."},
+		denyExternal: []string{"net", "net/http", "encoding/json/...", "os/exec", "database/sql", "github.com/gempir/..."},
 		why: "ADR 0011 L1: render and app are written against this chat model; transport, wire " +
 			"decoding and the twitch/irc|helix|eventsub adapters import it, never the reverse",
 	},

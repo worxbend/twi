@@ -44,9 +44,11 @@ func readConfigFile(path string) ([]byte, fs.FileInfo, error) {
 }
 
 // applyFile applies the config file at path to cfg. A missing file applies
-// nothing. A malformed line fails the load; a value its setting rejects is
-// returned as a Diagnostic instead, and an unrecognized key is ignored, so a
-// config written by a newer twi still loads in an older one.
+// nothing. A malformed line fails the load, and so does an array that does
+// not close on its own line; a value its setting rejects is returned as a
+// Diagnostic instead, and an unrecognized key is ignored, so a config written
+// by a newer twi still loads in an older one. A dotted key is ignored too,
+// with a warning, because the flat parser cannot tell which setting it means.
 func applyFile(cfg *Config, path string) ([]Diagnostic, error) {
 	data, info, err := readConfigFile(path)
 	if err != nil || info == nil {
@@ -71,11 +73,14 @@ func applyFile(cfg *Config, path string) ([]Diagnostic, error) {
 		if line == "" {
 			continue
 		}
-		key, value, ok := strings.Cut(line, "=")
-		if !ok {
-			return nil, fmt.Errorf("%s:%d: expected key = value", RedactDisplayValue(path), lineNo)
+		key, value, err := splitConfigLine(line)
+		if err != nil {
+			return nil, fmt.Errorf("%s:%d: %w", RedactDisplayValue(path), lineNo, err)
 		}
-		key = strings.TrimSpace(key)
+		if strings.Contains(key, ".") {
+			cfg.Warnings = append(cfg.Warnings, dottedKeyWarning(path, lineNo, key))
+			continue
+		}
 		value = trimValue(value)
 		if s, known := settingsByKey[key]; known {
 			if diagnostic, rejected := applySetting(cfg, s, value, fileSource(path, lineNo)); rejected {
@@ -108,6 +113,29 @@ func exposedCredentialFileWarning(path string) string {
 	return "config file " + displayPath + " holds credentials but is readable by group/other; run: chmod 600 " + displayPath
 }
 
+// splitConfigLine splits a "key = value" line, comment already stripped, at
+// its first "=". It rejects a value that opens an array with no closing
+// bracket on the line: the first line of a multi-line TOML array, which the
+// flat parser cannot read.
+func splitConfigLine(line string) (key, value string, err error) {
+	key, value, ok := strings.Cut(line, "=")
+	if !ok {
+		return "", "", errors.New("expected key = value")
+	}
+	if raw := strings.TrimSpace(value); strings.HasPrefix(raw, "[") && !strings.Contains(raw, "]") {
+		return "", "", errors.New("multi-line arrays are not supported; write the list on one line")
+	}
+	return strings.TrimSpace(key), value, nil
+}
+
+// dottedKeyWarning names a dotted key, such as "twitch.username", which the
+// flat parser ignores. The key is quoted so a control byte in it cannot reach
+// the terminal.
+func dottedKeyWarning(path string, line int, key string) string {
+	return fileSource(path, line) + ": " + quote(RedactDisplayValue(key)) +
+		": nested/dotted keys are not supported; the line is ignored"
+}
+
 // stripInlineComment removes a trailing "# ..." comment, but only when the
 // "#" sits outside quotes -- inside a quoted value it is data, so a channel
 // written "#beta" in quotes keeps its hash. Inside double quotes the byte
@@ -133,15 +161,31 @@ func stripInlineComment(line string) string {
 	return line
 }
 
+// trimValue reads a raw value: a quoted one is unquoted, and an unquoted
+// one-line array loses its brackets. Only an unquoted value is an array, so
+// a string written "[x]" -- as quote writes the value [x] -- keeps its
+// brackets.
 func trimValue(value string) string {
 	value = strings.TrimSpace(value)
-	value = trimQuotePair(value)
+	if isQuoted(value) {
+		return trimQuotePair(value)
+	}
 	if inner, ok := strings.CutPrefix(value, "["); ok {
 		if trimmed, ok := strings.CutSuffix(inner, "]"); ok {
 			value = trimmed
 		}
 	}
 	return value
+}
+
+// isQuoted reports whether value is wrapped in one matching pair of single
+// or double quotes.
+func isQuoted(value string) bool {
+	if len(value) < 2 {
+		return false
+	}
+	first, last := value[0], value[len(value)-1]
+	return first == last && (first == '"' || first == '\'')
 }
 
 // trimQuotePair removes one matching pair of surrounding quotes, and only
@@ -151,18 +195,15 @@ func trimValue(value string) string {
 // WriteNonSecretFile round trip; a value that fails to unquote -- say, a
 // hand-written one with a lone backslash -- falls back to the raw strip.
 func trimQuotePair(value string) string {
-	if len(value) >= 2 {
-		first, last := value[0], value[len(value)-1]
-		if first == last && (first == '"' || first == '\'') {
-			if first == '"' {
-				if unquoted, err := strconv.Unquote(value); err == nil {
-					return unquoted
-				}
-			}
-			return value[1 : len(value)-1]
+	if !isQuoted(value) {
+		return value
+	}
+	if value[0] == '"' {
+		if unquoted, err := strconv.Unquote(value); err == nil {
+			return unquoted
 		}
 	}
-	return value
+	return value[1 : len(value)-1]
 }
 
 func splitList(value string) []string {

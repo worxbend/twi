@@ -626,6 +626,19 @@ report their build revision and `development` unless an explicit version is supp
 - An idle `twi consume --follow --cursor-file FILE` no longer rewrites and
   fsyncs its cursor file 10 times a second. It writes the cursor only when
   its position moves.
+- A display toggle or theme picker change in `twi chat` saves only the UI
+  keys to `config.toml`. Before, the save also wrote `default_channels`,
+  `twitch_client_id` and `twitch_username` with the session's values, so a
+  one-off `--channel` or a client ID or login set only in the environment
+  overwrote the file, and an edit made to the file while chat ran was undone.
+- A multi-line array in `config.toml` fails on the line that opens it with
+  "multi-line arrays are not supported; write the list on one line" instead
+  of "expected key = value" on the next. A dotted key such as
+  `twitch.username` is still ignored, now with the warning "nested/dotted
+  keys are not supported".
+- A quoted config value that looks like a list, such as
+  `twitch_username = "[x]"`, keeps its brackets when it is read back. Before,
+  they were stripped, so twi wrote `[x]` and read `x`.
 
 ### Security
 
@@ -702,6 +715,10 @@ report their build revision and `development` unless an explicit version is supp
   local terminal reports its real size, so this mostly concerns programs fed
   untrusted input. It also no longer panics on an escape sequence with more
   than 32 parameters.
+- The saved credential file is read strictly: a repeated member, a member
+  name in another letter case, or invalid UTF-8 makes it malformed. Before,
+  twi loaded the last of two access tokens, or a hand-edited
+  `"Access_Token"` as the token. Files twi writes are unaffected.
 
 ### Changed
 

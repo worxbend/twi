@@ -75,3 +75,24 @@ func TestParseCredentialFileRejectsUnsupportedFormatAndUnknownFields(t *testing.
 		t.Fatal("ParseCredentialFile updated_at error leaked raw value")
 	}
 }
+
+// The credential file is twi's own output, so a file twi would not write is
+// malformed. encoding/json v1 read a repeated member as its last copy and
+// matched names case-insensitively, so a file holding two access tokens, or
+// an "Access_Token" a hand edit left behind, loaded one of them silently.
+func TestParseCredentialFileRejectsDuplicateAndCaseVariantMembers(t *testing.T) {
+	for name, data := range map[string]string{
+		"duplicate token":      `{"version":1,"twitch":{"access_token":"oauth:first-secret","access_token":"oauth:second-secret"}}`,
+		"duplicate version":    `{"version":1,"version":1,"twitch":{}}`,
+		"case-variant token":   `{"version":1,"twitch":{"Access_Token":"oauth:variant-secret"}}`,
+		"case-variant version": `{"VERSION":1,"twitch":{}}`,
+		"invalid UTF-8":        "{\"version\":1,\"twitch\":{\"login\":\"viewer\xff\"}}",
+	} {
+		_, err := ParseCredentialFile([]byte(data))
+		if !errors.Is(err, ErrMalformedCredentialFile) {
+			t.Errorf("%s: ParseCredentialFile error = %v, want ErrMalformedCredentialFile", name, err)
+		} else if strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s: ParseCredentialFile error leaked a value: %v", name, err)
+		}
+	}
+}

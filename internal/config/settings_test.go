@@ -36,6 +36,25 @@ func TestSettingsTableIsWellFormed(t *testing.T) {
 	}
 }
 
+// TestUIPreferenceSettingsAreThePersistedUIRows keeps the uiPreference marks
+// on exactly the persisted settings whose value lives in UIPreferences. A
+// preference save formats them from a Config holding nothing but the
+// preferences, so a marked setting stored elsewhere would be written blank,
+// and a persisted UI setting left unmarked would never be saved.
+func TestUIPreferenceSettingsAreThePersistedUIRows(t *testing.T) {
+	for _, s := range settings {
+		var cfg Config
+		if err := s.apply(&cfg, sampleValueFor(s.key)); err != nil {
+			t.Fatalf("%s: apply: %v", s.key, err)
+		}
+		inUI := cfg.UI != UIPreferences{}
+		if want := s.persisted && inUI; s.uiPreference != want {
+			t.Errorf("setting %q: uiPreference = %t, want %t (persisted %t, sets UIPreferences %t)",
+				s.key, s.uiPreference, want, s.persisted, inUI)
+		}
+	}
+}
+
 // TestSettingsEnvNamesFollowConvention documents that the environment
 // variable for a setting is its key uppercased behind a TWI_ prefix, and
 // names the one setting that predates the convention.

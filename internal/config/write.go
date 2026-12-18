@@ -25,26 +25,35 @@ const (
 // unchanged, but this function never creates or updates token, refresh-token,
 // or client-secret keys.
 func WriteNonSecretFile(path string, cfg Config) error {
-	if strings.TrimSpace(path) == "" {
-		return errors.New("config path is required")
-	}
-	// The values and their order both come from the settings table, so a
-	// setting cannot end up in one and be missing from the other -- which,
-	// with the two written out separately, silently dropped it from the
-	// file.
+	order, updates := persistedValues(cfg, func(setting) bool { return true })
+	return writeFlatConfigUpdates(path, order, updates)
+}
+
+// persistedValues returns the keys of the persisted settings keep selects,
+// in settings order, and the file value of each in cfg. The values and their
+// order both come from the settings table, so a setting cannot end up in one
+// and be missing from the other -- which, with the two written out
+// separately, silently dropped it from the file.
+func persistedValues(cfg Config, keep func(setting) bool) ([]string, map[string]string) {
 	order := make([]string, 0, len(settings))
 	updates := make(map[string]string, len(settings))
 	for _, s := range settings {
-		if !s.persisted {
+		if !s.persisted || !keep(s) {
 			continue
 		}
 		order = append(order, s.key)
 		updates[s.key] = s.format(cfg)
 	}
-	return writeFlatConfigUpdates(path, order, updates)
+	return order, updates
 }
 
+// writeFlatConfigUpdates rewrites the line of each key in updates and
+// appends, in order, the keys the file does not have yet. Every other line
+// stays as the file has it.
 func writeFlatConfigUpdates(path string, order []string, updates map[string]string) error {
+	if strings.TrimSpace(path) == "" {
+		return errors.New("config path is required")
+	}
 	policy := privatefs.CredentialPolicy()
 	existing, err := readExistingConfig(path, policy)
 	if err != nil {

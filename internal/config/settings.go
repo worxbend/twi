@@ -41,6 +41,9 @@ type setting struct {
 	// the debug and pane-size settings, which are deliberately not written
 	// back by the starter config.
 	persisted bool
+	// uiPreference marks the persisted settings that map into UIPreferences:
+	// the only keys a runtime UI change writes back to config.toml.
+	uiPreference bool
 	// oneOf limits the setting to a fixed vocabulary, which Validate checks.
 	// It is nil for free-form settings.
 	oneOf *choices
@@ -78,32 +81,32 @@ var settings = []setting{
 		func(c *Config, v string) error { c.Chat.DefaultChannels = splitList(v); return nil },
 		func(c Config) string { return quote(strings.Join(normalizeChannels(c.Chat.DefaultChannels), ",")) },
 		persisted()),
-	boolSetting("enable_mouse", func(c *Config) *bool { return &c.UI.EnableMouse }, persisted()),
+	boolSetting("enable_mouse", func(c *Config) *bool { return &c.UI.EnableMouse }, persisted(), uiPreference()),
 	modeSetting("avatar_mode", func(c *Config) *AvatarMode { return &c.UI.AvatarMode },
-		choices{allowed: fixedChoices(AvatarModes)}),
+		choices{allowed: fixedChoices(AvatarModes)}, uiPreference()),
 	modeSetting("animation_mode", func(c *Config) *display.MotionMode { return &c.UI.AnimationMode },
-		choices{allowed: fixedChoices(display.MotionModes)}),
+		choices{allowed: fixedChoices(display.MotionModes)}, uiPreference()),
 	modeSetting("theme_name", func(c *Config) *string { return &c.UI.ThemeName },
-		choices{allowed: passedThemeNames, blankOK: true}),
-	stringSetting("theme_background", func(c *Config) *string { return &c.UI.ThemeCustom.Background }, persisted()),
-	stringSetting("theme_foreground", func(c *Config) *string { return &c.UI.ThemeCustom.Foreground }, persisted()),
-	stringSetting("theme_accent", func(c *Config) *string { return &c.UI.ThemeCustom.Accent }, persisted()),
-	stringSetting("theme_muted", func(c *Config) *string { return &c.UI.ThemeCustom.Muted }, persisted()),
-	stringSetting("theme_border", func(c *Config) *string { return &c.UI.ThemeCustom.Border }, persisted()),
-	stringSetting("theme_surface", func(c *Config) *string { return &c.UI.ThemeCustom.Surface }, persisted()),
-	stringSetting("theme_warning", func(c *Config) *string { return &c.UI.ThemeCustom.Warning }, persisted()),
-	stringSetting("theme_error", func(c *Config) *string { return &c.UI.ThemeCustom.Error }, persisted()),
-	stringSetting("theme_success", func(c *Config) *string { return &c.UI.ThemeCustom.Success }, persisted()),
+		choices{allowed: passedThemeNames, blankOK: true}, uiPreference()),
+	stringSetting("theme_background", func(c *Config) *string { return &c.UI.ThemeCustom.Background }, persisted(), uiPreference()),
+	stringSetting("theme_foreground", func(c *Config) *string { return &c.UI.ThemeCustom.Foreground }, persisted(), uiPreference()),
+	stringSetting("theme_accent", func(c *Config) *string { return &c.UI.ThemeCustom.Accent }, persisted(), uiPreference()),
+	stringSetting("theme_muted", func(c *Config) *string { return &c.UI.ThemeCustom.Muted }, persisted(), uiPreference()),
+	stringSetting("theme_border", func(c *Config) *string { return &c.UI.ThemeCustom.Border }, persisted(), uiPreference()),
+	stringSetting("theme_surface", func(c *Config) *string { return &c.UI.ThemeCustom.Surface }, persisted(), uiPreference()),
+	stringSetting("theme_warning", func(c *Config) *string { return &c.UI.ThemeCustom.Warning }, persisted(), uiPreference()),
+	stringSetting("theme_error", func(c *Config) *string { return &c.UI.ThemeCustom.Error }, persisted(), uiPreference()),
+	stringSetting("theme_success", func(c *Config) *string { return &c.UI.ThemeCustom.Success }, persisted(), uiPreference()),
 	modeSetting("stream_status_mode", func(c *Config) *StreamStatusMode { return &c.UI.StreamStatusMode },
-		choices{allowed: fixedChoices(StreamStatusModes)}),
+		choices{allowed: fixedChoices(StreamStatusModes)}, uiPreference()),
 	modeSetting("emote_autocomplete_mode", func(c *Config) *EmoteAutocompleteMode { return &c.UI.EmoteAutocompleteMode },
-		choices{allowed: fixedChoices(EmoteAutocompleteModes)}),
+		choices{allowed: fixedChoices(EmoteAutocompleteModes)}, uiPreference()),
 	modeSetting("message_layout", func(c *Config) *display.LayoutMode { return &c.UI.MessageLayout },
-		choices{allowed: fixedChoices(display.LayoutModes)}),
+		choices{allowed: fixedChoices(display.LayoutModes)}, uiPreference()),
 	modeSetting("badge_mode", func(c *Config) *display.BadgeMode { return &c.UI.BadgeMode },
-		choices{allowed: fixedChoices(display.BadgeModes)}),
-	boolSetting("highlight_emotes", func(c *Config) *bool { return &c.UI.HighlightEmotes }, persisted()),
-	boolSetting("full_username", func(c *Config) *bool { return &c.UI.FullUsername }, persisted()),
+		choices{allowed: fixedChoices(display.BadgeModes)}, uiPreference()),
+	boolSetting("highlight_emotes", func(c *Config) *bool { return &c.UI.HighlightEmotes }, persisted(), uiPreference()),
+	boolSetting("full_username", func(c *Config) *bool { return &c.UI.FullUsername }, persisted(), uiPreference()),
 	intSetting("sidebar_width", func(c *Config) *int { return &c.UI.SidebarWidth }, asWritten),
 	intSetting("activity_width", func(c *Config) *int { return &c.UI.ActivityWidth }, asWritten),
 	intSetting("scrollback_limit", func(c *Config) *int { return &c.Chat.ScrollbackLimit }, scrollbackOrDefault),
@@ -124,6 +127,12 @@ func envName(name string) settingOption {
 // persisted marks a setting the config writer keeps in config.toml.
 func persisted() settingOption {
 	return func(s *setting) { s.persisted = true }
+}
+
+// uiPreference marks a persisted setting that maps into UIPreferences, so a
+// runtime UI change writes it back.
+func uiPreference() settingOption {
+	return func(s *setting) { s.uiPreference = true }
 }
 
 // displayedAs replaces format in `twi config show`, for a value that can

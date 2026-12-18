@@ -109,6 +109,64 @@ func TestTrimValueRemovesOneQuotePairOnly(t *testing.T) {
 	}
 }
 
+// A value read back from the file is the value quote wrote. trimValue used
+// to strip the brackets of "[x]" after unquoting it, so a value that looked
+// like a list lost them on every rewrite.
+func TestQuotedValueRoundTripsThroughCommentStripAndTrim(t *testing.T) {
+	for _, value := range []string{"[x]", "[", "x]", "a#b", `a\"b`} {
+		if got := trimValue(stripInlineComment(quote(value))); got != value {
+			t.Errorf("trimValue(stripInlineComment(quote(%q))) = %q", value, got)
+		}
+	}
+}
+
+// A multi-line TOML array used to fail on its second line with "expected
+// key = value", which does not say what is wrong.
+func TestLoadRejectsMultiLineArray(t *testing.T) {
+	for name, content := range map[string]string{
+		"open bracket":     "theme_name = \"nord\"\ndefault_channels = [\n  \"alpha\",\n  \"beta\",\n]\n",
+		"first item":       "theme_name = \"nord\"\ndefault_channels = [\"alpha\",\n  \"beta\"]\n",
+		"trailing comment": "theme_name = \"nord\"\ndefault_channels = [ # channels\n  \"alpha\"]\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.toml")
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := Load(nil, Overrides{ConfigPath: path})
+			want := path + ":2: multi-line arrays are not supported; write the list on one line"
+			if err == nil || err.Error() != want {
+				t.Fatalf("Load error = %v, want %q", err, want)
+			}
+		})
+	}
+}
+
+// The flat parser has no tables, so it cannot tell which setting a dotted
+// key means. It ignores the line, as it does an unknown key, but warns.
+func TestLoadWarnsAboutAndIgnoresDottedKeys(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	content := "theme_name = \"nord\"\ntwitch.username = \"nested_user\"\nui.theme_name = \"gruvbox\"\nfuture_setting = \"kept quiet\"\n"
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(nil, Overrides{ConfigPath: path})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.Twitch.Username != "" || cfg.UI.ThemeName != "nord" {
+		t.Fatalf("username %q, theme %q; want the dotted keys ignored", cfg.Twitch.Username, cfg.UI.ThemeName)
+	}
+	want := []string{
+		path + `:2: "twitch.username": nested/dotted keys are not supported; the line is ignored`,
+		path + `:3: "ui.theme_name": nested/dotted keys are not supported; the line is ignored`,
+	}
+	if !slices.Equal(cfg.Warnings, want) {
+		t.Fatalf("Warnings = %q, want %q", cfg.Warnings, want)
+	}
+}
+
 // Regression: quote writes values with strconv.Quote, so a value containing an
 // escaped quote before a "#" lands in the file as `"a\" # still value"`. The
 // inline-comment stripper used to close the quote at the escaped `\"` and cut

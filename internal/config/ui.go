@@ -143,33 +143,23 @@ func (c Config) Identity() SessionIdentity {
 	return SessionIdentity{Login: c.Twitch.Username, Channels: slices.Clone(c.Chat.DefaultChannels)}
 }
 
-// PreferencesFile saves UI preferences to the config file at Config.Path. It
-// rewrites the other persisted settings with the values the Config held, as
-// WriteNonSecretFile does for a whole Config, but keeps no credential.
+// PreferencesFile saves UI preferences to the config file at Config.Path.
+// A save rewrites only the UI preference keys. Every other line, channels,
+// account and credentials included, stays as the file has it, so a one-off
+// --channel, an environment-only value or an edit made to the file since
+// the config was loaded is never overwritten.
 type PreferencesFile struct {
-	base Config
+	path string
 }
 
 // PreferencesFile returns the file c's UI preferences are saved to.
 func (c Config) PreferencesFile() PreferencesFile {
-	chat := c.Chat
-	chat.DefaultChannels = slices.Clone(c.Chat.DefaultChannels)
-	return PreferencesFile{base: Config{
-		Path: c.Path,
-		Twitch: TwitchConfig{
-			Username:    c.Twitch.Username,
-			ClientID:    c.Twitch.ClientID,
-			RedirectURL: c.Twitch.RedirectURL,
-		},
-		Chat:  chat,
-		UI:    c.UI,
-		Debug: c.Debug,
-	}}
+	return PreferencesFile{path: c.Path}
 }
 
-// Save writes prefs to the file with the other settings unchanged.
+// Save writes prefs to the file's UI preference keys and leaves every other
+// line unchanged.
 func (f PreferencesFile) Save(prefs UIPreferences) error {
-	cfg := f.base
-	cfg.UI = prefs
-	return WriteNonSecretFile(cfg.Path, cfg)
+	order, updates := persistedValues(Config{UI: prefs}, func(s setting) bool { return s.uiPreference })
+	return writeFlatConfigUpdates(f.path, order, updates)
 }

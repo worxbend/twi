@@ -1,11 +1,9 @@
 package storage
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
+	jsonv2 "encoding/json/v2"
 	"fmt"
-	"io"
 	"strings"
 	"time"
 
@@ -27,17 +25,14 @@ func MarshalCredentialFile(record auth.SavedCredential) ([]byte, error) {
 }
 
 // ParseCredentialFile decodes the fallback credential file format without
-// exposing token values in errors.
+// exposing token values in errors. twi writes the file itself, so it is
+// read strictly with encoding/json/v2: exactly one JSON value in valid UTF-8,
+// member names matched exactly, and a duplicate, case-variant or unknown
+// member rejected as malformed rather than silently picked or dropped.
 func ParseCredentialFile(data []byte) (auth.SavedCredential, error) {
 	var file credentialFileRecord
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&file); err != nil {
+	if err := jsonv2.Unmarshal(data, &file, jsonv2.RejectUnknownMembers(true)); err != nil {
 		return auth.SavedCredential{}, fmt.Errorf("%w: invalid JSON", ErrMalformedCredentialFile)
-	}
-	var extra json.RawMessage
-	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-		return auth.SavedCredential{}, fmt.Errorf("%w: trailing data", ErrMalformedCredentialFile)
 	}
 	if file.Version != CredentialFileRecordVersion {
 		return auth.SavedCredential{}, fmt.Errorf("%w: %d", ErrUnsupportedCredentialFileFormat, file.Version)

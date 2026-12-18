@@ -308,6 +308,19 @@ func TestImportsRuleUnicodeLibraries(t *testing.T) {
 	}
 }
 
+// TestImportsRuleTwitchDeniesEveryJSONPackage pins the twitch row's JSON
+// denial to the whole encoding/json tree: v1, json/v2 and jsontext. Wire
+// decoding belongs to the adapters.
+func TestImportsRuleTwitchDeniesEveryJSONPackage(t *testing.T) {
+	t.Parallel()
+	for _, imp := range []string{"encoding/json", "encoding/json/v2", "encoding/json/jsontext"} {
+		found := checkProduction(moduleGraph{"internal/twitch": {imp}}, productionRules)
+		if len(found) == 0 {
+			t.Errorf("internal/twitch -> %s passed; the twitch row denies every encoding/json package", imp)
+		}
+	}
+}
+
 // moduleGraph maps a module package to its sorted direct imports. Module
 // paths are module-relative; stdlib and third-party paths are unchanged.
 type moduleGraph map[string][]string
