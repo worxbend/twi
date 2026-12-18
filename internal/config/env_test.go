@@ -11,6 +11,7 @@ import (
 
 func TestLoadAcceptsTwitchDotenvAliases(t *testing.T) {
 	cfg, err := LoadEnvOnly([]string{
+		"HOME=/home/tester",
 		"XDG_CONFIG_HOME=/xdg",
 		"TWITCH_USERNAME=alias_user",
 		"TWITCH_ACCESS_TOKEN=plain-access-token",
@@ -45,6 +46,7 @@ func TestLoadAcceptsTwitchDotenvAliases(t *testing.T) {
 
 func TestCanonicalEnvOverridesTwitchDotenvAliases(t *testing.T) {
 	cfg, err := LoadEnvOnly([]string{
+		"HOME=/home/tester",
 		"XDG_CONFIG_HOME=/xdg",
 		"TWITCH_USERNAME=alias_user",
 		"TWITCH_ACCESS_TOKEN=alias-token",

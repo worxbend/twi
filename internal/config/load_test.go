@@ -54,7 +54,7 @@ func TestLoadPrecedence(t *testing.T) {
 }
 
 func TestLoadMouseFeatureFromEnvAndConfigShow(t *testing.T) {
-	cfg, err := LoadEnvOnly([]string{"XDG_CONFIG_HOME=/xdg", "TWI_ENABLE_MOUSE=false"}, Overrides{})
+	cfg, err := LoadEnvOnly([]string{"HOME=/home/tester", "XDG_CONFIG_HOME=/xdg", "TWI_ENABLE_MOUSE=false"}, Overrides{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"testing"
 	"time"
@@ -31,18 +32,28 @@ func TestMain(m *testing.M) {
 
 // TestScripts runs testdata/script/*.txtar: offline CLI contracts (exit
 // statuses, receipts, help, config paths, history reads) written as the
-// commands a user or a supervisor types. Each script gets fresh XDG
-// directories under $WORK and none of the TWI_* or TWITCH_* variables, so
-// no script reads local config or credentials, and none reaches the
-// network; doctor, which probes Twitch, has no script.
+// commands a user or a supervisor types. Each script gets a fresh HOME and
+// XDG directories under $WORK and none of the TWI_* or TWITCH_* variables,
+// so no script reads local config or credentials, and none reaches the
+// network; doctor, which probes Twitch, has no script. $CONFIG_DIR is the
+// directory twi reads twi/config.toml from: like os.UserConfigDir it is
+// $XDG_CONFIG_HOME, except on macOS, where it is ~/Library/Application
+// Support.
 func TestScripts(t *testing.T) {
 	t.Parallel()
 	testscript.Run(t, testscript.Params{
 		Dir: filepath.Join("testdata", "script"),
 		Setup: func(env *testscript.Env) error {
+			home := filepath.Join(env.WorkDir, "home")
+			env.Setenv("HOME", home)
 			for _, dir := range []string{"CONFIG", "CACHE", "STATE"} {
 				env.Setenv("XDG_"+dir+"_HOME", filepath.Join(env.WorkDir, "xdg", dir))
 			}
+			configDir := filepath.Join(env.WorkDir, "xdg", "CONFIG")
+			if runtime.GOOS == "darwin" {
+				configDir = filepath.Join(home, "Library", "Application Support")
+			}
+			env.Setenv("CONFIG_DIR", configDir)
 			return nil
 		},
 		Cmds: map[string]func(*testscript.TestScript, bool, []string){
