@@ -59,7 +59,6 @@ type ChatMessage struct {
 	AuthorID    string
 	DisplayName string
 	AuthorColor string
-	AvatarURL   string
 	Badges      []Badge
 	Text        string
 	Fragments   []MessageFragment

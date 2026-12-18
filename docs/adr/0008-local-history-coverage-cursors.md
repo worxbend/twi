@@ -23,7 +23,7 @@ channel, and attached the lost count when one channel was selected. The
 attachment kept coverage, wrote gaps for ready channels only, and attached
 the count when one channel was ready. The two also disagreed on transport
 loss and storage failure. The tests in `internal/cli/record_test.go` and
-`internal/history/attachment_test.go` pin each path.
+the attachment's own tests pinned each path.
 
 Decision: every capture recorder follows these rules.
 
@@ -77,7 +77,8 @@ State when this addendum was written (T-096):
 
 T-097 moved both paths onto one `capture.Recorder` that implements every
 rule, and deleted `history.Attachment`. The rule tests now live in
-`internal/capture/recorder_history_test.go` and, for `twi record`, in
+`internal/capture/recorder_history_test.go` and
+`internal/capture/recorder_test.go` and, for `twi record`, in
 `internal/cli/record_test.go`.
 
 Consequences: a `twi record` capture keeps one interval across an upstream

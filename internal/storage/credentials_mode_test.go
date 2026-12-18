@@ -54,7 +54,7 @@ func TestCredentialFileStoreLoadsStricterModes(t *testing.T) {
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatalf("chmod credential dir 0500: %v", err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(dir, CredentialDirectoryMode) })
+	t.Cleanup(func() { _ = os.Chmod(dir, credentialPolicy().MaxDirMode) })
 
 	if _, ok, err := store.LoadCredentials(context.Background()); err != nil || !ok {
 		t.Fatalf("LoadCredentials with 0400 file in 0500 dir = ok %v err %v, want loaded", ok, err)

@@ -3,17 +3,19 @@ package account
 import (
 	"flag"
 	"fmt"
-	"github.com/worxbend/twi/internal/cli/parse"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/auth"
+	"github.com/worxbend/twi/internal/cli/parse"
 )
 
 const loginUsage = `Usage:
-  twi login [--config path] [--redirect-uri url] [--timeout duration] [--dry-run] [--write-default-config]
+  twi login [--config path] [--account NAME] [--capability NAME] [--device]
+            [--redirect-uri url] [--timeout duration] [--dry-run] [--write-default-config]
 
-Starts Twitch OAuth login for:
+Starts Twitch OAuth login. The default capability, tui, requests:
   chat:read                    read Twitch IRC chat
   chat:edit                    send Twitch IRC chat
   channel:manage:broadcast     view/edit your stream's title, category,
@@ -22,6 +24,10 @@ Starts Twitch OAuth login for:
   moderator:read:followers     show your follower count in the status line
   channel:read:subscriptions   show your subscriber count in the status line
   clips:edit                   create clips of your active stream (/clip)
+  user:read:follows            build the /channels picker from channels you follow
+
+Any other --capability requests only the scopes of that one job (see
+docs/auth.md); --dry-run prints the scopes a login would request.
 
 Required for authorization-code login:
   TWI_TWITCH_CLIENT_ID or TWITCH_CLIENT_ID
@@ -77,7 +83,7 @@ func ParseLoginFlags(args []string, stdout, stderr io.Writer) (opts Options, err
 	fs := flag.NewFlagSet("login", flag.ContinueOnError)
 	parse.AddConfig(fs, &opts.configPath)
 	fs.BoolVar(&opts.device, "device", false, "authorize on another browser using Twitch's device code flow; no localhost callback")
-	fs.StringVar(&opts.Capability, "capability", "tui", "authorization capability: tui, chat-read, chat-send, eventsub-read, moderation-read, validation")
+	fs.StringVar(&opts.Capability, "capability", "tui", "authorization capability: "+strings.Join(auth.Capabilities(), ", "))
 	fs.StringVar(&opts.redirectURI, "redirect-uri", DefaultRedirectURI, "localhost OAuth callback URL registered for the Twitch app")
 	fs.StringVar(&opts.Account, "account", "", "save credentials to an explicit named account")
 	fs.DurationVar(&opts.Timeout, "timeout", defaultLoginTimeout, "maximum time to wait for browser authorization and callback")

@@ -175,11 +175,11 @@ func validateLiveChatToken(ctx context.Context, cfg config.Config, validator aut
 		// token. The token is authoritative, so this is survivable.
 		return resolved, warning, nil
 	case auth.TokenValidationMalformed:
-		return "", "", liveTokenValidationError(redactor, liveTokenValidationDetail(validation, "malformed OAuth token"))
+		return "", "", liveTokenValidationError(redactor, validation.DetailOr("malformed OAuth token"))
 	case auth.TokenValidationExpired:
-		return "", "", liveTokenValidationError(redactor, liveTokenValidationDetail(validation, "OAuth token expired"))
+		return "", "", liveTokenValidationError(redactor, validation.DetailOr("OAuth token expired"))
 	default:
-		return "", "", liveTokenValidationError(redactor, liveTokenValidationDetail(validation, "token validation returned unknown state"))
+		return "", "", liveTokenValidationError(redactor, validation.DetailOr("token validation returned unknown state"))
 	}
 }
 
@@ -203,13 +203,6 @@ func liveTokenValidationError(redactor secret.Redactor, detail string) error {
 	}
 	detail = config.RedactDisplayValue(redactor.RedactDisplay(detail))
 	return fmt.Errorf("twitch OAuth token validation failed: %s. Run `twi doctor`; live chat requires chat:read and chat:edit scopes, matching username, and an unexpired token. Use `twi chat --mock` for credential-free mode", detail)
-}
-
-func liveTokenValidationDetail(validation auth.TokenValidationResult, fallback string) string {
-	if detail := strings.TrimSpace(validation.Detail); detail != "" {
-		return detail
-	}
-	return fallback
 }
 
 // redactChatError strips terminal controls and redacts configured secrets,

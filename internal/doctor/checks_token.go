@@ -58,12 +58,12 @@ func (r tokenReport) check() Check {
 	case auth.TokenValidationValid:
 	case auth.TokenValidationMalformed:
 		return tokenWarn(
-			tokenValidationDetail(r.v, "malformed OAuth token"),
+			r.v.DetailOr("malformed OAuth token"),
 			refreshAvailabilityDetail(r.v.RefreshAvailable, r.cfg),
 		)
 	case auth.TokenValidationExpired:
 		return tokenWarn(
-			tokenValidationDetail(r.v, "OAuth token expired"),
+			r.v.DetailOr("OAuth token expired"),
 			tokenExpiryDetail(r.v.ExpiresAt),
 			refreshAvailabilityDetail(r.v.RefreshAvailable, r.cfg),
 		)
@@ -73,13 +73,13 @@ func (r tokenReport) check() Check {
 		// no longer matches reality.
 		return tokenWarn(r.detailed(staleUsernameDetail(r.cfg.Username, r.v.Identity.Login))...)
 	case auth.TokenValidationMissingScope:
-		lead := tokenValidationDetail(r.v, "missing required IRC scope")
+		lead := r.v.DetailOr("missing required IRC scope")
 		if len(missing) > 0 {
 			lead = "missing required scopes: " + tokenScopesCSV(missing)
 		}
 		return tokenWarn(r.detailed(lead)...)
 	default:
-		return tokenWarn(tokenValidationDetail(r.v, "token validation returned unknown state"))
+		return tokenWarn(r.v.DetailOr("token validation returned unknown state"))
 	}
 
 	// The token is valid; the only thing that can still make this a warning
@@ -130,13 +130,6 @@ func staleUsernameDetail(configured, actual string) string {
 		"configured twitch_username %q is stale; the token belongs to %q and live chat will connect as %q (channels are unaffected)",
 		configured, actual, actual,
 	)
-}
-
-func tokenValidationDetail(validation auth.TokenValidationResult, fallback string) string {
-	if detail := strings.TrimSpace(validation.Detail); detail != "" {
-		return detail
-	}
-	return fallback
 }
 
 // refreshAvailabilityDetail names which credential is missing rather than

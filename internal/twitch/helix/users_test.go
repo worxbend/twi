@@ -50,7 +50,7 @@ func TestHelixUsersClientSuccessBatchesIDsAndLogins(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewUsersClient(UsersClientConfig{
+	client := NewUsersClient(ClientConfig{
 		Endpoint:   server.URL,
 		ClientID:   "client-id",
 		OAuthToken: "oauth:access-token",
@@ -86,7 +86,7 @@ func TestHelixUsersClientMissingUsersReturnPartialData(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewUsersClient(UsersClientConfig{Endpoint: server.URL})
+	client := NewUsersClient(ClientConfig{Endpoint: server.URL})
 	users, err := client.GetUsers(t.Context(), broadcast.UserLookupRequest{
 		UserLogins: []string{"viewer", "missing"},
 	})
@@ -105,7 +105,7 @@ func TestHelixUsersClientAPIErrorsAreCredentialSafe(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewUsersClient(UsersClientConfig{
+	client := NewUsersClient(ClientConfig{
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:access-token",
 	})
@@ -127,7 +127,7 @@ func TestHelixUsersClientRateLimitLikeResponse(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewUsersClient(UsersClientConfig{Endpoint: server.URL})
+	client := NewUsersClient(ClientConfig{Endpoint: server.URL})
 	_, err := client.GetUsers(t.Context(), broadcast.UserLookupRequest{UserLogins: []string{"viewer"}})
 	if err == nil {
 		t.Fatal("GetUsers error = nil, want rate-limit-like error")
@@ -154,7 +154,7 @@ func TestHelixUsersClientHonorsContextCancellation(t *testing.T) {
 		cancel()
 	}()
 
-	client := NewUsersClient(UsersClientConfig{Endpoint: server.URL})
+	client := NewUsersClient(ClientConfig{Endpoint: server.URL})
 	_, err := client.GetUsers(ctx, broadcast.UserLookupRequest{UserIDs: []string{"42"}})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("GetUsers error = %v, want context.Canceled", err)
@@ -162,7 +162,7 @@ func TestHelixUsersClientHonorsContextCancellation(t *testing.T) {
 }
 
 func TestHelixUsersClientSkipsEmptyLookupWithoutHTTP(t *testing.T) {
-	client := NewUsersClient(UsersClientConfig{
+	client := NewUsersClient(ClientConfig{
 		Endpoint: "://bad-url",
 	})
 	users, err := client.GetUsers(t.Context(), broadcast.UserLookupRequest{})
@@ -180,7 +180,7 @@ func TestHelixUsersClientSanitizesDisplayFields(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewUsersClient(UsersClientConfig{Endpoint: server.URL})
+	client := NewUsersClient(ClientConfig{Endpoint: server.URL})
 	users, err := client.GetUsers(t.Context(), broadcast.UserLookupRequest{UserIDs: []string{"42"}})
 	if err != nil {
 		t.Fatalf("GetUsers error = %v", err)

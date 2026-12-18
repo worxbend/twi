@@ -394,7 +394,7 @@ func assertProducerRedialsOnTrigger(t *testing.T, name, trigger string, failPong
 	secondClient, secondServer := net.Pipe()
 	serveProducerConn(t, firstServer, roomState)
 	secondLines := serveProducerConn(t, secondServer, roomState)
-	var firstConn net.Conn = firstClient
+	firstConn := net.Conn(firstClient)
 	if failPong {
 		firstConn = failPongWriteConn{firstClient}
 	}

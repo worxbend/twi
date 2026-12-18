@@ -136,13 +136,29 @@ func TestDataUsageBeforeCredentials(t *testing.T) {
 	t.Parallel()
 	r := newTestRunner(t)
 
-	for _, args := range [][]string{{"produce", "--help"}, {"consume", "--help"}, {"record", "--help"}, {"history", "--help"}, {"chat", "--help"}, {"config", "--help"}, {"config", "show", "--help"}, {"doctor", "--help"}, {"login", "--help"}, {"setup", "--help"}, {"profile", "--help"}, {"version", "--help"}, {"completion", "--help"}} {
+	for _, args := range [][]string{
+		{"produce", "--help"}, {"consume", "--help"}, {"record", "--help"}, {"history", "--help"},
+		{"history", "status", "--help"}, {"history", "prune", "--help"}, {"history", "upgrade", "--help"}, {"history", "search", "--help"},
+		{"chat", "--help"}, {"config", "--help"}, {"config", "show", "--help"}, {"config", "path", "--help"}, {"doctor", "--help"},
+		{"login", "--help"}, {"logout", "--help"}, {"setup", "--help"}, {"account", "--help"},
+		{"profile", "--help"}, {"profile", "list", "--help"}, {"profile", "show", "--help"}, {"profile", "set", "--help"},
+		{"version", "--help"}, {"completion", "--help"},
+	} {
 		var out, err bytes.Buffer
 		if code := r.RunContext(context.Background(), args, &bytes.Buffer{}, &out, &err); code != 0 {
 			t.Errorf("%v code=%d %s", args, code, err.String())
 		}
 		if strings.Contains(out.String()+err.String(), "panic") {
 			t.Errorf("help panics for %v", args)
+		}
+		// Every help starts with the same header and names the command, never
+		// with package flag's default "Usage of <name>:".
+		help := out.String()
+		lines := strings.SplitN(help, "\n", 3)
+		head := strings.Join(lines[:min(2, len(lines))], "\n")
+		command := "twi " + strings.Join(args[:len(args)-1], " ")
+		if !strings.HasPrefix(help, "Usage:") || !strings.Contains(head, command) || strings.Contains(help, "Usage of") {
+			t.Errorf("%v help starts %q; want a \"Usage:\" header naming %q", args, head, command)
 		}
 	}
 }

@@ -1,6 +1,6 @@
 exit 0
 -- stdout --
-Usage of chat:
+Usage: twi chat [--channel name] [--channels a,b] [--mock] [--debug-log]
   -account string
     	explicit named credential account
   -allow-send

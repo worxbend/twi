@@ -50,12 +50,6 @@ func AssetID(cluster string) (string, bool) {
 	return string(id), true
 }
 
-// IsCluster reports whether cluster is a standard emoji grapheme cluster.
-func IsCluster(cluster string) bool {
-	_, ok := AssetID(cluster)
-	return ok
-}
-
 func isStandardCluster(runes []rune) bool {
 	if len(runes) == 0 {
 		return false

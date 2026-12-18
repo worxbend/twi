@@ -11,9 +11,13 @@ import (
 	"github.com/worxbend/twi/internal/output"
 )
 
+// historySearchSynopsis heads `twi history search --help`.
+const historySearchSynopsis = "history search --query TEXT [--channel name] [--limit N] [--history PATH]"
+
 func (d historyDeps) runHistorySearch(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	var o dataOptions
 	fs := flag.NewFlagSet("history search", flag.ContinueOnError)
+	parse.SetUsage(fs, historySearchSynopsis)
 	addDataFlags(fs, &o, true)
 	phrase := fs.String("query", "", "literal phrase to search in captured messages")
 	limit := fs.Int("limit", 100, "maximum results, 1 to 1000")

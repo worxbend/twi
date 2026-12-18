@@ -38,7 +38,7 @@ func TestHelixChannelsClientGetChannelInformation(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewChannelsClient(ChannelsClientConfig{
+	client := NewChannelsClient(ClientConfig{
 		Endpoint:   server.URL,
 		ClientID:   "client-id",
 		OAuthToken: "oauth:access-token",
@@ -64,7 +64,7 @@ func TestHelixChannelsClientGetChannelInformation(t *testing.T) {
 }
 
 func TestHelixChannelsClientGetChannelInformationMissingBroadcasterID(t *testing.T) {
-	client := NewChannelsClient(ChannelsClientConfig{Endpoint: "http://unused.invalid"})
+	client := NewChannelsClient(ClientConfig{Endpoint: "http://unused.invalid"})
 	_, err := client.GetChannelInformation(t.Context(), "  ")
 	if err == nil {
 		t.Fatal("GetChannelInformation error = nil, want missing broadcaster ID error")
@@ -93,7 +93,7 @@ func TestHelixChannelsClientModifyChannelInformationSendsOnlySetFields(t *testin
 	}))
 	defer server.Close()
 
-	client := NewChannelsClient(ChannelsClientConfig{
+	client := NewChannelsClient(ClientConfig{
 		Endpoint:   server.URL,
 		ClientID:   "client-id",
 		OAuthToken: "oauth:access-token",
@@ -110,7 +110,7 @@ func TestHelixChannelsClientModifyChannelInformationSendsOnlySetFields(t *testin
 }
 
 func TestHelixChannelsClientModifyChannelInformationEmptyUpdateSkipsNetwork(t *testing.T) {
-	client := NewChannelsClient(ChannelsClientConfig{Endpoint: "http://unused.invalid"})
+	client := NewChannelsClient(ClientConfig{Endpoint: "http://unused.invalid"})
 	if err := client.ModifyChannelInformation(t.Context(), "123", broadcast.ChannelInfoUpdate{}); err != nil {
 		t.Fatalf("ModifyChannelInformation error = %v, want nil for empty update", err)
 	}
@@ -123,7 +123,7 @@ func TestHelixChannelsClientMissingScopeIsDetectable(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewChannelsClient(ChannelsClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
+	client := NewChannelsClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
 	_, err := client.GetChannelInformation(t.Context(), "123")
 	if err == nil {
 		t.Fatal("GetChannelInformation error = nil, want 401 error")
@@ -154,7 +154,7 @@ func TestHelixChannelsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewChannelsClient(ChannelsClientConfig{
+	client := NewChannelsClient(ClientConfig{
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:access-token",
 	})
@@ -171,7 +171,7 @@ func TestHelixChannelsClientSanitizesDisplayFields(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewChannelsClient(ChannelsClientConfig{Endpoint: server.URL})
+	client := NewChannelsClient(ClientConfig{Endpoint: server.URL})
 	info, err := client.GetChannelInformation(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("GetChannelInformation error = %v", err)

@@ -2,20 +2,6 @@ package render
 
 import "github.com/worxbend/twi/internal/emoji"
 
-// splitTextFragments scans plain text for mentions and emoji, and keeps the
-// rest as text. Callers that already hold the clusters use splitSegmented.
-func splitTextFragments(text string, opts Options) []Fragment {
-	pieces := splitSegmented(text, nil, opts)
-	if len(pieces) == 0 {
-		return nil
-	}
-	out := make([]Fragment, len(pieces))
-	for i, piece := range pieces {
-		out[i] = piece.fragment
-	}
-	return out
-}
-
 // splitSegmented scans plain text for mentions and emoji. cells is the
 // segmentation of text; nil means this call segments it. Each piece keeps
 // the clusters it was cut from so wrapping does not segment them again.

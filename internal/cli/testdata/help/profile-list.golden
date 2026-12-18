@@ -1,6 +1,6 @@
 exit 0
 -- stdout --
-Usage of profile list:
+Usage: twi profile list [--config path]
   -config string
     	config file path
 -- stderr --

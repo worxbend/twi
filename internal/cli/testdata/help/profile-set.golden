@@ -1,6 +1,6 @@
 exit 0
 -- stdout --
-Usage of profile set:
+Usage: twi profile set <name> [--config path] [--background '#rrggbb' --foreground '#rrggbb' --accent '#rrggbb' --muted '#rrggbb' --border '#rrggbb' --surface '#rrggbb' --warning '#rrggbb' --error '#rrggbb' --success '#rrggbb']
   -accent string
     	custom theme accent hex
   -background string

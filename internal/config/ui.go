@@ -37,7 +37,8 @@ type StreamStatusMode string
 const (
 	// StreamStatusModeAuto polls when Twitch API credentials are set.
 	StreamStatusModeAuto StreamStatusMode = "auto"
-	// StreamStatusModeOff never polls; the LIVE indicator shows OFFLINE.
+	// StreamStatusModeOff never polls, so the status bar shows no LIVE or
+	// OFFLINE badge.
 	StreamStatusModeOff StreamStatusMode = "off"
 )
 

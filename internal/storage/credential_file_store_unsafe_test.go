@@ -13,10 +13,10 @@ import (
 func TestCredentialFileStoreRejectsMalformedFilesWithRedactedErrors(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "twi")
 	path := filepath.Join(dir, "credentials.json")
-	if err := os.MkdirAll(dir, CredentialDirectoryMode); err != nil {
+	if err := os.MkdirAll(dir, credentialPolicy().MaxDirMode); err != nil {
 		t.Fatalf("mkdir credential dir: %v", err)
 	}
-	if err := os.Chmod(dir, CredentialDirectoryMode); err != nil {
+	if err := os.Chmod(dir, credentialPolicy().MaxDirMode); err != nil {
 		t.Fatalf("chmod credential dir: %v", err)
 	}
 	malformed := `{"version":1,"twitch":{"access_token":"oauth:access-secret","refresh_token":"refresh-secret","expires_at":"oauth:timestamp-secret"}}`
@@ -79,7 +79,7 @@ func TestCredentialFileStoreRejectsUnsafePermissions(t *testing.T) {
 		t.Fatalf("SaveCredentials unsafe dir error = %v, want ErrInsecureCredentialPermissions", err)
 	}
 
-	if err := os.Chmod(dir, CredentialDirectoryMode); err != nil {
+	if err := os.Chmod(dir, credentialPolicy().MaxDirMode); err != nil {
 		t.Fatalf("restore credential dir mode: %v", err)
 	}
 	if err := os.Chmod(path, 0o644); err != nil {
@@ -95,10 +95,10 @@ func TestCredentialFileStoreRejectsSymlinkWithoutFollowing(t *testing.T) {
 	skipIfNotUnix(t, "symlink permission checks are Unix-specific")
 
 	dir := filepath.Join(t.TempDir(), "twi")
-	if err := os.MkdirAll(dir, CredentialDirectoryMode); err != nil {
+	if err := os.MkdirAll(dir, credentialPolicy().MaxDirMode); err != nil {
 		t.Fatalf("mkdir credential dir: %v", err)
 	}
-	if err := os.Chmod(dir, CredentialDirectoryMode); err != nil {
+	if err := os.Chmod(dir, credentialPolicy().MaxDirMode); err != nil {
 		t.Fatalf("chmod credential dir: %v", err)
 	}
 	target := filepath.Join(t.TempDir(), "target.json")
@@ -155,10 +155,10 @@ func TestCredentialFileStoreRejectsSymlinkDirectoryWithoutFollowing(t *testing.T
 	skipIfNotUnix(t, "symlink permission checks are Unix-specific")
 
 	realDir := filepath.Join(t.TempDir(), "real")
-	if err := os.MkdirAll(realDir, CredentialDirectoryMode); err != nil {
+	if err := os.MkdirAll(realDir, credentialPolicy().MaxDirMode); err != nil {
 		t.Fatalf("mkdir real credential dir: %v", err)
 	}
-	if err := os.Chmod(realDir, CredentialDirectoryMode); err != nil {
+	if err := os.Chmod(realDir, credentialPolicy().MaxDirMode); err != nil {
 		t.Fatalf("chmod real credential dir: %v", err)
 	}
 	realPath := filepath.Join(realDir, "credentials.json")

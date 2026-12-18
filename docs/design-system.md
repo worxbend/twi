@@ -31,22 +31,25 @@ Rules:
 - On-colors meet the same 4.5:1 contrast floor the rest of the UI enforces
   (`TestForOnColorsAreReadable` checks every built-in preset).
 
-## Component kit (`internal/app/components.go`)
+## Component kit (`internal/app/widget/components.go`)
 
-The reusable renderers the chrome is built from. All of them return
-exact-width, grapheme-safe strings with an explicit background on every cell
-(an inner ANSI reset must never expose the terminal's default background):
+The reusable renderers the chrome is built from. They build styled `Run`s or
+exact-width, grapheme-safe lines with an explicit background on every cell
+(an inner ANSI reset must never expose the terminal's default background).
+Each lives in `internal/app/widget/components.go` unless its entry names
+another file:
 
-- `renderRuns` — draw styled runs on a background, padded/truncated to width.
-- `badgeTextRun` / `liveBadgeRuns` — solid semantic badges (LIVE, REC,
-  dropped) and their dimmed pulse-beat variants.
-- `keycap` — keyboard hints as raised, accent "buttons" (help, footers).
-- `separatorRun` — faint `|` dividers that keep the line's exact text.
-- `progressBar` — gradient meter advancing in eighth-cell steps over a track.
-- `styleLineSpans` — recolor spans of an already-assembled plain line without
+- `RenderRuns` — draw styled runs on a background, padded/truncated to width.
+- `badgeTextRun` / `liveBadgeRuns` (`widget/status_line.go`) — solid semantic
+  badges (LIVE, REC) and their dimmed pulse-beat variants.
+- `keycap` — keyboard hints as raised, accent "buttons" (help bar).
+- `SeparatorRun` — faint `|` dividers that keep the line's exact text.
+- `progressBar` (`internal/app/components_shell.go`) — gradient meter
+  advancing in eighth-cell steps over a track.
+- `StyleLineSpans` — recolor spans of an already-assembled plain line without
   changing its text; used wherever mouse hit-testing measures the same run
   (the tab bar), so drawn and measured layouts cannot drift.
-- `stylePickerLines` / `styleFormLines` — the shared row language of every
+- `StylePickerLines` / `StyleFormLines` — the shared row language of every
   overlay and form tab: accent header, selection-token highlight, semantic
   failure/success rows.
 
@@ -70,7 +73,7 @@ exact-width, grapheme-safe strings with an explicit background on every cell
 - Visual states map to `theme.Kind`: neutral, accent, success, warning,
   error, info — plus focused (animated gradient), selected (accent-soft
   fill), and disabled/quiet (muted/faint).
-- Animation is frame-counter driven and honors `animation = off|reduced`;
+- Animation is frame-counter driven and honors `animation_mode = off|reduced`;
   every animated element has a static deterministic frame.
 - Small terminals degrade by dropping decoration, never function: panes lose
   frames, pickers lose borders, the tab bar falls back to compact labels,

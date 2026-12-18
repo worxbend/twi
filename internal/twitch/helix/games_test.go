@@ -26,7 +26,7 @@ func TestHelixGamesClientSearchCategories(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewGamesClient(GamesClientConfig{Endpoint: server.URL})
+	client := NewGamesClient(ClientConfig{Endpoint: server.URL})
 	games, err := client.SearchCategories(t.Context(), "fort", 0)
 	if err != nil {
 		t.Fatalf("SearchCategories error = %v", err)
@@ -48,7 +48,7 @@ func TestHelixGamesClientSearchCategoriesClampsLimit(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewGamesClient(GamesClientConfig{Endpoint: server.URL})
+	client := NewGamesClient(ClientConfig{Endpoint: server.URL})
 	if _, err := client.SearchCategories(t.Context(), "x", 500); err != nil {
 		t.Fatalf("SearchCategories error = %v", err)
 	}
@@ -60,7 +60,7 @@ func TestHelixGamesClientSearchCategoriesNoMatches(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewGamesClient(GamesClientConfig{Endpoint: server.URL})
+	client := NewGamesClient(ClientConfig{Endpoint: server.URL})
 	games, err := client.SearchCategories(t.Context(), "zzzznonexistent", 20)
 	if err != nil {
 		t.Fatalf("SearchCategories error = %v", err)
@@ -71,7 +71,7 @@ func TestHelixGamesClientSearchCategoriesNoMatches(t *testing.T) {
 }
 
 func TestHelixGamesClientEmptyQuerySkipsNetwork(t *testing.T) {
-	client := NewGamesClient(GamesClientConfig{Endpoint: "http://unused.invalid"})
+	client := NewGamesClient(ClientConfig{Endpoint: "http://unused.invalid"})
 	games, err := client.SearchCategories(t.Context(), "   ", 20)
 	if err != nil || games != nil {
 		t.Fatalf("SearchCategories(empty) = (%#v, %v), want (nil, nil)", games, err)
@@ -85,7 +85,7 @@ func TestHelixGamesClientAPIErrorsAreCredentialSafe(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewGamesClient(GamesClientConfig{
+	client := NewGamesClient(ClientConfig{
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:access-token",
 	})

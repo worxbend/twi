@@ -46,7 +46,9 @@ func dataStreams(ctx context.Context, stdout, stderr io.Writer) (io.Writer, io.W
 	return contextWriter{ctx, stdout}, contextWriter{ctx, stderr}
 }
 
-// trackedWriter preserves output failure precedence for legacy command adapters.
+// trackedWriter remembers its first write error. runTracked uses it to make a
+// trackedStreams command exit exitLocalIO (7) when a stdout or stderr write
+// fails.
 type trackedWriter struct {
 	writer io.Writer
 	err    error

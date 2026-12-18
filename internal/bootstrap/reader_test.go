@@ -219,11 +219,8 @@ func TestEventSubFactoryClassifiesHelixAuthFailures(t *testing.T) {
 			}
 			cfg := config.Default()
 			cfg.Twitch.ClientID = "client"
-			factory, err := w.eventSubFactory(cfg, manager, []string{"alpha"}, false, time.Second)
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, err = factory(context.Background())
+			factory := w.eventSubFactory(cfg, manager, []string{"alpha"}, false, time.Second)
+			_, err := factory(context.Background())
 			httpErr, ok := errors.AsType[*helix.HTTPError](err)
 			if !ok || httpErr.StatusCode != tc.wantStatus {
 				t.Fatalf("factory error = %v, want *helix.HTTPError with status %d", err, tc.wantStatus)

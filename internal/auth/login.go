@@ -2,11 +2,11 @@ package auth
 
 import (
 	"context"
-	"github.com/worxbend/twi/internal/secret"
-	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/worxbend/twi/internal/secret"
 )
 
 // LoginFlow is the boundary for interactive OAuth login. Implementations may
@@ -64,16 +64,6 @@ type LoginCallback struct {
 	ExpectedState    secret.Secret
 	Error            string
 	ErrorDescription string
-}
-
-// LoginCallbackFromRequest extracts OAuth callback values from an HTTP request.
-// The returned code and state values are Secret values so accidental formatting
-// remains redacted.
-func LoginCallbackFromRequest(r *http.Request, expectedState secret.Secret) LoginCallback {
-	if r == nil || r.URL == nil {
-		return LoginCallback{ExpectedState: expectedState}
-	}
-	return LoginCallbackFromQuery(r.URL.Query(), expectedState)
 }
 
 // LoginCallbackFromQuery extracts OAuth callback values from the redirect's

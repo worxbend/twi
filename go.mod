@@ -5,6 +5,7 @@ go 1.27.0
 toolchain go1.27.4
 
 tool (
+	golang.org/x/tools/cmd/deadcode
 	golang.org/x/vuln/cmd/govulncheck
 	honnef.co/go/tools/cmd/staticcheck
 )

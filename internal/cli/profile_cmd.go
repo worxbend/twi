@@ -17,11 +17,11 @@ import (
 func (r *runner) runProfile(_ context.Context, in invocation) exitCode {
 	environ, args, stdout, stderr := r.environ, in.args, in.stdout, in.stderr
 	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
-		fmt.Fprintln(stdout, "usage: twi profile list|show|set <name>")
+		fmt.Fprintln(stdout, "Usage: twi "+profileSynopsis)
 		return exitOK
 	}
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: twi profile list|show|set <name>")
+		fmt.Fprintln(stderr, "Usage: twi "+profileSynopsis)
 		return exitUsage
 	}
 
@@ -87,9 +87,13 @@ type profileSetOptions struct {
 	colors  config.ThemeColors
 }
 
+// profileSetSynopsis heads `twi profile set --help` and its usage error.
+const profileSetSynopsis = "profile set <name> [--config path] [--background '#rrggbb' --foreground '#rrggbb' --accent '#rrggbb' --muted '#rrggbb' --border '#rrggbb' --surface '#rrggbb' --warning '#rrggbb' --error '#rrggbb' --success '#rrggbb']"
+
 func parseProfileSet(args []string, stdout, stderr io.Writer) (profileSetOptions, exitCode, bool) {
 	var o profileSetOptions
 	fs := flag.NewFlagSet("profile set", flag.ContinueOnError)
+	parse.SetUsage(fs, profileSetSynopsis)
 	parse.AddConfig(fs, &o.cfgPath)
 	fs.StringVar(&o.colors.Background, "background", "", "custom theme background hex (only used with the 'custom' profile)")
 	fs.StringVar(&o.colors.Foreground, "foreground", "", "custom theme foreground hex")
@@ -106,7 +110,7 @@ func parseProfileSet(args []string, stdout, stderr io.Writer) (profileSetOptions
 		return o, parse.Exit(err), false
 	}
 	if fs.NArg() == 0 {
-		fmt.Fprintln(stderr, "usage: twi profile set <name> [--background '#rrggbb' --foreground '#rrggbb' --accent '#rrggbb' --muted '#rrggbb' --border '#rrggbb' --surface '#rrggbb' --warning '#rrggbb' --error '#rrggbb' --success '#rrggbb']")
+		fmt.Fprintln(stderr, "Usage: twi "+profileSetSynopsis)
 		return o, exitUsage, false
 	}
 	o.name = strings.ToLower(strings.TrimSpace(fs.Arg(0)))

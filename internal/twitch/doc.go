@@ -12,14 +12,14 @@
 // import any of them, and a test enforces that. Those live in adapters
 // beside it:
 //
-//   - twitch/helix implements the broadcast ports over the Twitch Helix HTTP
-//     API.
+//   - twitch/helix implements the broadcast and auth ports over the Twitch
+//     Helix HTTP API.
 //   - twitch/irc implements ChatClient over Twitch's IRC interface, and
 //     normalizes what the wire delivers into the Events above.
 //
 // Dependencies point inward: the adapters import this package, never the
-// other way round, and internal/cli is the only place that knows which
-// adapter is wired to which port. That is what lets internal/render and
+// other way round, and internal/bootstrap is the only place that wires
+// adapters to ports. That is what lets internal/render and
 // internal/app -- which draw chat and drive the UI -- be written against the
 // model alone, compile without any of Twitch's transport machinery, and be
 // tested without a network.

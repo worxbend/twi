@@ -1,6 +1,6 @@
 exit 0
 -- stdout --
-Usage of config path:
+Usage: twi config path [--config path]
   -config string
     	config file path
 -- stderr --

@@ -13,11 +13,11 @@ import (
 func (r *runner) runConfig(ctx context.Context, in invocation) exitCode {
 	args, stdout, stderr := in.args, in.stdout, in.stderr
 	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
-		fmt.Fprintln(stdout, "usage: twi config show|path")
+		fmt.Fprintln(stdout, "Usage: twi "+configSynopsis)
 		return exitOK
 	}
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: twi config show|path")
+		fmt.Fprintln(stderr, "Usage: twi "+configSynopsis)
 		return exitUsage
 	}
 

@@ -73,6 +73,7 @@ func addConsumeFlags(fs *flag.FlagSet, o *consumeOptions) {
 func parseConsume(args []string, stdout, stderr io.Writer) (consumeOptions, error) {
 	o := consumeOptions{}
 	fs := flag.NewFlagSet("consume", flag.ContinueOnError)
+	parse.SetUsage(fs, consumeSynopsis)
 	addConsumeFlags(fs, &o)
 	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return o, parseConsumeFlagError(err)

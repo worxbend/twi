@@ -145,3 +145,19 @@ func TestTokenCredentialsOutputNeverContainsSecrets(t *testing.T) {
 		}
 	}
 }
+
+func TestTokenValidationResultDetailOrPrefersTrimmedDetail(t *testing.T) {
+	tests := []struct {
+		detail string
+		want   string
+	}{
+		{"", "fallback"},
+		{" \t\n", "fallback"},
+		{"  token expired  ", "token expired"},
+	}
+	for _, tt := range tests {
+		if got := (TokenValidationResult{Detail: tt.detail}).DetailOr("fallback"); got != tt.want {
+			t.Errorf("DetailOr with Detail %q = %q, want %q", tt.detail, got, tt.want)
+		}
+	}
+}

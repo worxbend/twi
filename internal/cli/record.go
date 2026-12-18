@@ -47,6 +47,7 @@ type recordOptions struct {
 func parseRecordOptions(args []string, stdout, stderr io.Writer) (recordOptions, exitCode, bool) {
 	o := recordOptions{}
 	fs := flag.NewFlagSet("record", flag.ContinueOnError)
+	parse.SetUsage(fs, recordSynopsis)
 	addDataFlags(fs, &o.dataOptions, true)
 	retention := fs.Duration("retention", history.DefaultRetentionAge, "retained age")
 	budget := fs.String("max-bytes", defaultHistoryBudget, "target total store budget including WAL")

@@ -104,7 +104,7 @@ func TestRowsKeepAdjacentFixedWidthFallbacksSeparate(t *testing.T) {
 	}
 }
 
-func TestSplitTextFragmentsRequiresMentionLeftBoundary(t *testing.T) {
+func TestSplitSegmentedRequiresMentionLeftBoundary(t *testing.T) {
 	opts := DefaultOptions(80).normalized()
 	tests := []struct {
 		name        string
@@ -119,13 +119,13 @@ func TestSplitTextFragmentsRequiresMentionLeftBoundary(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mention := ""
-			for _, fragment := range splitTextFragments(tt.text, opts) {
-				if fragment.Kind == FragmentMention {
-					mention = fragment.Text
+			for _, piece := range splitSegmented(tt.text, nil, opts) {
+				if piece.fragment.Kind == FragmentMention {
+					mention = piece.fragment.Text
 				}
 			}
 			if mention != tt.wantMention {
-				t.Fatalf("splitTextFragments(%q) mention = %q, want %q", tt.text, mention, tt.wantMention)
+				t.Fatalf("splitSegmented(%q) mention = %q, want %q", tt.text, mention, tt.wantMention)
 			}
 		})
 	}
@@ -151,9 +151,9 @@ func TestIsMentionPartRejectsMultiRuneCombiningClusters(t *testing.T) {
 
 	opts := DefaultOptions(80).normalized()
 	var mentions []string
-	for _, fragment := range splitTextFragments("@ae\u0301 @Zoë @1\ufe0f\u20e3", opts) {
-		if fragment.Kind == FragmentMention {
-			mentions = append(mentions, fragment.Text)
+	for _, piece := range splitSegmented("@ae\u0301 @Zoë @1\ufe0f\u20e3", nil, opts) {
+		if piece.fragment.Kind == FragmentMention {
+			mentions = append(mentions, piece.fragment.Text)
 		}
 	}
 	want := []string{"@a", "@Zoë"}

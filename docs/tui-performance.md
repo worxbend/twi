@@ -287,13 +287,16 @@ Warm View allocations, which `TestViewAllocBudget` pins, went from 1,088 to 880 
 | `TestMinuteBoundaryRendersOnlyVisibleGroupedHeaders` | With every author's "seen" age changing within its width, a minute boundary re-renders only the grouped headers on screen: at least one, and no more than the pane has rows, of 500 | iteration 4 | 500 of 500 re-rendered |
 | `TestRowCacheHitDoesNotAllocate` | A row cache hit allocates nothing, inline or grouped | iteration 4 | 8 allocations per hit |
 | `TestAnimationOffRendersOnce` | With motion off, `render.Rows` runs once per message | T-156 | already passed at T-010: one render per message |
-| `TestViewAllocBudget` | Warm 120x40 View allocations within about twice the iteration 4 counts: busy-one 1,800, busy-many 2,800, quiet-many 4,400 | T-158; tightened in iteration 4 | 41,248 busy-one allocations per warm View at T-010; 1,088 before iteration 4, under a single 28,090 budget |
+| `TestViewAllocBudget` | Warm 120x40 View allocations within 25% of the iteration 5 counts: busy-one 1,100, busy-many 1,750, quiet-many 2,775 | T-158; tightened in iterations 4 and 5 | 41,248 busy-one allocations per warm View at T-010; 1,088 before iteration 4, under a single 28,090 budget |
 | `TestUpdateFrameAllocationPin` | Warm busy-one `Update(frameMsg)` within 25% of 3 allocations and 4,632 B | iteration 4 | 3 allocations, 8,216 B |
+| `TestGroupedMinuteBoundaryAllocationPin` | The warm grouped busy-one frame that crosses a minute, every author in the roster, within 25% of 5,616 allocations | iteration 5 | no fix: 5,616 allocations, about 5.8x the grouped steady frame |
 | `TestTrimScrollbackLeavesAppendHeadroom` | After a trim, the appends up to the next trim allocate nothing | iteration 4 | the first append after a trim copied the backlog |
 
 The ingest test compares allocated bytes because the per-message backlog rebuild is a few large slices: the allocation count barely moves (about 42,000 vs 47,000) while the bytes triple.
 
-The View budgets sit at about twice the iteration 4 counts of 880, 1,397 and 2,217 allocations, and above the `-race` counts of 898, 1,415 and 2,236. The single busy-one budget of 28,090 they replace was about 26 times the count, so a View that allocated 20 times as much still passed. With the new budgets, 2,000 extra allocations in `shellModel.View` fail the busy-one and busy-many cases.
+The View budgets sit 25% above the counts of 880, 1,397 and 2,217 allocations, which repeat exactly from run to run, and above the `-race` counts of up to 898, 1,417 and 2,237. Iteration 4 set them at about twice those counts (1,800, 2,800 and 4,400), replacing a single busy-one budget of 28,090, about 26 times the count, which a View that allocated 20 times as much still passed. Iteration 5 tightened them to the quarter: 300 extra allocations in `shellModel.View` now fail the busy-one case, which the iteration 4 budgets let through.
+
+`TestGroupedMinuteBoundaryAllocationPin` measures the `grouped-boundary` case of `BenchmarkMinuteBoundaryFrame` with the same fixture: 5,616 allocations, about 5.8 times the 965 of the grouped steady frame. It is a regression pin, not the objective. The <= 2x minute-boundary objective below stays deferred for the grouped layout to the TUI overhaul, and until then the pin keeps that frame from growing by more than a quarter.
 
 ### CI performance evidence
 
@@ -306,7 +309,7 @@ These targets apply to the model benchmark on the reference machine with `GOMAXP
 | Objective | Target | Owning work |
 | --- | --- | --- |
 | busy-one Update+View | <= 12 ms/op | PERF-003 step 1 (T-018), then T-154 |
-| Minute-boundary frame | <= 2x a normal frame | T-153 (`BenchmarkMinuteBoundaryFrame`). 2026-12-18: met for the inline layout at 1.91x; not met for the grouped layout at about 5x (see "Minute boundary without re-measuring the backlog") |
+| Minute-boundary frame | <= 2x a normal frame | T-153 (`BenchmarkMinuteBoundaryFrame`). 2026-12-18: met for the inline layout at 1.91x; not met for the grouped layout at about 5x (see "Minute boundary without re-measuring the backlog"). The grouped objective is deferred to the TUI overhaul; meanwhile `TestGroupedMinuteBoundaryAllocationPin` holds the grouped frame within 25% of its 5,616 allocations |
 | quiet-many Update+View | <= 3 ms/op | T-159 |
 
 T-159 (2026-11-30, Ryzen 7 5700X, Go 1.27.4, `GOMAXPROCS=2`, `scripts/profile-tui.py --check`). The chrome clock follows the fastest motion on screen, and the sidebar styles only the lines its pane keeps. quiet-many model median 2.77 ms/op, 1.30 MB/op, 36,914 allocs/op. Native quiet-many: 5.3 views/s at 2.8% CPU/core (October baseline 10.3 views/s at 5.9%).

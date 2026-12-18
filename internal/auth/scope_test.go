@@ -67,6 +67,27 @@ func TestCapabilityScopesWireValues(t *testing.T) {
 	}
 }
 
+// Capabilities is what `twi login --help` lists: every capability
+// CapabilityScopes accepts, by its name rather than an alias, each once. A
+// caller changing a returned scope list does not change the next one.
+func TestCapabilitiesNameEveryAcceptedCapability(t *testing.T) {
+	t.Parallel()
+	want := []string{"tui", "chat-read", "chat-send", "bot-send", "channel-bot", "eventsub-read", "moderation-read", "validation"}
+	if got := Capabilities(); !slices.Equal(got, want) {
+		t.Fatalf("Capabilities = %q, want %q", got, want)
+	}
+	for _, name := range Capabilities() {
+		scopes, ok := CapabilityScopes(name)
+		if !ok || len(scopes) == 0 {
+			t.Fatalf("CapabilityScopes(%q) = %q, %v; want scopes, true", name, scopes, ok)
+		}
+		scopes[0] = "mutated"
+		if again, _ := CapabilityScopes(name); again[0] == "mutated" {
+			t.Fatalf("CapabilityScopes(%q) shares its result between calls", name)
+		}
+	}
+}
+
 func TestScopesConvertsNonEmptyStrings(t *testing.T) {
 	got := Scopes(" chat:read ", "", "chat:edit")
 	if !slices.Equal(got, []Scope{ScopeChatRead, ScopeChatEdit}) {

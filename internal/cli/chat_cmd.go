@@ -31,6 +31,7 @@ type chatOptions struct {
 // already been reported: parse.ErrHelp after help, any other after a usage error.
 func parseChatFlags(args []string, stdout, stderr io.Writer) (opts chatOptions, err error) {
 	fs := flag.NewFlagSet("chat", flag.ContinueOnError)
+	parse.SetUsage(fs, chatSynopsis)
 	fs.Var(parse.ChannelList(&opts.channels), "channel", "Twitch channel to join; repeat for multiple channels")
 	fs.Var(parse.ChannelList(&opts.channels), "channels", "comma-separated Twitch channels to join (adds to --channel)")
 	parse.AddConfig(fs, &opts.configPath)

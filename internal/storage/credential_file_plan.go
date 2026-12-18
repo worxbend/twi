@@ -13,18 +13,16 @@ const (
 	// CredentialFileRecordVersion is the JSON record version used by the
 	// restrictive file fallback credential store.
 	CredentialFileRecordVersion = 1
-	// CredentialDirectoryMode is the mode used for directories that contain
-	// persisted credential material.
-	CredentialDirectoryMode fs.FileMode = 0o700
 	// CredentialFileMode is the only mode used when creating fallback
 	// credential files.
 	CredentialFileMode fs.FileMode = 0o600
 )
 
 // CredentialFilePlan describes the restrictive local JSON file fallback. This
-// plan is intentionally separate from the current flat config file. The modes
-// and record version are fixed: CredentialDirectoryMode, CredentialFileMode
-// and CredentialFileRecordVersion.
+// plan is intentionally separate from the current flat config file. The file
+// mode and record version are fixed: CredentialFileMode and
+// CredentialFileRecordVersion. The directory rule is the MaxDirMode of
+// privatefs.CredentialPolicy.
 type CredentialFilePlan struct {
 	Path string
 }
@@ -48,18 +46,6 @@ func (p CredentialFilePlan) Validate() error {
 // credential-file operation error shape.
 func (p CredentialFilePlan) validateError(err error, redactor secret.Redactor) error {
 	return credentialOperationError("validate credential file plan", p.Path, err, redactor)
-}
-
-// ValidateCredentialDirectoryMode rejects permission bits beyond
-// CredentialDirectoryMode and special bits; stricter modes expose nothing.
-func ValidateCredentialDirectoryMode(mode fs.FileMode) error {
-	return credentialPolicy().CheckDirMode(mode)
-}
-
-// ValidateCredentialFileMode rejects permission bits beyond
-// CredentialFileMode and special bits; stricter modes expose nothing.
-func ValidateCredentialFileMode(mode fs.FileMode) error {
-	return credentialPolicy().CheckFileMode(mode)
 }
 
 // credentialPolicy is the privatefs credential policy reporting violations

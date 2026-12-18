@@ -6,10 +6,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/paths"
 	"github.com/worxbend/twi/internal/secret"
@@ -35,6 +37,29 @@ func TestLoginRejectsUnknownCapabilityWithUsageExit(t *testing.T) {
 		}
 		if stdout.Len() != 0 {
 			t.Fatalf("args %q: stdout = %q, want empty", args, stdout.String())
+		}
+	}
+}
+
+// `twi login --help` names every scope the default capability requests and
+// every --capability value login accepts, so neither list drifts from auth.
+func TestLoginHelpNamesEveryScopeAndCapability(t *testing.T) {
+	t.Parallel()
+	run := runCLI(t, newTestRunner(t), "login", "--help")
+	if run.code != 0 {
+		t.Fatalf("login --help exit %d, stderr %q", run.code, run.stderr)
+	}
+	for _, scope := range auth.ScopeValues(auth.LoginScopes()) {
+		if !strings.Contains(run.stdout, "\n  "+scope+" ") {
+			t.Errorf("login --help does not describe scope %s:\n%s", scope, run.stdout)
+		}
+	}
+	_, listed, _ := strings.Cut(run.stdout, "authorization capability: ")
+	listed, _, _ = strings.Cut(listed, "\n")
+	listed, _, _ = strings.Cut(listed, " (default")
+	for _, capability := range auth.Capabilities() {
+		if !slices.Contains(strings.Split(listed, ", "), capability) {
+			t.Errorf("login --help --capability lists %q, missing %s", listed, capability)
 		}
 	}
 }

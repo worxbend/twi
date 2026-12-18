@@ -16,6 +16,7 @@ import (
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/doctor"
 	"github.com/worxbend/twi/internal/paths"
+	"github.com/worxbend/twi/internal/privatefs"
 	"github.com/worxbend/twi/internal/secret"
 	"github.com/worxbend/twi/internal/storage"
 	"github.com/worxbend/twi/internal/storage/storagetest"
@@ -252,10 +253,10 @@ func writeRawStoredCredentialFile(t *testing.T, r *runner, content string) {
 		t.Fatalf("CredentialFile returned error: %v", err)
 	}
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, storage.CredentialDirectoryMode); err != nil {
+	if err := os.MkdirAll(dir, privatefs.CredentialPolicy().MaxDirMode); err != nil {
 		t.Fatalf("mkdir credential dir: %v", err)
 	}
-	if err := os.Chmod(dir, storage.CredentialDirectoryMode); err != nil {
+	if err := os.Chmod(dir, privatefs.CredentialPolicy().MaxDirMode); err != nil {
 		t.Fatalf("chmod credential dir: %v", err)
 	}
 	if err := os.WriteFile(path, []byte(content), storage.CredentialFileMode); err != nil {

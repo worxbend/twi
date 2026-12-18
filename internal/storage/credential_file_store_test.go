@@ -45,7 +45,7 @@ func TestCredentialFileStoreSaveLoadAndDeleteUseRestrictiveModes(t *testing.T) {
 		t.Fatalf("SaveCredentials returned error: %v", err)
 	}
 
-	assertMode(t, filepath.Dir(path), CredentialDirectoryMode)
+	assertMode(t, filepath.Dir(path), credentialPolicy().MaxDirMode)
 	assertMode(t, path, CredentialFileMode)
 	if mode := fileMode(t, path).Perm(); mode&0o077 != 0 {
 		t.Fatalf("credential file mode = %s, want no group/world bits", mode)
@@ -137,7 +137,7 @@ func TestCredentialFileStoreFailedSaveKeepsExistingFile(t *testing.T) {
 		t.Fatalf("chmod credential dir read-only: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = os.Chmod(dir, CredentialDirectoryMode)
+		_ = os.Chmod(dir, credentialPolicy().MaxDirMode)
 	})
 
 	newRecord := credentialFixture()
@@ -148,7 +148,7 @@ func TestCredentialFileStoreFailedSaveKeepsExistingFile(t *testing.T) {
 	}
 	assertCredentialErrorDoesNotLeak(t, err, "oauth:new-access-secret", "new-access-secret", "refresh-secret")
 
-	if chmodErr := os.Chmod(dir, CredentialDirectoryMode); chmodErr != nil {
+	if chmodErr := os.Chmod(dir, credentialPolicy().MaxDirMode); chmodErr != nil {
 		t.Fatalf("restore credential dir mode: %v", chmodErr)
 	}
 	after, err := os.ReadFile(path)

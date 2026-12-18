@@ -1,6 +1,7 @@
 package config
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -141,6 +142,37 @@ func TestEnvNamesFor(t *testing.T) {
 				t.Fatalf("EnvNamesFor(%q) = %q, want %q", tt.key, got, tt.want)
 			}
 		})
+	}
+}
+
+// EnvironmentNames is what `twi --help` lists, so it names every variable
+// applyEnv reads, each once: a setting added to the table appears in help
+// without a second list to update.
+func TestEnvironmentNamesListsEverySettingAndAlias(t *testing.T) {
+	t.Parallel()
+	names := EnvironmentNames()
+	want := make([]string, 0, len(settings)+len(legacyEnvAliases))
+	for _, s := range settings {
+		want = append(want, s.env)
+	}
+	want = append(want, slices.Collect(maps.Keys(legacyEnvAliases))...)
+	if got, want := slices.Sorted(slices.Values(names)), slices.Sorted(slices.Values(want)); !slices.Equal(got, want) {
+		t.Fatalf("EnvironmentNames = %q, want each of %q once", got, want)
+	}
+	// Help groups the TWI_TWITCH_ settings, then their legacy aliases, then
+	// the rest, each in table order.
+	head := []string{
+		"TWI_TWITCH_USERNAME", "TWI_TWITCH_OAUTH_TOKEN", "TWI_TWITCH_REFRESH_TOKEN",
+		"TWI_TWITCH_CLIENT_ID", "TWI_TWITCH_CLIENT_SECRET", "TWI_TWITCH_REDIRECT_URL",
+		"TWITCH_USERNAME", "TWITCH_ACCESS_TOKEN", "TWITCH_REFRESH_TOKEN",
+		"TWITCH_CLIENT_ID", "TWITCH_CLIENT_SECRET", "TWITCH_REDIRECT_URL",
+		"TWI_DEFAULT_CHANNELS",
+	}
+	if got := names[:min(len(names), len(head))]; !slices.Equal(got, head) {
+		t.Fatalf("EnvironmentNames starts %q, want %q", got, head)
+	}
+	if last := names[len(names)-1]; last != "TWI_DEBUG_LOG_PATH" {
+		t.Fatalf("EnvironmentNames ends with %q, want TWI_DEBUG_LOG_PATH", last)
 	}
 }
 

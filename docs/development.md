@@ -7,7 +7,7 @@ This document summarizes the development workflow and architecture for `twi`. It
 - `PLAN.md` is the source of truth for architecture, milestones, and quality gates.
 - The current stable Go version was verified as `go1.27.4` on 2026-11-28.
 - The Go module uses `go 1.27.0` and `toolchain go1.27.4`.
-- `govulncheck` and `staticcheck` are pinned as Go module tools.
+- `govulncheck`, `staticcheck` and `deadcode` are pinned as Go module tools.
 - Use Go modules only. Do not use GOPATH workflows.
 - Ready behavior: a deterministic non-network Bubble Tea mock shell, config path/show commands, and text/initials/Unicode/badge/emote-token fallback rendering.
 - Partially shipped behavior: multi-channel live Twitch IRC read/send with startup token validation when Twitch OAuth validation is reachable, active-channel composer sends, selected-message replies and inspect diagnostics, `/me` action sends, keyboard-first channel sidebar, command palette, per-channel local message filters, focus-aware Twitch event notifications, optional mouse support, and Twitch emote autocomplete backed by Helix global/channel emote metadata. Avatars, badges, Twitch emotes, and standard emoji always render as text (initials chips, badge labels, emote tokens, Unicode glyphs); there is no image decode, download, or terminal-graphics rendering path. Ready diagnostics include opt-in redacted JSON debug logging plus `twi doctor` checks for credential presence, Twitch OAuth identity/expiry/scope validation, refresh availability, username mismatch, Twitch reachability, terminal hints, cache writability, and feature modes.
@@ -17,32 +17,13 @@ This document summarizes the development workflow and architecture for `twi`. It
   credential-free smoke paths.
 - Twitch username/token credentials currently come from environment variables, the flat config file, or saved credentials on supported Unix platforms; environment and flat config values take precedence over saved credentials, refreshed live IRC tokens are saved through the supported credential store when possible, and CLI flags currently override channels and config path only.
 - The shell handles resize, terminal focus reporting, vim-style focus (`i`/`o`/`a` to the composer, `esc` back to chat) plus `tab` cycling through chat/composer/sidebar, a `space` leader chord (`e` sidebar, `c` channel picker, `x` close channel, `i` inspect, `a` activity column), side-pane resizing with `<`/`>` and `=` to return both panes to automatic sizing, runtime channel open/close through the `/channels` picker and sidebar, channel switching via `[`/`]`, active-channel filter toggles via `1` through `4` plus `0` reset, a normal/wide channel sidebar with unread counts, connection indicators, and filter markers, collapsed narrow-width channel status, command palette via `ctrl+p`, expanded help via `?`, page-key viewport scrolling, selected-message reply mode with `up`/`down` or `j`/`k` and `r`, selected-message inspect with `K`, `esc` inspect/reply cancellation, optional mouse wheel/tab-bar/sidebar/overlay/composer/message interactions, composer text entry, Enter-to-send for live clients, local rows for successful sends before any transport echo, reduced narrow-width status/help text, send status feedback, focus-aware system-event notification summaries, and tick-driven reveal animation for scheduled incoming mock messages.
-- `internal/app` owns the UI-facing chat boundary, deterministic fake chat client, live transport adapter, focus-aware system notification boundary, and Bubble Tea shell; the app layer consumes normalized `internal/twitch` messages instead of concrete Twitch transport types.
-- `internal/twitch` owns the `go-twitch-irc` client wrapper, Twitch OAuth token validation adapter, a Helix Get Users identity adapter, a Helix chat-assets adapter (global/channel emotes and badges, used to back emote autocomplete), and callback normalization for `PRIVMSG`, `NOTICE`, `USERNOTICE`, `ROOMSTATE`, `CLEARCHAT`, `CLEARMSG`, `USERSTATE`, reconnect, connect, disconnect, and TODO-backed raw fallback events. `USERNOTICE` msg-id values such as `raid` are preserved as normalized message system-event IDs for UI decisions. Raw IRC tags are retained only for diagnostics/debug views. Message-level badges and emotes come directly from IRC tags and always render as text; there is no Helix-backed avatar, badge, or emote image lookup for chat rendering.
-- `internal/render` converts normalized messages into width-bounded rows of semantic fragments for avatars, timestamps, badges, usernames, replies, notices, actions, deleted messages, mentions, emoji fallbacks, and Twitch emote-token fallbacks. There is no image rendering path: avatars always render as an `[XY]` initials chip (or nothing when `avatar_mode = "off"`), badges as compact text labels, Twitch emotes as their matched text token, and standard emoji as native Unicode text.
-- `internal/storage` is the credential store. It implements the `credentials.Store` port over the redacted `auth.SavedCredential` record, with test fakes, a versioned fallback JSON format, explicit token reveal helpers, and a restrictive Unix-only fallback file store with `0700`-or-stricter directory and `0600`-or-stricter file mode requirements (special mode bits rejected), atomic replacement, symlink rejection, and no-follow file opens. Non-Unix builds disable saved credential persistence.
-- `internal/assets` defines `EmoteIndex`, which backs the Ctrl+E searchable emote picker with real Twitch global/channel emote metadata (through a Helix-backed `EmoteLister`) when `emote_autocomplete_mode` and credentials allow it, and a built-in sample list in `--mock` mode. It has no avatar, badge, emoji, or image-download responsibilities.
-- `internal/animation` turns rendered rows into grapheme-safe reveal units and maintains a deterministic bounded reveal queue for `off`, `reduced`, and `fast` animation modes. `internal/app` owns the Bubble Tea tick commands that enqueue incoming mock messages, advance active reveals, and refresh active reveal rows when layout-stable asset cells arrive.
-- `internal/theme` owns palette data and contrast correction for user-supplied foreground colors before render fragments are styled.
 
 ## Architecture Lanes
 
-The planned package boundaries are:
-
-```text
-cmd/twi        CLI entrypoint
-internal/app  Bubble Tea model, update, commands, views, keys, styles
-internal/config flags, env, config files, auth settings, redaction
-internal/twitch Twitch IRC, Helix wrappers, normalized protocol messages
-internal/render message fragments, wrapping, badges, mentions, replies
-internal/theme reusable palettes and styles
-internal/storage cache for metadata and assets
-internal/assets emote autocomplete metadata (no image handling)
-internal/animation typed-in reveal scheduler and timing
-internal/debuglog redacted structured debug records
-```
-
-Keep boundaries strict:
+Each package's context, layer and responsibility is listed under
+[Packages](architecture.md#packages) in the architecture doc, and
+[ADR 0011](adr/0011-bounded-contexts-and-layering.md) is the source of truth
+for the allowed import edges. Keep boundaries strict:
 
 - UI should depend on internal interfaces, not Twitch library types.
 - Twitch/network code should not depend on Bubble Tea components.
@@ -50,7 +31,7 @@ Keep boundaries strict:
 - Debug logging should use `internal/debuglog` and curated fields only; do not
   log raw `ConnectionState`, `ChatMessage`, raw IRC events, transport events,
   send results, raw tag maps, source URLs, or transport errors.
-- Animation should consume render rows/fragments, not raw strings; queue overflow completes the oldest active reveal immediately so callers can render it statically. App views also render new messages statically while the chat viewport is scrolled away from the bottom so off-screen traffic cannot grow a reveal backlog or shift the user's current page.
+- Chat-row reveal (`internal/reveal`) should consume render rows/fragments, not raw strings; queue overflow completes the oldest active reveal immediately so callers can render it statically. App views also render new messages statically while the chat viewport is scrolled away from the bottom so off-screen traffic cannot grow a reveal backlog or shift the user's current page.
 - Network work must not block Bubble Tea `Update` or `View`; asset fallback rendering (avatars, badges, emotes, emoji) is pure, synchronous row construction with no image decode/download/cache step in the render path. Emote autocomplete metadata lookups flow through debounced Bubble Tea commands instead of blocking `Update`/`View`.
 
 ## Core Interfaces
@@ -66,12 +47,13 @@ The plan calls for interfaces around:
 - `SystemNotifier`
 - `AnimationClock`
 
-`internal/livechat.Source` is the app-facing message and connection-state stream, and `livechat.Sender` the optional send contract. Send results can carry accepted, failed, or rate-limit-like feedback so the composer can clear accepted sends and restore unsent text on failure. Live messages, notices, drafts, replies, send state, unread counts, local filters, and scroll offsets route through per-channel state keyed by normalized channel name; outbound sends use the currently active channel. Local filters are view predicates only: they can narrow the active channel to mentions, broadcaster/mod/VIP rows, notices/system rows, and error-like rows, but they do not delete stored history, unread counts, drafts, selected-message reply context, or send state. Normalized system-event IDs on notice/system messages drive focus-aware notifications: the model emits a `SystemNotifier` command when an event such as a raid arrives for an inactive channel, while the terminal is blurred, or while another in-app panel has focus; the interactive default notifier attempts a dependency-free desktop notification through the host platform (`notify-send`, `osascript`, or PowerShell toast APIs), falls back to a terminal bell, and keeps the latest notification summary visible in the status line. The command palette is model-local modal state: `ctrl+p` opens it, typed input filters deterministic commands, `enter` executes the selected command, and `esc` closes it without mutating composer drafts, reply context, or selected-message state. Palette actions are backed by the same keyboard-accessible handlers as normal input where practical, including help/inspect toggles, focus, reply, scroll, local filter toggles/reset, channel switching, active-channel local clear, and reconnect restart through the optional `livechat.Reconnector` source capability. When a client does not implement that optional capability, the model reports reconnect as unavailable instead of leaving the channel in a reconnecting state; repeated requests while a restart is running report in-progress feedback. The live IRC client used by CLI startup owns a transport factory, closes the active transport and stream before constructing the replacement, and keeps the same app-facing message/state channels so per-channel history, drafts, reply selection, unread counts, filters, and scroll state survive restart attempts. The inspect panel reads the existing selected-message ID, displays normalized message, author, badge, and raw tag diagnostics, and redacts credential-shaped values before fitting lines. Twitch IRC connect/reconnect/disconnect events are connection-level callbacks, so the app copies those states onto configured channels instead of treating them as independent per-channel transport events. `internal/app.ClientOptions` provides `SystemNotifier`, `StreamStatusResolver`, `assets.EmoteIndex`, a debug logger, and Twitch Helix-backed channel/game/user/followed-channel lookups; there is no image-related option, resolver, preparer, or renderer, because avatars, badges, emotes, and emoji always render as text. `render.FallbackAssetOptions` carries the `ShowAvatars` flag (set from `avatar_mode != "off"`) that gates whether the avatar chip fragment is included in a rendered row. No path resolves, downloads, or caches image bytes; `twi doctor` only reports a leftover image cache from the removed feature. Use `livechattest.Fake` (`internal/livechat/livechattest`) for deterministic tests.
+`internal/livechat.Source` is the app-facing message and connection-state stream, and `livechat.Sender` the optional send contract. Send results can carry accepted, failed, or rate-limit-like feedback so the composer can clear accepted sends and restore unsent text on failure. Live messages, notices, drafts, replies, send state, unread counts, local filters, and scroll offsets route through per-channel state keyed by normalized channel name; outbound sends use the currently active channel. Local filters are view predicates only: they can narrow the active channel to mentions, broadcaster/mod/VIP rows, notices/system rows, and error-like rows, but they do not delete stored history, unread counts, drafts, selected-message reply context, or send state. Normalized system-event IDs on notice/system messages drive focus-aware notifications: the model emits a `SystemNotifier` command when an event such as a raid arrives for an inactive channel, while the terminal is blurred, or while another in-app panel has focus; the interactive default notifier attempts a dependency-free desktop notification through the host platform (`notify-send`, `osascript`, or PowerShell toast APIs), falls back to a terminal bell, and keeps the latest notification summary visible in the status line. The command palette is model-local modal state: `ctrl+p` opens it, typed input filters deterministic commands, `enter` executes the selected command, and `esc` closes it without mutating composer drafts, reply context, or selected-message state. Palette actions are backed by the same keyboard-accessible handlers as normal input where practical, including help/inspect toggles, focus, reply, scroll, local filter toggles/reset, channel switching, active-channel local clear, and reconnect restart through the optional `livechat.Reconnector` source capability. When a client does not implement that optional capability, the model reports reconnect as unavailable instead of leaving the channel in a reconnecting state; repeated requests while a restart is running report in-progress feedback. The live IRC client used by CLI startup owns a transport factory, closes the active transport and stream before constructing the replacement, and keeps the same app-facing message/state channels so per-channel history, drafts, reply selection, unread counts, filters, and scroll state survive restart attempts. The inspect panel reads the existing selected-message ID, displays normalized message, author, badge, and raw tag diagnostics, and redacts credential-shaped values before fitting lines. Twitch IRC connect/reconnect/disconnect events are connection-level callbacks, so the app copies those states onto configured channels instead of treating them as independent per-channel transport events. `render.FallbackAssetOptions` carries the `ShowAvatars` flag (set from `avatar_mode != "off"`) that gates whether the avatar chip fragment is included in a rendered row. No path resolves, downloads, or caches image bytes; `twi doctor` only reports a leftover image cache from the removed feature. Use `livechattest.Fake` (`internal/livechat/livechattest`) for deterministic tests.
 
 ## Tooling
 
-Pull requests run the repository-native Go gate through GitHub Actions. Run the
-same command set from a clean checkout before opening or updating a PR:
+Every pull request runs the `go-quality` job in `.github/workflows/ci.yml`. Run
+its core credential-free commands from a clean checkout before opening or
+updating a PR:
 
 ```sh
 export GOTOOLCHAIN=auto TERM=xterm-256color
@@ -84,11 +66,16 @@ go version
 go mod tidy
 go fmt ./...
 git diff --exit-code
+go fix -diff ./...
+gofmt -s -l internal cmd
 go vet ./...
-go test ./...
+GOOS=windows GOARCH=amd64 go vet ./...
+go test -shuffle=on ./...
 go test -race ./...
 go tool govulncheck ./...
 go tool staticcheck ./...
+go tool staticcheck -tests=false -checks U1000 ./...
+go tool deadcode -test ./...
 go build -o /tmp/twi-validation ./cmd/twi
 go run ./cmd/twi --help
 go run ./cmd/twi chat --mock --channel example
@@ -100,12 +87,33 @@ git diff --check origin/main...HEAD
 
 The empty Twitch credential environment variables plus isolated
 `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` directories keep smoke checks independent
-from local config files, secrets, or a Twitch account. Credentialed Twitch chat
-and Docker build/runtime checks are
-manual or release-specific checks. Replace `origin/main` with the PR base branch
-when needed; use plain `git diff --check` for uncommitted local changes.
+from local config files, secrets, or a Twitch account. Replace `origin/main`
+with the PR base branch when needed; use plain `git diff --check` for
+uncommitted local changes. `go fix -diff`, `gofmt -s -l` and
+`go tool deadcode -test` must print nothing. `staticcheck.conf` enables every
+staticcheck check.
 
-Release artifact packaging is intentionally separate from the pull-request gate:
+The same job also runs:
+
+- the toolchain check, `scripts/check-toolchain.sh`;
+- the action-pin and workflow-permission checks,
+  `scripts/verify-action-pins.py` and `scripts/check-workflow-permissions.py`;
+- the site reference check, `scripts/check-site.py site/index.html`, and the
+  walkthrough control check, `node scripts/walkthrough_pressed_test.js`;
+- the test-coupling ratchet, `scripts/check-test-coupling.sh`, which fails when
+  an `internal/app` test-coupling count differs from
+  `scripts/test-coupling-baseline.txt`: record a lower count in the change
+  that earns it;
+- the release dry-run with its Docker image (below);
+- the supervisor example validation,
+  `scripts/operations/validate-supervisors.py`;
+- the PTY keyboard, mouse, paste, focus and resize acceptance test,
+  `scripts/test-tui-pty.py`.
+
+Only the snap build and the tag release workflow run separately. Credentialed
+Twitch chat stays a manual check.
+
+To run the release dry-run locally (CI tags its image `twi:ci` instead):
 
 ```sh
 scripts/release-dry-run.sh --out /tmp/twi-release --image twi:local
@@ -114,9 +122,10 @@ scripts/release-dry-run.sh --out /tmp/twi-release --image twi:local
 That dry-run builds the supported trimmed binary matrix, emits and verifies
 SHA-256 checksums, builds the Docker image, and smokes help, doctor, and mock
 chat with temporary config/cache directories and Twitch credential environment
-variables cleared. The GitHub release dry-run workflow runs the same script only
-on manual dispatch or `v*` tag pushes. See [release.md](release.md) for the
-automated versus manual release check split.
+variables cleared. The tag release workflow (`release.yml`, on manual dispatch
+or a `v*` tag) runs the same script with `--skip-docker` to build the artifacts
+it publishes. See [release.md](release.md) for the automated versus manual
+release check split.
 
 Task-specific smoke and metadata checks used by recent iterations:
 
@@ -139,7 +148,7 @@ Twitch credentials. It should print redacted guidance for
 High-throughput chat stress coverage is deterministic and credential-free:
 
 ```sh
-go test ./internal/animation ./internal/app ./internal/render
+go test ./internal/reveal ./internal/app ./internal/render
 go test ./internal/app -run TestLiveShellHighThroughputChatStressHarness
 ```
 
@@ -150,18 +159,8 @@ sleeps. It asserts fallback rendering at narrow and
 normal widths, the bounded reveal queue and overflow count, resize and scroll
 behavior, composer input, and send completion state during the burst.
 
-Focused review searches used by the loop:
-
-```sh
-rg "go-twitch-irc|helix" internal/app
-if rg -n "os\\.Open|http\\.Get|ReadFile|WriteFile" internal/app --glob '!**/*_test.go'; then exit 1; else exit 0; fi
-if rg -n "[ \t]+$" PLAN.md .agent-loop/tasks.json .agent-loop/memory.md README.md docs; then exit 1; else exit 0; fi
-```
-
-The I/O grep is app-scoped as a guard against `internal/app`'s Bubble Tea
-`Update`/`View` methods performing direct file or network I/O; asset fallback
-rendering in `internal/render` is pure row construction with no file or
-network access of its own.
+`internal/archtest` enforces the import boundaries, and CI checks whitespace
+with `git diff --check` against the pull request's base.
 
 In restricted environments where the default module cache is read-only, use writable caches under `/tmp` and `GOTOOLCHAIN=local` for local verification. `staticcheck` also needs a writable cache, for example `STATICCHECK_CACHE=/tmp/twi-staticcheck-cache`. Normal developer environments should keep `GOTOOLCHAIN=auto`.
 
@@ -187,7 +186,7 @@ Unit coverage should include:
 
 - Config precedence.
 - Secret redaction.
-- Token validation outcomes through `internal/twitch/twitchtest.FakeTokenValidator` and fake HTTP tests for `internal/twitch.OAuthTokenValidator`.
+- Token validation outcomes through `internal/twitch/twitchtest.FakeTokenValidator` and fake HTTP tests for `internal/twitch/helix.OAuthTokenValidator`.
 - Twitch message normalization.
 - IRC emote position parsing.
 - Emoji grapheme detection.

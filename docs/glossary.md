@@ -83,7 +83,7 @@ not as a sweep.
 | Reveal | Animated appearance of a new message. | `reveal.Queue` (T-123) |
 | Row / row block | Rendered terminal lines for one message. | `render.Row`, `chatRowBlock` |
 | Composer / draft | Message input and its text. | `composerDraft` (T-138), `widget.LineEditor` (T-028) |
-| Notice | A transient status-line message. | `statusNotice` (T-145) |
+| Notice | A transient status-line message. | `widget.StatusNotice` (T-145) |
 | Motion mode | `off`, `reduced`, `fast`. | `display.MotionMode` (T-078) |
 | Layout mode / badge mode | Row layout and badge rendering choices. | `display.LayoutMode`, `display.BadgeMode` (T-078) |
 | Tokens | Design colors derived from a palette. | `theme.Tokens` |
@@ -94,5 +94,5 @@ not as a sweep.
 | --- | --- | --- |
 | Broadcaster | The channel owner account, by ID. | `broadcast.Session.SelfID` (T-120) |
 | Channel info | Title, category, tags. | `broadcast.ChannelInfo` (T-120) |
-| Marker | Stream marker. The UI feature label stays "Stream markers". | `broadcast.Marker` (T-120); UI file `stream_markers.go` (was `misc.go`) |
+| Marker | Stream marker. The UI feature label stays "Stream markers". | `broadcast.StreamMarker` (T-120); UI file `stream_markers.go` (was `misc.go`) |
 | Clip | A created clip reference. | `broadcast.Clip` (T-120) |

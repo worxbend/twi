@@ -25,7 +25,7 @@ func TestCredentialSafeErrorKeepsCauseAndRedactsText(t *testing.T) {
 	httpClient := &http.Client{Transport: oauthValidatorRoundTripFunc(func(*http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("dial %s: %w", token, errTransportSentinel)
 	})}
-	client := NewUsersClient(UsersClientConfig{HTTPClient: httpClient, OAuthToken: "oauth:" + token})
+	client := NewUsersClient(ClientConfig{HTTPClient: httpClient, OAuthToken: "oauth:" + token})
 
 	_, err := client.GetUsers(context.Background(), broadcast.UserLookupRequest{UserIDs: []string{"42"}})
 

@@ -25,9 +25,8 @@ func TestNonUnixPrimitivesFailClosed(t *testing.T) {
 	if _, err := privatefs.OpenReadNoFollow(path); !errors.Is(err, errors.ErrUnsupported) {
 		t.Fatalf("OpenReadNoFollow = %v, want errors.ErrUnsupported", err)
 	}
-	err := privatefs.WithLock(context.Background(), t.TempDir(), "x.lock", func() error { return nil })
-	if !errors.Is(err, errors.ErrUnsupported) {
-		t.Fatalf("WithLock = %v, want errors.ErrUnsupported", err)
+	if _, err := privatefs.Lock(context.Background(), filepath.Join(t.TempDir(), "x.lock")); !errors.Is(err, errors.ErrUnsupported) {
+		t.Fatalf("Lock = %v, want errors.ErrUnsupported", err)
 	}
 	if _, err := privatefs.TryLock(path); !errors.Is(err, errors.ErrUnsupported) {
 		t.Fatalf("TryLock = %v, want errors.ErrUnsupported", err)

@@ -2,8 +2,6 @@ package eventsub
 
 import "github.com/worxbend/twi/internal/auth"
 
-const MaxModerationChannels = 37
-
 // maxSubscriptions is the Twitch limit of enabled subscriptions on one
 // WebSocket session.
 const maxSubscriptions = 300
@@ -25,6 +23,7 @@ func CanReadModeration(scopes []auth.Scope) bool {
 	}
 	return have[auth.ScopeModeratorReadModerators] && have[auth.ScopeModeratorReadVIPs]
 }
+
 func (c *Client) subscriptions(channel Channel) []string {
 	kinds := readSubscriptions()
 	// A granted scope alone does not establish moderator status in arbitrary rooms.

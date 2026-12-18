@@ -77,13 +77,13 @@ func TestTwitchOAuthLoginFlowCallbackSuccessExchangesValidatesAndCapturesRefresh
 	challenge := mustBeginOAuthLogin(t, flow, defaultTestOAuthLoginRequest())
 
 	callbackRequest := httptest.NewRequest(http.MethodGet, "/callback?code=callback-code&state=state-secret", nil)
-	result, err := flow.CompleteLogin(t.Context(), LoginCallbackFromRequest(callbackRequest, challenge.State))
+	result, err := flow.CompleteLogin(t.Context(), LoginCallbackFromQuery(callbackRequest.URL.Query(), challenge.State))
 	if err != nil {
 		t.Fatalf("CompleteLogin error = %v", err)
 	}
 	assertOAuthSuccessResult(t, result, now)
 
-	_, err = flow.CompleteLogin(t.Context(), LoginCallbackFromRequest(callbackRequest, challenge.State))
+	_, err = flow.CompleteLogin(t.Context(), LoginCallbackFromQuery(callbackRequest.URL.Query(), challenge.State))
 	if err == nil {
 		t.Fatal("second CompleteLogin error = nil, want consumed state failure")
 	}
@@ -661,7 +661,7 @@ func TestTwitchOAuthLoginFlowTrimsCallerSuppliedState(t *testing.T) {
 	}
 
 	callbackRequest := httptest.NewRequest(http.MethodGet, "/callback?code=callback-code&state=state-secret", nil)
-	if _, err := flow.CompleteLogin(t.Context(), LoginCallbackFromRequest(callbackRequest, challenge.State)); err != nil {
+	if _, err := flow.CompleteLogin(t.Context(), LoginCallbackFromQuery(callbackRequest.URL.Query(), challenge.State)); err != nil {
 		t.Fatalf("CompleteLogin error = %v, want trimmed state to match pending attempt", err)
 	}
 }
@@ -694,7 +694,7 @@ func TestTwitchOAuthLoginFlowTrimsCallbackCodeBeforeExchange(t *testing.T) {
 	challenge := mustBeginOAuthLogin(t, flow, defaultTestOAuthLoginRequest())
 
 	callbackRequest := httptest.NewRequest(http.MethodGet, "/callback?code=%20callback-code%20&state=state-secret", nil)
-	if _, err := flow.CompleteLogin(t.Context(), LoginCallbackFromRequest(callbackRequest, challenge.State)); err != nil {
+	if _, err := flow.CompleteLogin(t.Context(), LoginCallbackFromQuery(callbackRequest.URL.Query(), challenge.State)); err != nil {
 		t.Fatalf("CompleteLogin error = %v", err)
 	}
 }

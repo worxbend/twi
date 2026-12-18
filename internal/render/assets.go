@@ -81,7 +81,6 @@ func avatarAssetRef(msg twitch.ChatMessage, author string) twitch.AssetRef {
 	ref := twitch.AssetRef{
 		Kind: twitch.AssetKindAvatar,
 		ID:   msg.AuthorID,
-		URL:  msg.AvatarURL,
 	}
 	if ref.ID == "" {
 		ref.ID = msg.AuthorLogin

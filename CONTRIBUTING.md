@@ -26,7 +26,7 @@ The mock path is the safest place to inspect UI behavior because it needs no Twi
 
 1. Read [README.md](README.md), [docs/index.md](docs/index.md), [docs/code-style.md](docs/code-style.md), and [SECURITY.md](SECURITY.md).
 2. Pick one coherent behavior, documentation, or test improvement.
-3. Keep package boundaries intact. UI code belongs in `internal/app`; Twitch transport and Helix adapters belong in `internal/twitch`; rendering belongs in `internal/render`; secret storage and cache persistence belong in `internal/storage`.
+3. Keep package boundaries intact. [ADR 0011](docs/adr/0011-bounded-contexts-and-layering.md) sets the layers and allowed imports, [Packages](docs/architecture.md#packages) says which package owns what, and `internal/archtest` fails on an import that crosses them.
 4. Add or update tests near the changed package.
 5. Update docs when behavior, setup, architecture, support boundaries, or verification changes.
 6. Run the relevant focused checks, then the broad gate when practical.
@@ -36,13 +36,21 @@ The mock path is the safest place to inspect UI behavior because it needs no Twi
 Run this before sending a PR when the change is not trivial:
 
 ```sh
+scripts/check-toolchain.sh
+scripts/check-test-coupling.sh
 go mod tidy
 go fmt ./...
+gofmt -s -l internal cmd
+go fix -diff ./...
 go vet ./...
-go test ./...
+GOOS=windows GOARCH=amd64 go vet ./...
+go test -shuffle=on ./...
 go test -race ./...
 go tool govulncheck ./...
 go tool staticcheck ./...
+go tool staticcheck -tests=false -checks U1000 ./...
+go tool deadcode -test ./...
+node scripts/walkthrough_pressed_test.js
 go build -o /tmp/twi-validation ./cmd/twi
 go run ./cmd/twi --help
 go run ./cmd/twi chat --mock --channel example
@@ -50,6 +58,10 @@ go run ./cmd/twi doctor
 go run ./cmd/twi config show
 git diff --check
 ```
+
+`scripts/check-test-coupling.sh` fails when an `internal/app` test-coupling count differs from `scripts/test-coupling-baseline.txt`; a change that lowers a count records the new number there.
+
+`gofmt -s -l`, `go fix -diff` and `go tool deadcode -test` must print nothing; CI fails on any output. `staticcheck.conf` turns on every staticcheck check, doc-comment and naming style included. The `U1000` run without tests reports production code that only tests use. The Windows vet type-checks the `!unix` files, such as the fail-closed credential store, that a Linux build skips. `go test -shuffle=on` runs tests in a random order and prints the seed; rerun a failure with `-shuffle=<seed>`. The walkthrough check needs Node.js.
 
 Use isolated `XDG_CONFIG_HOME` and `XDG_CACHE_HOME` directories and clear all `TWI_*` and `TWITCH_*` credential variables for credential-free validation. Do not let tests or smoke commands read your real local Twitch config by accident.
 

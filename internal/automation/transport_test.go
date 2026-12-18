@@ -31,7 +31,7 @@ func TestWireValues(t *testing.T) {
 	}
 }
 
-func TestTransport_IsReader(t *testing.T) {
+func TestTransportIsReader(t *testing.T) {
 	tests := []struct {
 		transport Transport
 		reader    bool

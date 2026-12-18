@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/worxbend/twi/internal/config"
 )
 
 var updateGolden = flag.Bool("update", false, "rewrite testdata/help goldens from the current output")
@@ -28,6 +30,18 @@ func TestHelp(t *testing.T) {
 	}
 	if run.stderr != "" {
 		t.Fatalf("stderr = %q, want empty", run.stderr)
+	}
+}
+
+// The Environment section of usage lists every variable config reads, so a
+// setting added to the config settings table shows up in `twi --help`.
+func TestUsageListsEveryEnvironmentVariable(t *testing.T) {
+	t.Parallel()
+	lines := strings.Split(usage(), "\n")
+	for _, name := range config.EnvironmentNames() {
+		if !slices.Contains(lines, "  "+name) {
+			t.Errorf("usage does not list %s:\n%s", name, usage())
+		}
 	}
 }
 

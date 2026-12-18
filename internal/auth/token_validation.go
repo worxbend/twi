@@ -104,6 +104,15 @@ func (r TokenValidationResult) Valid() bool {
 	return r.Status == TokenValidationValid
 }
 
+// DetailOr returns the validator's trimmed Detail, or fallback when it has
+// none.
+func (r TokenValidationResult) DetailOr(fallback string) string {
+	if detail := strings.TrimSpace(r.Detail); detail != "" {
+		return detail
+	}
+	return fallback
+}
+
 // MissingRequiredIRCScopes names the scopes chat needs that this token does
 // not have.
 //

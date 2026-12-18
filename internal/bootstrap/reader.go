@@ -22,7 +22,10 @@ import (
 	"github.com/worxbend/twi/internal/twitch/irc"
 )
 
-func (w wiring) eventSubFactory(cfg config.Config, manager *runtimeauth.Manager, channels []string, allowPartial bool, connectTimeout time.Duration) (func(context.Context) (chatservice.Reader, error), error) {
+// eventSubFactory returns the reader factory for an EventSub data reader on
+// channels. Each call resolves the channels and the moderator rooms through
+// Helix before it opens the EventSub client.
+func (w wiring) eventSubFactory(cfg config.Config, manager *runtimeauth.Manager, channels []string, allowPartial bool, connectTimeout time.Duration) func(context.Context) (chatservice.Reader, error) {
 	helixConfig := helix.ClientConfig{
 		ClientID:         cfg.Twitch.ClientID,
 		Endpoint:         w.endpoints.helix,
@@ -60,7 +63,7 @@ func (w wiring) eventSubFactory(cfg config.Config, manager *runtimeauth.Manager,
 			return nil, err
 		}
 		return client, nil
-	}, nil
+	}
 }
 
 // classifyHelixAuthError joins twitch.ErrAuthFailed onto Helix 401/403 and
@@ -159,11 +162,7 @@ func (w wiring) newDataReader(cfg config.Config, credentialStatus credentials.Re
 		return client, nil
 	}
 	if req.Transport == automation.TransportEventSub {
-		var err error
-		factory, err = w.eventSubFactory(cfg, manager, req.Channels, req.AllowPartial, req.ConnectTimeout)
-		if err != nil {
-			return nil, err
-		}
+		factory = w.eventSubFactory(cfg, manager, req.Channels, req.AllowPartial, req.ConnectTimeout)
 	}
 	readerFactory := factory
 	factory = func(ctx context.Context) (chatservice.Reader, error) {

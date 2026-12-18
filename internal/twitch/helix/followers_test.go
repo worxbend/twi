@@ -32,7 +32,7 @@ func TestHelixFollowersClientGetChannelFollowers(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewFollowersClient(FollowersClientConfig{Endpoint: server.URL})
+	client := NewFollowersClient(ClientConfig{Endpoint: server.URL})
 	page, err := client.GetChannelFollowers(t.Context(), "123", 0)
 	if err != nil {
 		t.Fatalf("GetChannelFollowers error = %v", err)
@@ -47,7 +47,7 @@ func TestHelixFollowersClientGetChannelFollowers(t *testing.T) {
 }
 
 func TestHelixFollowersClientMissingBroadcasterID(t *testing.T) {
-	client := NewFollowersClient(FollowersClientConfig{Endpoint: "http://unused.invalid"})
+	client := NewFollowersClient(ClientConfig{Endpoint: "http://unused.invalid"})
 	if _, err := client.GetChannelFollowers(t.Context(), "  ", 20); err == nil {
 		t.Fatal("GetChannelFollowers error = nil, want missing broadcaster ID error")
 	}
@@ -60,7 +60,7 @@ func TestHelixFollowersClientMissingScopeIsDetectable(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewFollowersClient(FollowersClientConfig{Endpoint: server.URL})
+	client := NewFollowersClient(ClientConfig{Endpoint: server.URL})
 	_, err := client.GetChannelFollowers(t.Context(), "123", 20)
 	if !broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = false, want true", err)
@@ -74,7 +74,7 @@ func TestHelixFollowersClientAPIErrorsAreCredentialSafe(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewFollowersClient(FollowersClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
+	client := NewFollowersClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
 	_, err := client.GetChannelFollowers(t.Context(), "123", 20)
 	if err == nil {
 		t.Fatal("GetChannelFollowers error = nil, want API error")
@@ -88,7 +88,7 @@ func TestHelixFollowersClientSanitizesDisplayFields(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewFollowersClient(FollowersClientConfig{Endpoint: server.URL})
+	client := NewFollowersClient(ClientConfig{Endpoint: server.URL})
 	page, err := client.GetChannelFollowers(t.Context(), "123", 20)
 	if err != nil {
 		t.Fatalf("GetChannelFollowers error = %v", err)

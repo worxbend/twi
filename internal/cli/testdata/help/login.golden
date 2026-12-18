@@ -1,9 +1,10 @@
 exit 0
 -- stdout --
 Usage:
-  twi login [--config path] [--redirect-uri url] [--timeout duration] [--dry-run] [--write-default-config]
+  twi login [--config path] [--account NAME] [--capability NAME] [--device]
+            [--redirect-uri url] [--timeout duration] [--dry-run] [--write-default-config]
 
-Starts Twitch OAuth login for:
+Starts Twitch OAuth login. The default capability, tui, requests:
   chat:read                    read Twitch IRC chat
   chat:edit                    send Twitch IRC chat
   channel:manage:broadcast     view/edit your stream's title, category,
@@ -12,6 +13,10 @@ Starts Twitch OAuth login for:
   moderator:read:followers     show your follower count in the status line
   channel:read:subscriptions   show your subscriber count in the status line
   clips:edit                   create clips of your active stream (/clip)
+  user:read:follows            build the /channels picker from channels you follow
+
+Any other --capability requests only the scopes of that one job (see
+docs/auth.md); --dry-run prints the scopes a login would request.
 
 Required for authorization-code login:
   TWI_TWITCH_CLIENT_ID or TWITCH_CLIENT_ID
@@ -45,7 +50,7 @@ Flags:
   -account string
     	save credentials to an explicit named account
   -capability string
-    	authorization capability: tui, chat-read, chat-send, eventsub-read, moderation-read, validation (default "tui")
+    	authorization capability: tui, chat-read, chat-send, bot-send, channel-bot, eventsub-read, moderation-read, validation (default "tui")
   -config string
     	config file path
   -debug-log

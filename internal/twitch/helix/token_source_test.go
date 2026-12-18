@@ -24,7 +24,7 @@ func TestClientReadsTokenPerRequest(t *testing.T) {
 	defer server.Close()
 
 	token := "first-token"
-	client := NewStreamsClient(StreamsClientConfig{
+	client := NewStreamsClient(ClientConfig{
 		Endpoint:         server.URL,
 		HTTPClient:       server.Client(),
 		ClientID:         "client-id",
@@ -62,7 +62,7 @@ func TestClientFallsBackToStaticToken(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewStreamsClient(StreamsClientConfig{
+	client := NewStreamsClient(ClientConfig{
 		Endpoint:   server.URL,
 		HTTPClient: server.Client(),
 		ClientID:   "client-id",

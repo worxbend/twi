@@ -1,6 +1,6 @@
 exit 0
 -- stdout --
-Usage of profile show:
+Usage: twi profile show [--config path]
   -config string
     	config file path
 -- stderr --

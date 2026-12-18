@@ -23,17 +23,19 @@ question about which packages actually depend on which.
 
 - **0002 — Wrap Helix identity and asset APIs.** The decision as written
   proposes a single `IdentityAssetClient` interface, possibly backed by
-  `github.com/nicklaw5/helix/v2`. Neither exists. `internal/twitch` instead
+  `github.com/nicklaw5/helix/v2`. Neither exists. `internal/broadcast` instead
   defines ten narrow, separately-faked interfaces (`StreamLookup`,
   `GameLookup`, `ChannelManager`, `ClipManager`, `MarkerManager`,
   `FollowerLookup`, `SubscriptionLookup`, `FollowedChannelLookup`,
-  `UserLookup`, `ChatAssetLookup`), each with an injectable endpoint and HTTP
-  client, over a hand-rolled Helix layer with no third-party Helix
-  dependency. The shipped design is the better one — it keeps consumers
-  depending only on the calls they make, and every client is testable against
-  `httptest` with no network — but it was never written up. The ADR's
-  *intent* (wrap Helix behind app-owned interfaces rather than leaking a
-  vendor client into the app) holds; its *mechanism* does not.
+  `UserLookup`, `ModeratedChannelLookup`), and emote autocomplete reads chat
+  assets through `assets.EmoteLister`. `internal/twitch/helix` implements each
+  one with an injectable endpoint and HTTP client, over a hand-rolled Helix
+  layer with no third-party Helix dependency. The shipped design is the
+  better one — it keeps consumers depending only on the calls they make, and
+  every client is testable against `httptest` with no network — but it was
+  never written up. The ADR's *intent* (wrap Helix behind app-owned
+  interfaces rather than leaking a vendor client into the app) holds; its
+  *mechanism* does not.
 
 - **0003 — Use Kitty graphics as the first image protocol.** Superseded.
   Terminal-graphics image rendering was removed in commit `22f5af9`; assets

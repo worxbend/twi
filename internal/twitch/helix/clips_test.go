@@ -37,7 +37,7 @@ func TestHelixClipsClientCreateClip(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClipsClient(ClipsClientConfig{
+	client := NewClipsClient(ClientConfig{
 		Endpoint:   server.URL,
 		ClientID:   "client-id",
 		OAuthToken: "oauth:access-token",
@@ -56,7 +56,7 @@ func TestHelixClipsClientCreateClip(t *testing.T) {
 }
 
 func TestHelixClipsClientCreateClipMissingBroadcasterID(t *testing.T) {
-	client := NewClipsClient(ClipsClientConfig{Endpoint: "http://unused.invalid"})
+	client := NewClipsClient(ClientConfig{Endpoint: "http://unused.invalid"})
 	if _, err := client.CreateClip(t.Context(), "  "); err == nil {
 		t.Fatal("CreateClip error = nil, want missing broadcaster ID error")
 	}
@@ -69,7 +69,7 @@ func TestHelixClipsClientMissingScopeIsDetectable(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClipsClient(ClipsClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
+	client := NewClipsClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
 	_, err := client.CreateClip(t.Context(), "123")
 	if err == nil {
 		t.Fatal("CreateClip error = nil, want 401 error")
@@ -86,7 +86,7 @@ func TestHelixClipsClientNotLiveIsDetectable(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClipsClient(ClipsClientConfig{Endpoint: server.URL})
+	client := NewClipsClient(ClientConfig{Endpoint: server.URL})
 	_, err := client.CreateClip(t.Context(), "123")
 	if err == nil {
 		t.Fatal("CreateClip error = nil, want 404 error")
@@ -106,7 +106,7 @@ func TestHelixClipsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClipsClient(ClipsClientConfig{
+	client := NewClipsClient(ClientConfig{
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:access-token",
 	})
@@ -123,7 +123,7 @@ func TestHelixClipsClientSanitizesClipFields(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewClipsClient(ClipsClientConfig{Endpoint: server.URL})
+	client := NewClipsClient(ClientConfig{Endpoint: server.URL})
 	clip, err := client.CreateClip(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("CreateClip error = %v", err)

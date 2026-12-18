@@ -187,8 +187,8 @@ func isSuccess(resp *http.Response) bool {
 	return resp.StatusCode >= 200 && resp.StatusCode < 300
 }
 
-// ClientConfig configures a Helix adapter. Per-adapter names below are
-// exported type aliases for compatibility.
+// ClientConfig holds the settings every Helix adapter takes. The chat asset
+// adapter wraps it in ChatAssetsClientConfig.
 type ClientConfig struct {
 	// OAuthTokenSource, when set, is read on every request so a token
 	// refreshed mid-session takes effect. OAuthToken is the static fallback
@@ -205,21 +205,6 @@ type ClientConfig struct {
 	// sending it to reading the response. Retry waits are not counted.
 	RequestTimeout time.Duration
 }
-
-// The per-adapter configuration names. They are aliases rather than distinct
-// types: the settings are the same for every adapter, and the names exist to
-// make a construction site say which adapter it is building.
-type (
-	ChannelsClientConfig         = ClientConfig
-	ClipsClientConfig            = ClientConfig
-	FollowedChannelsClientConfig = ClientConfig
-	FollowersClientConfig        = ClientConfig
-	GamesClientConfig            = ClientConfig
-	MarkersClientConfig          = ClientConfig
-	StreamsClientConfig          = ClientConfig
-	SubscriptionsClientConfig    = ClientConfig
-	UsersClientConfig            = ClientConfig
-)
 
 // getJSON performs one authenticated Helix GET with retries and decodes JSON.
 func getJSON[T any](ctx context.Context, t transport, endpoint string, labels errorLabels) (T, error) {

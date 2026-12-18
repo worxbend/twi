@@ -397,12 +397,13 @@ func TestApplyMessageTrimsInactiveChannel(t *testing.T) {
 // TestAppendStaticMessageTrimsTheActiveChannel covers the scrollback trim on
 // the path messages actually arrive by.
 //
-// channelStateSet.appendMessage trims the channel it routes to, and that is
-// covered. shellModel.appendStaticMessage trims separately, for the active
-// channel, and was covered by nothing: deleting its trimScrollback call left
-// the whole suite green. Retained messages are re-rendered on every repaint,
-// so an untrimmed active channel is the one that makes frame time grow without
-// bound over a long stream -- the exact case the trim exists for.
+// Every settled message is trimmed in one place, chatTimeline.AppendSettled.
+// An inactive channel's message reaches it from channelStateSet.applyMessage,
+// which TestApplyMessageTrimsInactiveChannel covers; this test covers the
+// active channel's path, appendStaticMessage. Retained messages are
+// re-rendered on every repaint, so an untrimmed active channel is the one that
+// makes frame time grow without bound over a long stream -- the exact case the
+// trim exists for.
 func TestAppendStaticMessageTrimsTheActiveChannel(t *testing.T) {
 	const limit = 3
 	h := newMockHarness(t, "example", config.Config{}, nil)

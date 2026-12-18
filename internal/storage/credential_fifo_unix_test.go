@@ -14,10 +14,10 @@ import (
 func TestCredentialFileStoreRejectsFIFOWithoutBlocking(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "twi")
-	if err := os.MkdirAll(dir, CredentialDirectoryMode); err != nil {
+	if err := os.MkdirAll(dir, credentialPolicy().MaxDirMode); err != nil {
 		t.Fatalf("mkdir credential dir: %v", err)
 	}
-	if err := os.Chmod(dir, CredentialDirectoryMode); err != nil {
+	if err := os.Chmod(dir, credentialPolicy().MaxDirMode); err != nil {
 		t.Fatalf("chmod credential dir: %v", err)
 	}
 	fifo := filepath.Join(dir, "credentials.json")

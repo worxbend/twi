@@ -12,8 +12,6 @@ import (
 	"github.com/worxbend/twi/internal/secret"
 )
 
-const Redacted = secret.RedactedSecret
-
 // Options configures an opt-in debug logger. Secrets are explicit raw values
 // that must be removed from every string or error field before writing.
 type Options struct {

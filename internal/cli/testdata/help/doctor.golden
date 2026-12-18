@@ -1,6 +1,6 @@
 exit 0
 -- stdout --
-Usage of doctor:
+Usage: twi doctor
   -account string
     	explicit named credential account
   -config string

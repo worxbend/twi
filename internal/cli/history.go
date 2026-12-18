@@ -24,11 +24,11 @@ type historyMaintainer interface {
 func runHistory(ctx context.Context, d historyDeps, in invocation) exitCode {
 	stdout, stderr := dataStreams(ctx, in.stdout, in.stderr)
 	if len(in.args) == 0 {
-		fmt.Fprintln(stderr, "usage: twi history status|prune|search|upgrade [--history PATH]")
+		fmt.Fprintln(stderr, "Usage: twi "+historySynopsis)
 		return exitUsage
 	}
 	if in.args[0] == "--help" || in.args[0] == "-h" {
-		fmt.Fprintln(stdout, "usage: twi history status|prune|search|upgrade [--history PATH]")
+		fmt.Fprintln(stdout, "Usage: twi "+historySynopsis)
 		return exitOK
 	}
 	if in.args[0] == "search" {
@@ -66,10 +66,7 @@ func parseHistoryMaintenance(subcmd string, args []string, stdout, stderr io.Wri
 		fs.StringVar(&budget, "max-bytes", budget, "target store budget")
 		fs.BoolVar(&dry, "dry-run", false, "preview pruning")
 	}
-	fs.Usage = func() {
-		fmt.Fprintf(fs.Output(), "Usage: twi history %s [--history PATH]\n", subcmd)
-		fs.PrintDefaults()
-	}
+	parse.SetUsage(fs, "history "+subcmd+" [--history PATH]")
 	if err := parse.Flags(fs, args, stdout, stderr); err != nil {
 		return historyMaintenanceRequest{}, parse.Exit(err), false
 	}

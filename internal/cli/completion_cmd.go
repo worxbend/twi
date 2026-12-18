@@ -10,11 +10,11 @@ import (
 func runCompletion(_ *runner, _ context.Context, in invocation) exitCode {
 	args, out, errout := in.args, in.stdout, in.stderr
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
-		fmt.Fprintln(out, "Usage: twi completion bash|zsh|fish")
+		fmt.Fprintln(out, "Usage: twi "+completionSynopsis)
 		return exitOK
 	}
 	if len(args) != 1 {
-		fmt.Fprintln(errout, "usage: twi completion bash|zsh|fish")
+		fmt.Fprintln(errout, "Usage: twi "+completionSynopsis)
 		return exitUsage
 	}
 	words := completionWords()

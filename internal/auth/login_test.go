@@ -89,10 +89,10 @@ func TestLoginCallbackDenied(t *testing.T) {
 	}
 }
 
-func TestLoginCallbackFromRequestParsesCallbackValues(t *testing.T) {
+func TestLoginCallbackFromQueryParsesRedirectRequest(t *testing.T) {
 	request := httptest.NewRequest(http.MethodGet, "/callback?code=callback-code&state=state-secret&error=access_denied&error_description=user+denied", nil)
 
-	callback := LoginCallbackFromRequest(request, secret.NewSecret("expected-state"))
+	callback := LoginCallbackFromQuery(request.URL.Query(), secret.NewSecret("expected-state"))
 	if callback.Code.Reveal() != "callback-code" {
 		t.Fatalf("code = %q, want callback-code", callback.Code.Reveal())
 	}

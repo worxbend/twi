@@ -1,6 +1,6 @@
 exit 0
 -- stdout --
-Usage of consume:
+Usage: twi consume (-C) --channel name [--last N | --since TIME] [--follow]
   -J	JSONL output
   -account string
     	explicit named credential account

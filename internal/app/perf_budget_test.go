@@ -224,18 +224,20 @@ func installRowRenderCounter(t *testing.T) *int {
 	return &renders
 }
 
-// viewAllocBudgets are the warm 120x40 View allocation ceilings, about twice
-// the iteration 4 baseline measured on 2026-12-18 with go1.27.4 linux/amd64:
-// busy-one 880, busy-many 1,397 and quiet-many 2,217 allocations per View
-// (898, 1,415 and 2,236 under -race). The busy-one baseline was 41,248 at
-// T-010 and 1,088 before iteration 4; docs/tui-performance.md records them.
+// viewAllocBudgets are the warm 120x40 View allocation ceilings, +25% over
+// the counts measured on 2026-12-18 with go1.27.4 linux/amd64: busy-one 880,
+// busy-many 1,397 and quiet-many 2,217 allocations per View (up to 898,
+// 1,417 and 2,237 under -race). The counts repeat exactly from run to run,
+// so the whole quarter is regression margin: 300 more allocations fail
+// busy-one. The busy-one baseline was 41,248 at T-010 and 1,088 before
+// iteration 4; docs/tui-performance.md records them.
 var viewAllocBudgets = []struct {
 	workload string
 	budget   int
 }{
-	{"busy-one", 1_800},
-	{"busy-many", 2_800},
-	{"quiet-many", 4_400},
+	{"busy-one", 1_100},
+	{"busy-many", 1_750},
+	{"quiet-many", 2_775},
 }
 
 // TestViewAllocBudget pins PERF-012: a warm frame of one busy channel, ten
@@ -337,6 +339,47 @@ func TestUpdateFrameAllocationPin(t *testing.T) {
 	if bytes > updateFrameBytes*1.25 {
 		t.Errorf("warm busy-one Update(frameMsg) allocates %.0f B, pinned at %d (+25%%)", bytes, updateFrameBytes)
 	}
+}
+
+// groupedBoundaryAllocs is one warm grouped busy-one frame whose clock crosses
+// a minute, every author in the roster: the grouped-boundary case of
+// BenchmarkMinuteBoundaryFrame, measured with go1.27.4 on linux/amd64. Its
+// group headers redraw every "seen" age, so it allocates about 5.8 times the
+// grouped steady frame, over the 2x boundary SLO of docs/tui-performance.md.
+// That SLO is deferred to the TUI overhaul for grouped layouts; until then
+// TestGroupedMinuteBoundaryAllocationPin fails when the frame grows by more
+// than a quarter.
+const groupedBoundaryAllocs = 5_616
+
+func TestGroupedMinuteBoundaryAllocationPin(t *testing.T) {
+	paint, base := newMinuteBoundaryFixture(t, true)
+	cross := func() { paint(base.Add(minuteBoundaryStep)) }
+	rewind := func() { paint(base) }
+	allocs := allocsPerRunBetween(10, cross, rewind)
+	t.Logf("warm grouped busy-one minute-boundary frame: %.0f allocs", allocs)
+	if allocs > groupedBoundaryAllocs*1.25 {
+		t.Errorf("warm grouped busy-one minute-boundary frame allocates %.0f times, pinned at %d (+25%%)", allocs, groupedBoundaryAllocs)
+	}
+}
+
+// allocsPerRunBetween is testing.AllocsPerRun for a call that must be undone
+// before it can run again: the heap allocations of f, averaged over runs
+// after one warm-up call, with between run off the count after each call.
+func allocsPerRunBetween(runs int, f, between func()) float64 {
+	// One P keeps other goroutines from adding to Mallocs, as AllocsPerRun does.
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	f()
+	between()
+	var before, after runtime.MemStats
+	var mallocs uint64
+	for range runs {
+		runtime.ReadMemStats(&before)
+		f()
+		runtime.ReadMemStats(&after)
+		mallocs += after.Mallocs - before.Mallocs
+		between()
+	}
+	return float64(mallocs) / float64(runs)
 }
 
 // bytesPerRun is testing.AllocsPerRun for bytes: the heap bytes f allocates

@@ -63,7 +63,7 @@ func TestLoggerRedactsSecretsAndAvoidsRawAnyDumps(t *testing.T) {
 			t.Fatalf("debug log leaked %q:\n%s", secret, output)
 		}
 	}
-	for _, want := range []string{`"event":"redaction.test"`, Redacted, `"raw_struct":"<struct { Token string }>"`} {
+	for _, want := range []string{`"event":"redaction.test"`, secret.RedactedSecret, `"raw_struct":"<struct { Token string }>"`} {
 		if !strings.Contains(output, want) {
 			t.Fatalf("debug log missing %q:\n%s", want, output)
 		}
@@ -121,11 +121,11 @@ func TestLoggerRedactCredentialShapes(t *testing.T) {
 	t.Parallel()
 	logger := New(&bytes.Buffer{}, Options{Enabled: true})
 	for _, tc := range []struct{ input, want string }{
-		{"access_token=s3cr3t", "access_token=" + Redacted},
-		{`oauth:"s3cr3t"`, Redacted},
-		{"unicode: y", "unicode: " + Redacted},
-		{"status code: 500", "status code: " + Redacted},
-		{"statuscode=500", "statuscode=" + Redacted},
+		{"access_token=s3cr3t", "access_token=" + secret.RedactedSecret},
+		{`oauth:"s3cr3t"`, secret.RedactedSecret},
+		{"unicode: y", "unicode: " + secret.RedactedSecret},
+		{"status code: 500", "status code: " + secret.RedactedSecret},
+		{"statuscode=500", "statuscode=" + secret.RedactedSecret},
 	} {
 		if got := logger.Redact(tc.input); got != tc.want {
 			t.Errorf("Redact(%q) = %q, want %q", tc.input, got, tc.want)

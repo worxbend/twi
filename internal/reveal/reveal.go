@@ -5,9 +5,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 const (
@@ -223,7 +223,9 @@ func revealedFragment(fragment render.Fragment) render.Fragment {
 }
 
 // appendFragmentUnits appends the units of fragment, at fragIndex on row, to
-// units.
+// units. Splittable text is cut at termtext clusters, the segmentation the
+// renderer measures and wraps by, so no frame ends inside a cluster that the
+// finished row draws whole (an Indic conjunct, a ZWJ sequence, a flag).
 func appendFragmentUnits(units []revealUnit, row, fragIndex int, fragment render.Fragment) []revealUnit {
 	if fragment.Text == "" {
 		return units
@@ -231,10 +233,8 @@ func appendFragmentUnits(units []revealUnit, row, fragIndex int, fragment render
 	if isAtomic(fragment) {
 		return append(units, revealUnit{row: row, frag: fragIndex, end: len(fragment.Text)})
 	}
-	rest, state, end := fragment.Text, -1, 0
-	for rest != "" {
-		var cluster string
-		cluster, rest, _, state = uniseg.FirstGraphemeClusterInString(rest, state)
+	end := 0
+	for cluster := range termtext.Clusters(fragment.Text) {
 		end += len(cluster)
 		units = append(units, revealUnit{row: row, frag: fragIndex, end: end})
 	}

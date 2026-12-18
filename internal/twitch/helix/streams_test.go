@@ -36,7 +36,7 @@ func TestHelixStreamsClientReturnsLiveAndOfflineChannels(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewStreamsClient(StreamsClientConfig{
+	client := NewStreamsClient(ClientConfig{
 		Endpoint:   server.URL,
 		ClientID:   "client-id",
 		OAuthToken: "oauth:access-token",
@@ -63,7 +63,7 @@ func TestHelixStreamsClientReturnsLiveAndOfflineChannels(t *testing.T) {
 }
 
 func TestHelixStreamsClientEmptyLoginsSkipNetwork(t *testing.T) {
-	client := NewStreamsClient(StreamsClientConfig{Endpoint: "http://unused.invalid"})
+	client := NewStreamsClient(ClientConfig{Endpoint: "http://unused.invalid"})
 	results, err := client.GetStreams(t.Context(), nil)
 	if err != nil || results != nil {
 		t.Fatalf("GetStreams(nil) = (%#v, %v), want (nil, nil)", results, err)
@@ -77,7 +77,7 @@ func TestHelixStreamsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewStreamsClient(StreamsClientConfig{
+	client := NewStreamsClient(ClientConfig{
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:access-token",
 	})

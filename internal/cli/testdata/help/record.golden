@@ -1,6 +1,6 @@
 exit 0
 -- stdout --
-Usage of record:
+Usage: twi record --channel name [--history PATH]
   -J	JSONL output
   -account string
     	explicit named credential account

@@ -44,7 +44,6 @@ func TestRowsReserveStableAssetFallbackWidths(t *testing.T) {
 	msg := twitch.ChatMessage{
 		Timestamp:   time.Date(2026, 7, 1, 20, 0, 0, 0, time.Local),
 		AuthorID:    "user-1",
-		AvatarURL:   "https://static-cdn.example/avatar.png",
 		DisplayName: "Alice_Liddell",
 		AuthorColor: "#9146ff",
 		Badges:      []twitch.Badge{{SetID: "moderator", ID: "1"}},
@@ -72,7 +71,7 @@ func TestRowsReserveStableAssetFallbackWidths(t *testing.T) {
 		want int
 		ref  twitch.AssetRef
 	}{
-		{kind: FragmentAvatar, want: 5, ref: twitch.AssetRef{Kind: "avatar", ID: "user-1", URL: "https://static-cdn.example/avatar.png"}},
+		{kind: FragmentAvatar, want: 5, ref: twitch.AssetRef{Kind: "avatar", ID: "user-1"}},
 		{kind: FragmentBadge, want: 6, ref: twitch.AssetRef{Kind: "badge", ID: "moderator/1"}},
 		{kind: FragmentEmoteFallback, want: 6, ref: twitch.AssetRef{Kind: "twitch_emote", ID: "25"}},
 		{kind: FragmentEmojiFallback, want: 2, ref: twitch.AssetRef{Kind: "emoji", ID: "1f600"}},

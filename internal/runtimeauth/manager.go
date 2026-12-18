@@ -82,7 +82,7 @@ type Manager struct {
 
 // errNotConfigured reports a Config without its required Validator or
 // Refresh: a wiring defect, never a Twitch answer.
-var errNotConfigured = errors.New("runtimeauth: token validator or refresh not configured")
+var errNotConfigured = errors.New("token validator or refresh not configured")
 
 // ScopeMissingError is a token that validates but lacks scopes the command
 // needs. It wraps twitch.ErrAuthFailed.

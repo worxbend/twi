@@ -157,30 +157,16 @@ func benchmarkBatchedWorkload(b *testing.B) {
 // rewinds off the clock so every measured op pays the crossing, not just the
 // first.
 func BenchmarkMinuteBoundaryFrame(b *testing.B) {
-	workload := workloadNamed(b, "busy-one")
 	for _, layout := range []string{"", "grouped-"} {
 		for _, step := range []struct {
 			name string
 			d    time.Duration
 		}{
 			{name: "steady", d: defaultFrameInterval},
-			{name: "boundary", d: 61 * time.Second},
+			{name: "boundary", d: minuteBoundaryStep},
 		} {
 			b.Run(layout+step.name, func(b *testing.B) {
-				h, clock := newWorkloadHarness(b, workload)
-				if layout != "" {
-					h.press(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
-				}
-				for _, message := range h.messages() {
-					harnessActiveRoster(h).ObserveMessage(message)
-				}
-				base := clock.now
-				paint := func(at time.Time) {
-					clock.now = at
-					h.send(frameMsg{At: at})
-					_ = harnessDraw(h)
-				}
-				paint(base)
+				paint, base := newMinuteBoundaryFixture(b, layout != "")
 				b.ReportAllocs()
 				b.ResetTimer()
 				for b.Loop() {
@@ -189,10 +175,36 @@ func BenchmarkMinuteBoundaryFrame(b *testing.B) {
 					paint(base)
 					b.StartTimer()
 				}
-				runtime.KeepAlive(h)
 			})
 		}
 	}
+}
+
+// minuteBoundaryStep moves the clock of a newMinuteBoundaryFixture across a
+// minute.
+const minuteBoundaryStep = 61 * time.Second
+
+// newMinuteBoundaryFixture builds the BenchmarkMinuteBoundaryFrame fixture: a
+// busy-one harness, grouped by ctrl+g when grouped is set, whose roster has
+// seen every author, painted once at base. paint moves the clock to at and
+// redraws the shell; the closure keeps the harness alive.
+func newMinuteBoundaryFixture(tb testing.TB, grouped bool) (paint func(at time.Time), base time.Time) {
+	tb.Helper()
+	h, clock := newWorkloadHarness(tb, workloadNamed(tb, "busy-one"))
+	if grouped {
+		h.press(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl})
+	}
+	for _, message := range h.messages() {
+		harnessActiveRoster(h).ObserveMessage(message)
+	}
+	paint = func(at time.Time) {
+		clock.now = at
+		h.send(frameMsg{At: at})
+		_ = harnessDraw(h)
+	}
+	base = clock.now
+	paint(base)
+	return paint, base
 }
 
 // BenchmarkIngestScrolled measures chat ingestion while the reader is scrolled

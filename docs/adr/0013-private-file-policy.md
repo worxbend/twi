@@ -46,9 +46,10 @@ no internal imports) owns every private-file check:
   `ReadFileNoFollow` and `ReadOpenFile`. A caller that keeps its own
   messages composes the single-rule methods (T-075: history, sendquota).
 - Free functions: `OpenNoFollow`, `Owned`, `GroupOrOtherReadable`,
-  `SyncDir`, and the locks: `WithLock(ctx, dir, name, fn)` for a short
-  critical section, `Lock` (waits) and `TryLock` (fails with `ErrLocked`)
-  for a lock held across calls, and `LockHeld` to probe another holder.
+  `SyncDir`, and the locks: `Lock` (waits until its context is done) and
+  `TryLock` (fails with `ErrLocked`) return a `FileLock` that `Unlock`
+  releases, and `LockHeld` probes another holder. A callback wrapper over
+  `Lock` had no production caller and was removed.
 - Only `privatefs` calls `Flock`. `internal/archtest` enforces it, and its
   allowlist has been empty since T-075.
 
@@ -67,8 +68,8 @@ above are encoded, not resolved:
 - `HistoryPolicy()`: no group or other bit (`MaxFileMode` and `MaxDirMode`
   0700), owner required, every ancestor checked, special bits not checked.
 
-sendquota's rules match `HistoryPolicy()` and its lock checks match
-`WithLock`.
+sendquota's rules match `HistoryPolicy()`, and its lock checks are those of
+`Lock` and `LockHeld`.
 
 ### Target rule for a leaf
 
@@ -150,12 +151,13 @@ cannot be verified and was not adopted.
 
 ### Non-unix builds fail closed
 
-Non-unix builds have no no-follow open, no uid and no flock. `OpenNoFollow`
-and `WithLock` return `errors.ErrUnsupported`, and `Owned` returns false, so
-any policy with `RequireOwner` rejects every file. This keeps history's
-behaviour and drops sendquota's `owned() == true`, which only let a quota
-directory pass before its lock failed anyway. Saved credentials stay
-disabled on non-unix builds (`storage` checks that before any file access).
+Non-unix builds have no no-follow open, no uid and no flock. `OpenNoFollow`,
+`Lock`, `TryLock` and `LockHeld` return `errors.ErrUnsupported`, and `Owned`
+returns false, so any policy with `RequireOwner` rejects every file. This
+keeps history's behaviour and drops sendquota's `owned() == true`, which only
+let a quota directory pass before its lock failed anyway. Saved credentials
+stay disabled on non-unix builds (`storage` checks that before any file
+access).
 Since T-207 that includes `CredentialPolicy`, so `config`'s writer, which
 checks its temp file with `CredentialPolicy().WriteAtomic`, fails there too;
 Windows already failed that check on the mode, since Go reports a writable
@@ -177,7 +179,7 @@ file as 0666. Owner errors carry no chown hint on non-unix builds.
 - `history` and `sendquota` keep their exact user-facing messages, pinned by
   tests, by composing the single-rule checks instead of calling `CheckFile`
   or `CheckDir`. The `runtimeauth` refresh lock uses `EnsureDir` and
-  `WithLock` and reports privatefs's messages.
+  `Lock` and reports privatefs's messages.
 
 ## Open changes
 

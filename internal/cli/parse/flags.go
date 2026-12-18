@@ -23,6 +23,16 @@ func AddConfig(fs *flag.FlagSet, dst *string) {
 	fs.StringVar(dst, "config", "", configFlagUsage)
 }
 
+// SetUsage makes fs's help "Usage: twi <synopsis>" followed by its flags,
+// the header every twi command's help starts with. Without it, package flag
+// prints "Usage of <name>:".
+func SetUsage(fs *flag.FlagSet, synopsis string) {
+	fs.Usage = func() {
+		fmt.Fprintf(fs.Output(), "Usage: twi %s\n", synopsis)
+		fs.PrintDefaults()
+	}
+}
+
 // ErrHelp is what a parse helper returns once it has printed the help text
 // to stdout; the command then exits 0.
 var ErrHelp = errors.New("help requested")
@@ -61,9 +71,11 @@ func Flags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) error {
 }
 
 // ConfigPath parses args with a flag set carrying only --config,
-// which is all the read-only config and profile subcommands accept.
+// which is all the read-only config and profile subcommands accept. name is
+// the command line after "twi", such as "config show".
 func ConfigPath(name string, args []string, stdout, stderr io.Writer) (string, error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	SetUsage(fs, name+" [--config path]")
 	var cfgPath string
 	AddConfig(fs, &cfgPath)
 	if err := Flags(fs, args, stdout, stderr); err != nil {

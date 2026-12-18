@@ -40,7 +40,7 @@ func TestOAuthHeaderSecretIsRedacted(t *testing.T) {
 	if strings.Contains(output, token) {
 		t.Fatal("debug log wrote the token from an Authorization: OAuth header")
 	}
-	if !strings.Contains(output, "Authorization: OAuth "+Redacted) {
+	if !strings.Contains(output, "Authorization: OAuth "+secret.RedactedSecret) {
 		t.Fatal("debug log dropped the header name along with the token")
 	}
 }
@@ -64,7 +64,7 @@ func TestZeroLoggerAcceptsSecretsAndStillRedactsPatterns(t *testing.T) {
 
 	logger.AddSecrets(secret.NewSecret("ignoredfixture"))
 
-	if got := logger.WithSecrets(secret.NewSecret("ignoredfixture")).Redact("Bearer abc"); got != "Bearer "+Redacted {
+	if got := logger.WithSecrets(secret.NewSecret("ignoredfixture")).Redact("Bearer abc"); got != "Bearer "+secret.RedactedSecret {
 		t.Fatalf("disabled logger Redact = %q, want the bearer pattern still applied", got)
 	}
 }

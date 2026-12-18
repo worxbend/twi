@@ -155,12 +155,13 @@ func featureModeLabel(key string) string {
 }
 
 // streamStatusCheck reports whether the real-broadcast LIVE indicator can
-// poll Twitch Helix "Get Streams" (see cli.newStreamStatusResolver): it
-// needs stream_status_mode enabled plus a Client ID and OAuth token.
+// poll Twitch Helix "Get Streams" (see bootstrap.newStreamStatusResolver): it
+// needs stream_status_mode enabled plus a Client ID and OAuth token. Without
+// a poll result the status bar shows neither LIVE nor OFFLINE.
 func streamStatusCheck(cfg config.Config) Check {
 	const name = "stream status polling"
 	if cfg.UI.StreamStatusMode.Off() {
-		return warnCheck(name, "disabled by stream_status_mode=off; the LIVE indicator will show OFFLINE")
+		return warnCheck(name, "disabled by stream_status_mode=off; the status bar shows no LIVE/OFFLINE badge")
 	}
 	var missing []string
 	if strings.TrimSpace(cfg.Twitch.ClientID) == "" {
@@ -170,7 +171,7 @@ func streamStatusCheck(cfg config.Config) Check {
 		missing = append(missing, "twitch_oauth_token")
 	}
 	if len(missing) > 0 {
-		return warnCheck(name, "unavailable until "+strings.Join(missing, " and ")+" is set; the LIVE indicator will show OFFLINE")
+		return warnCheck(name, "unavailable until "+strings.Join(missing, " and ")+" is set; the status bar shows no LIVE/OFFLINE badge")
 	}
 	return okCheck(name, "Twitch Helix Get Streams is configured; LIVE reflects real broadcast status")
 }

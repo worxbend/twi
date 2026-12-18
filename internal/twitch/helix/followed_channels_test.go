@@ -31,7 +31,7 @@ func TestHelixFollowedChannelsClientGetFollowedChannels(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
+	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL})
 	followed, err := client.GetFollowedChannels(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("GetFollowedChannels error = %v", err)
@@ -76,7 +76,7 @@ func TestHelixFollowedChannelsClientFollowsCursorAndDeduplicates(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
+	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL})
 	followed, err := client.GetFollowedChannels(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("GetFollowedChannels error = %v", err)
@@ -107,7 +107,7 @@ func TestHelixFollowedChannelsClientStopsOnRepeatedCursor(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
+	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL})
 	followed, err := client.GetFollowedChannels(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("GetFollowedChannels error = %v, want the partial list", err)
@@ -133,7 +133,7 @@ func TestHelixFollowedChannelsClientReturnsPartialListAtPageCap(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
+	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL})
 	followed, err := client.GetFollowedChannels(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("GetFollowedChannels error = %v, want the partial list", err)
@@ -152,20 +152,20 @@ func TestHelixFollowedChannelsClientReturnsPartialListAtPageCap(t *testing.T) {
 func TestHelixFollowedChannelsClientReturnsPartialListOnLaterPageTimeout(t *testing.T) {
 	tests := []struct {
 		name     string
-		cfg      func(endpoint string) FollowedChannelsClientConfig
+		cfg      func(endpoint string) ClientConfig
 		deadline time.Duration
 	}{
 		{
 			name: "request timeout",
-			cfg: func(endpoint string) FollowedChannelsClientConfig {
-				return FollowedChannelsClientConfig{Endpoint: endpoint, RequestTimeout: 50 * time.Millisecond}
+			cfg: func(endpoint string) ClientConfig {
+				return ClientConfig{Endpoint: endpoint, RequestTimeout: 50 * time.Millisecond}
 			},
 			deadline: 3 * time.Second,
 		},
 		{
 			name: "caller deadline",
-			cfg: func(endpoint string) FollowedChannelsClientConfig {
-				return FollowedChannelsClientConfig{Endpoint: endpoint}
+			cfg: func(endpoint string) ClientConfig {
+				return ClientConfig{Endpoint: endpoint}
 			},
 			deadline: 200 * time.Millisecond,
 		},
@@ -203,7 +203,7 @@ func TestHelixFollowedChannelsClientFirstPageTimeoutIsAnError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL, RequestTimeout: 50 * time.Millisecond})
+	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL, RequestTimeout: 50 * time.Millisecond})
 	if _, err := client.GetFollowedChannels(t.Context(), "123"); err == nil {
 		t.Fatal("GetFollowedChannels error = nil, want the first-page timeout")
 	}
@@ -225,7 +225,7 @@ func TestHelixFollowedChannelsClientCancelledWalkIsAnError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	_, err := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL}).GetFollowedChannels(ctx, "123")
+	_, err := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL}).GetFollowedChannels(ctx, "123")
 
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("GetFollowedChannels error = %v, want context.Canceled", err)
@@ -233,7 +233,7 @@ func TestHelixFollowedChannelsClientCancelledWalkIsAnError(t *testing.T) {
 }
 
 func TestHelixFollowedChannelsClientMissingUserID(t *testing.T) {
-	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: "http://unused.invalid"})
+	client := NewFollowedChannelsClient(ClientConfig{Endpoint: "http://unused.invalid"})
 	if _, err := client.GetFollowedChannels(t.Context(), "  "); err == nil {
 		t.Fatal("GetFollowedChannels error = nil, want missing user ID error")
 	}
@@ -246,7 +246,7 @@ func TestHelixFollowedChannelsClientMissingScopeIsDetectable(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
+	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL})
 	_, err := client.GetFollowedChannels(t.Context(), "123")
 	if !broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = false, want true", err)
@@ -260,7 +260,7 @@ func TestHelixFollowedChannelsClientRedactsToken(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{
+	client := NewFollowedChannelsClient(ClientConfig{
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:supersecrettoken",
 	})
@@ -279,7 +279,7 @@ func TestHelixFollowedChannelsClientSanitizesDisplayFields(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewFollowedChannelsClient(FollowedChannelsClientConfig{Endpoint: server.URL})
+	client := NewFollowedChannelsClient(ClientConfig{Endpoint: server.URL})
 	followed, err := client.GetFollowedChannels(t.Context(), "123")
 	if err != nil {
 		t.Fatalf("GetFollowedChannels error = %v", err)

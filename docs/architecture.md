@@ -116,9 +116,9 @@ The app consumes normalized messages and app-facing interfaces. It does not impo
 
 ## Message Flow
 
-Live chat starts in `internal/cli`, which loads config, resolves credentials, validates OAuth when reachable, builds Twitch and asset clients, then hands app-facing options to `internal/app`.
+Live chat starts in `internal/cli`, which loads config, resolves credentials, and validates OAuth when reachable. It takes the IRC transport and the Twitch API and asset clients from the `cli.Dependencies` that `internal/bootstrap` builds, then hands app-facing options to `internal/app`.
 
-`internal/twitch` converts IRC callbacks into normalized chat messages, notices, moderation events, room state, connection state, and send results. Raw tags are retained for redacted diagnostics, not for main chat rendering.
+`internal/twitch/irc` converts IRC callbacks into normalized chat messages, notices, moderation events, room state, connection state, and send results. Raw tags are retained for redacted diagnostics, not for main chat rendering.
 
 `internal/app` stores per-channel history, unread counts, composer drafts, reply context, selected-message inspect state, send status, scroll offsets, local filters, and connection state. Channel switching changes the active view without losing per-channel state. The open channel set is dynamic: the `/channels` picker adds and the sidebar removes channels at runtime, joining and parting through the optional `ChannelJoiner` transport capability rather than reconnecting, and an empty set is a normal state rather than an error.
 
@@ -215,9 +215,9 @@ text form when terminal dimensions cannot support the full four-row surface.
 A future animated widget should hook into this same tick rather than
 scheduling a second clock.
 
-The real-broadcast LIVE indicator (`internal/twitch.HelixStreamsClient`) and
+The real-broadcast LIVE indicator (`internal/twitch/helix.StreamsClient`) and
 emote autocomplete (`internal/assets.EmoteIndex`) are wired independently of
-rendering in `internal/cli` (`newStreamStatusResolver`,
+rendering in `internal/bootstrap` (`newStreamStatusResolver`,
 `newEmoteIndex`) since neither needs a disk cache or terminal image
 capability — only `stream_status_mode`/`emote_autocomplete_mode` and Twitch
 API credentials. Both are `nil`-able app-facing interfaces so `--mock` mode
@@ -226,7 +226,7 @@ and credential-free runs degrade to simulated/sample data instead of failing.
 The status bar separates channel-scoped from account-scoped telemetry. The
 LIVE/OFFLINE badge and viewer count describe the active channel, and the badge
 appears only once a Get Streams poll has reported that channel
-(`channelState.liveStatusKnown`): with no resolver, or before the first poll
+(`channelState.stream.known`): with no resolver, or before the first poll
 answers, it shows neither LIVE nor OFFLINE. Follower and subscriber counts are
 polled for the logged-in account (`Twitch.Username`), so they appear only while
 the active channel is that account's own; on any other channel they are hidden

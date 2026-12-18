@@ -46,8 +46,7 @@ from masking config-file values with deliberately blank secret env vars.
 
 ## Setup Command
 
-`twi setup` is the guided config path. It writes only non-secret flat config
-keys:
+`twi setup` is the guided config path. Its flags and prompts set these keys:
 
 - `twitch_username`
 - `twitch_client_id`
@@ -55,6 +54,15 @@ keys:
 - `enable_mouse`
 - `avatar_mode`
 - `animation_mode`
+
+It then writes every non-secret persisted setting of the effective config,
+environment overrides included, as `twi login --write-default-config` does:
+the keys above plus `twitch_redirect_url`, `theme_name` and the custom theme
+colors, `stream_status_mode`, `emote_autocomplete_mode`, `message_layout`,
+`badge_mode`, `highlight_emotes`, and `full_username`. A value that came from
+an environment variable is written to `config.toml` too. Setup does not write
+the pane widths, `scrollback_limit`, or the debug settings; lines for them
+already in the file stay as they are.
 
 It never asks for or writes OAuth tokens, refresh tokens, callback codes, OAuth
 state, authorization URLs, or client secrets. Existing secret lines in
@@ -183,14 +191,18 @@ Animation modes:
 - `reduced`
 - `fast`
 
-Theme names (`theme_name`):
+Theme names (`theme_name`), 57 presets; `twi profile list` prints them:
 
 - Dark: `claude` (default), `codex`, `btop`, `nord`, `dracula`, `gruvbox`,
   `solarized-dark`, `monokai`, `one-dark`, `tokyo-night`, `catppuccin-mocha`,
   `catppuccin-macchiato`, `catppuccin-frappe`, `rose-pine`, `rose-pine-moon`,
   `everforest`, `kanagawa`, `ayu-dark`, `ayu-mirage`, `night-owl`,
   `palenight`, `synthwave-84`, `oceanic-next`, `nightfox`, `zenburn`,
-  `cobalt2`, `horizon`, `mono`
+  `cobalt2`, `horizon`, `mono`, and the near-black presets authored for twi:
+  `neon-tokyo`, `vaporwave`, `hotline`, `ultraviolet`, `cyberpunk`, `matrix`,
+  `toxic`, `amber-crt`, `midnight-ember`, `blood-moon`, `deep-ocean`,
+  `arctic-neon`, `carbon`, `plasma`, `sapphire`, `orchid`, `ruby`, `magma`,
+  `bullion`, `emerald-noir`, `mint-noir`, `abyss`, `spectre`, `obsidian`
 - Light: `catppuccin-latte`, `rose-pine-dawn`, `gruvbox-light`,
   `solarized-light`, `github-light`
 - `custom`, using the `theme_background`/`theme_foreground`/`theme_accent`/

@@ -39,7 +39,7 @@ func TestHelixMarkersClientCreateStreamMarker(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewMarkersClient(MarkersClientConfig{
+	client := NewMarkersClient(ClientConfig{
 		Endpoint:   server.URL,
 		ClientID:   "client-id",
 		OAuthToken: "oauth:access-token",
@@ -64,7 +64,7 @@ func TestHelixMarkersClientCreateStreamMarker(t *testing.T) {
 }
 
 func TestHelixMarkersClientCreateStreamMarkerMissingUserID(t *testing.T) {
-	client := NewMarkersClient(MarkersClientConfig{Endpoint: "http://unused.invalid"})
+	client := NewMarkersClient(ClientConfig{Endpoint: "http://unused.invalid"})
 	if _, err := client.CreateStreamMarker(t.Context(), "  ", ""); err == nil {
 		t.Fatal("CreateStreamMarker error = nil, want missing broadcaster ID error")
 	}
@@ -86,7 +86,7 @@ func TestHelixMarkersClientGetStreamMarkersReturnsMostRecentVideo(t *testing.T) 
 	}))
 	defer server.Close()
 
-	client := NewMarkersClient(MarkersClientConfig{Endpoint: server.URL})
+	client := NewMarkersClient(ClientConfig{Endpoint: server.URL})
 	markers, err := client.GetStreamMarkers(t.Context(), "123", 0)
 	if err != nil {
 		t.Fatalf("GetStreamMarkers error = %v", err)
@@ -102,7 +102,7 @@ func TestHelixMarkersClientGetStreamMarkersNoVideos(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewMarkersClient(MarkersClientConfig{Endpoint: server.URL})
+	client := NewMarkersClient(ClientConfig{Endpoint: server.URL})
 	markers, err := client.GetStreamMarkers(t.Context(), "123", 20)
 	if err != nil {
 		t.Fatalf("GetStreamMarkers error = %v", err)
@@ -119,7 +119,7 @@ func TestHelixMarkersClientMissingScopeIsDetectable(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewMarkersClient(MarkersClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
+	client := NewMarkersClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
 	_, err := client.CreateStreamMarker(t.Context(), "123", "")
 	if err == nil {
 		t.Fatal("CreateStreamMarker error = nil, want 401 error")
@@ -141,7 +141,7 @@ func TestHelixMarkersClientNoVideoFoundIsDetectable(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewMarkersClient(MarkersClientConfig{Endpoint: server.URL})
+	client := NewMarkersClient(ClientConfig{Endpoint: server.URL})
 	_, err := client.GetStreamMarkers(t.Context(), "123", 20)
 	if err == nil {
 		t.Fatal("GetStreamMarkers error = nil, want 404 error")
@@ -161,7 +161,7 @@ func TestHelixMarkersClientAPIErrorsAreCredentialSafe(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewMarkersClient(MarkersClientConfig{
+	client := NewMarkersClient(ClientConfig{
 		Endpoint:   server.URL,
 		OAuthToken: "oauth:access-token",
 	})
@@ -182,7 +182,7 @@ func TestHelixMarkersClientSanitizesDisplayFields(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewMarkersClient(MarkersClientConfig{Endpoint: server.URL})
+	client := NewMarkersClient(ClientConfig{Endpoint: server.URL})
 	created, err := client.CreateStreamMarker(t.Context(), "123", "hype")
 	if err != nil {
 		t.Fatalf("CreateStreamMarker error = %v", err)

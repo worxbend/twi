@@ -14,61 +14,59 @@ import (
 	"github.com/worxbend/twi/internal/privatefs"
 )
 
-func TestWithLockCreatesPrivateLockAndReturnsActionError(t *testing.T) {
+func TestLockCreatesPrivateLockFile(t *testing.T) {
 	t.Parallel()
-	dir := resolvedTempDir(t)
-	actionErr := errors.New("action failed")
+	path := filepath.Join(resolvedTempDir(t), "account.lock")
 
-	err := privatefs.WithLock(context.Background(), dir, "account.lock", func() error { return actionErr })
-	if !errors.Is(err, actionErr) {
-		t.Fatalf("WithLock = %v, want the action error", err)
+	lock, err := privatefs.Lock(context.Background(), path)
+	if err != nil {
+		t.Fatalf("Lock = %v, want nil", err)
 	}
-	assertPerm(t, filepath.Join(dir, "account.lock"), 0o600)
+	defer func() { _ = lock.Unlock() }()
+	assertPerm(t, path, 0o600)
 }
 
-func TestWithLockExcludesASecondHolderUntilRelease(t *testing.T) {
+func TestLockExcludesASecondHolderUntilRelease(t *testing.T) {
 	t.Parallel()
-	dir := resolvedTempDir(t)
-	held, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
-	go func() {
-		done <- privatefs.WithLock(context.Background(), dir, "account.lock", func() error {
-			close(held)
-			<-release
-			return nil
-		})
-	}()
-	<-held
+	path := filepath.Join(resolvedTempDir(t), "account.lock")
+	held, err := privatefs.Lock(context.Background(), path)
+	if err != nil {
+		t.Fatalf("first Lock = %v, want nil", err)
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Millisecond)
 	defer cancel()
-	ran := false
-	err := privatefs.WithLock(ctx, dir, "account.lock", func() error { ran = true; return nil })
-	if !errors.Is(err, context.DeadlineExceeded) || ran {
-		t.Fatalf("second WithLock while held = %v (ran %v), want DeadlineExceeded without running", err, ran)
+	if second, err := privatefs.Lock(ctx, path); !errors.Is(err, context.DeadlineExceeded) || second != nil {
+		if second != nil {
+			_ = second.Unlock()
+		}
+		t.Fatalf("second Lock while held = %v, %v; want nil, DeadlineExceeded", second, err)
 	}
 
-	close(release)
-	if err := <-done; err != nil {
-		t.Fatalf("first WithLock = %v, want nil", err)
+	if err := held.Unlock(); err != nil {
+		t.Fatalf("Unlock = %v, want nil", err)
 	}
-	if err := privatefs.WithLock(context.Background(), dir, "account.lock", func() error { ran = true; return nil }); err != nil || !ran {
-		t.Fatalf("WithLock after release = %v (ran %v), want the action to run", err, ran)
+	again, err := privatefs.Lock(context.Background(), path)
+	if err != nil {
+		t.Fatalf("Lock after release = %v, want nil", err)
 	}
+	_ = again.Unlock()
 }
 
-func TestWithLockRejectsUnsafeLockFiles(t *testing.T) {
+func TestLockRejectsUnsafeLockFiles(t *testing.T) {
 	t.Parallel()
-	never := func() error { t.Error("action ran on an unsafe lock file"); return nil }
-
 	open := fileWithMode(0o644)(t, resolvedTempDir(t))
-	err := privatefs.WithLock(context.Background(), filepath.Dir(open), filepath.Base(open), never)
-	if !errors.Is(err, privatefs.ErrInsecure) {
-		t.Fatalf("WithLock(0644 lock) = %v, want ErrInsecure", err)
+	if lock, err := privatefs.Lock(context.Background(), open); !errors.Is(err, privatefs.ErrInsecure) {
+		if lock != nil {
+			_ = lock.Unlock()
+		}
+		t.Fatalf("Lock(0644 lock) = %v, want ErrInsecure", err)
 	}
 
 	link := symlinkToPrivateFile(t, resolvedTempDir(t))
-	if err := privatefs.WithLock(context.Background(), filepath.Dir(link), filepath.Base(link), never); err == nil {
-		t.Fatal("WithLock followed a symlinked lock file")
+	if lock, err := privatefs.Lock(context.Background(), link); err == nil {
+		_ = lock.Unlock()
+		t.Fatal("Lock followed a symlinked lock file")
 	}
 	if _, err := os.Lstat(link); err != nil {
 		t.Fatalf("symlinked lock file disappeared: %v", err)

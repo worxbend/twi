@@ -14,7 +14,7 @@ terminal mouse | warn | mouse support unknown; keyboard controls remain primary
 cache directory | ok | $TMP/cache not created yet; twi creates it when first needed
 legacy asset cache | ok | none present
 feature modes | ok | avatar=initials animation=fast theme=claude stream_status=auto emote_autocomplete=auto mouse=true layout=inline badges=glyph highlight_emotes=true full_username=false
-stream status polling | warn | unavailable until twitch_client_id and twitch_oauth_token is set; the LIVE indicator will show OFFLINE
+stream status polling | warn | unavailable until twitch_client_id and twitch_oauth_token is set; the status bar shows no LIVE/OFFLINE badge
 ## full setup
 config file | ok | $TMP/config.toml (readable)
 twitch username | ok | set; used only as a fallback if token validation is unreachable
@@ -48,7 +48,7 @@ terminal mouse | ok | terminal advertises interactive capabilities; mouse behavi
 cache directory | warn | $TMP/cache is not a directory
 legacy asset cache | warn | $TMP/cache/assets could not be read: stat $TMP/cache/assets: not a directory
 feature modes | warn | avatar=initials animation=fast theme=bogus stream_status=off emote_autocomplete=auto mouse=true layout=sideways badges=glyph highlight_emotes=true full_username=false; unknown: theme=bogus, message_layout=sideways
-stream status polling | warn | disabled by stream_status_mode=off; the LIVE indicator will show OFFLINE
+stream status polling | warn | disabled by stream_status_mode=off; the status bar shows no LIVE/OFFLINE badge
 ## direct-color terminal
 config file | warn | $TMP/missing.toml (load failed: parse error at line 3; using env/defaults)
 twitch username | ok | not set; the login is derived from the OAuth token
@@ -65,7 +65,7 @@ terminal mouse | ok | terminal advertises interactive capabilities; mouse behavi
 cache directory | ok | $TMP/cache not created yet; twi creates it when first needed
 legacy asset cache | ok | none present
 feature modes | ok | avatar=initials animation=fast theme=claude stream_status=auto emote_autocomplete=auto mouse=true layout=inline badges=glyph highlight_emotes=true full_username=false
-stream status polling | warn | unavailable until twitch_oauth_token is set; the LIVE indicator will show OFFLINE
+stream status polling | warn | unavailable until twitch_oauth_token is set; the status bar shows no LIVE/OFFLINE badge
 ## config path unavailable
 config file | warn | path unavailable
 twitch username | ok | not set; the login is derived from the OAuth token
@@ -82,7 +82,7 @@ terminal mouse | ok | terminal advertises interactive capabilities; mouse behavi
 cache directory | ok | $TMP/cache not created yet; twi creates it when first needed
 legacy asset cache | ok | none present
 feature modes | ok | avatar=initials animation=fast theme=claude stream_status=auto emote_autocomplete=auto mouse=true layout=inline badges=glyph highlight_emotes=true full_username=false
-stream status polling | warn | unavailable until twitch_client_id and twitch_oauth_token is set; the LIVE indicator will show OFFLINE
+stream status polling | warn | unavailable until twitch_client_id and twitch_oauth_token is set; the status bar shows no LIVE/OFFLINE badge
 ## config loaded with warnings
 config file | warn | config file is readable by other users; second warning
 twitch username | ok | not set; the login is derived from the OAuth token
@@ -99,7 +99,7 @@ terminal mouse | ok | terminal advertises interactive capabilities; mouse behavi
 cache directory | ok | $TMP/cache not created yet; twi creates it when first needed
 legacy asset cache | ok | none present
 feature modes | ok | avatar=initials animation=fast theme=claude stream_status=auto emote_autocomplete=auto mouse=true layout=inline badges=glyph highlight_emotes=true full_username=false
-stream status polling | warn | unavailable until twitch_client_id and twitch_oauth_token is set; the LIVE indicator will show OFFLINE
+stream status polling | warn | unavailable until twitch_client_id and twitch_oauth_token is set; the status bar shows no LIVE/OFFLINE badge
 ## token: validator unavailable
 token validation | warn | not available; required scopes chat:read, chat:edit were not verified
 ## token: validator error

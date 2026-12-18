@@ -108,7 +108,7 @@ func InspectMessageLine(message twitch.ChatMessage) string {
 }
 
 // InspectAuthorLine formats the author diagnostic row with redacted display,
-// login, id, color, and avatar resolution state.
+// login, id and color.
 func InspectAuthorLine(message twitch.ChatMessage) string {
 	parts := []string{
 		"display=" + safeDiagnosticValue(inspectAuthorDisplay(message)),
@@ -121,9 +121,6 @@ func InspectAuthorLine(message twitch.ChatMessage) string {
 	}
 	if message.AuthorColor != "" {
 		parts = append(parts, "color="+safeDiagnosticValue(message.AuthorColor))
-	}
-	if message.AvatarURL != "" {
-		parts = append(parts, "avatar=resolved")
 	}
 	return "author: " + strings.Join(parts, " ")
 }

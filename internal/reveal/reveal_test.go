@@ -9,9 +9,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/rivo/uniseg"
 	"github.com/worxbend/twi/internal/display"
 	"github.com/worxbend/twi/internal/render"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -535,7 +535,7 @@ type referenceUnit struct {
 	fragment render.Fragment
 }
 
-// referenceUnits is the original unit split: one fragment per grapheme
+// referenceUnits is the original unit split: one fragment per termtext
 // cluster of splittable text, with its reserved width dropped, and one per
 // atomic fragment.
 func referenceUnits(rows []render.Row) []referenceUnit {
@@ -549,10 +549,9 @@ func referenceUnits(rows []render.Row) []referenceUnit {
 				units = append(units, referenceUnit{rowIndex, fragment})
 				continue
 			}
-			graphemes := uniseg.NewGraphemes(fragment.Text)
-			for graphemes.Next() {
+			for cluster := range termtext.Clusters(fragment.Text) {
 				next := fragment
-				next.Text = graphemes.Str()
+				next.Text = cluster
 				next.WidthCells = 0
 				units = append(units, referenceUnit{rowIndex, next})
 			}

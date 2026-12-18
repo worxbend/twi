@@ -449,6 +449,8 @@ rejects it otherwise, and that error shows in the tab. Misc uses the same
 `channel:manage:broadcast` scope and credentials as Stream Info, so no
 separate login step is needed.
 
+<a id="clip-command"></a>
+
 ## ✂️ Clip Command
 
 Typing `/clip` in the composer and pressing `enter` creates a Twitch clip of
@@ -529,7 +531,7 @@ debug_log_path = ""
 `one-dark`, `tokyo-night`, `catppuccin-mocha`, `catppuccin-macchiato`,
 `catppuccin-frappe`, `rose-pine`, `rose-pine-moon`, `everforest`, `kanagawa`,
 `ayu-dark`, `ayu-mirage`, `night-owl`, `palenight`, `synthwave-84`,
-`oceanic-next`, `nightfox`, `zenburn`, `cobalt2`, `horizon`, `mono`, plus 13
+`oceanic-next`, `nightfox`, `zenburn`, `cobalt2`, `horizon`, `mono`, plus 24
 vibrant near-black presets authored for twi: `neon-tokyo`, `vaporwave`, `hotline`, `ultraviolet`, `cyberpunk`, `matrix`, `toxic`, `amber-crt`, `midnight-ember`, `blood-moon`, `deep-ocean`, `arctic-neon`, `carbon`, `plasma`, `sapphire`, `orchid`, `ruby`, `magma`, `bullion`, `emerald-noir`, `mint-noir`, `abyss`, `spectre`, `obsidian`) and 5
 light (`catppuccin-latte`, `rose-pine-dawn`, `gruvbox-light`,
 `solarized-light`, `github-light`) — applied across every
@@ -630,13 +632,14 @@ sudo snap install twi --classic
 ```
 
 Release binary, container, and snap packaging are covered by
-[Release Packaging](docs/release.md). The release dry-run and snap build are
-separate manual/tag workflows, not part of the default pull-request gate.
+[Release Packaging](docs/release.md). Every pull request runs the release
+dry-run, Docker image included; only the snap build and the tag release
+workflow are separate manual/tag workflows.
 
 ## 🛠️ Developer Commands
 
-The default CI quality gate runs this same credential-free command set from a
-clean checkout:
+Every pull request runs the `go-quality` job in `.github/workflows/ci.yml`.
+Run its core credential-free commands from a clean checkout:
 
 ```sh
 export GOTOOLCHAIN=auto TERM=xterm-256color
@@ -649,11 +652,16 @@ go version
 go mod tidy
 go fmt ./...
 git diff --exit-code
+go fix -diff ./...
+gofmt -s -l internal cmd
 go vet ./...
-go test ./...
+GOOS=windows GOARCH=amd64 go vet ./...
+go test -shuffle=on ./...
 go test -race ./...
 go tool govulncheck ./...
 go tool staticcheck ./...
+go tool staticcheck -tests=false -checks U1000 ./...
+go tool deadcode -test ./...
 go build -o /tmp/twi-validation ./cmd/twi
 go run ./cmd/twi --help
 go run ./cmd/twi chat --mock --channel example
@@ -664,8 +672,13 @@ go run ./cmd/twi config show
 git diff --check origin/main...HEAD
 ```
 
-Credentialed Twitch chat and Docker-only checks are manual or release-specific
-checks, not part of the default pull request gate.
+The same job also runs the toolchain check (`scripts/check-toolchain.sh`), the
+action-pin and workflow-permission checks, the site reference and walkthrough
+checks, the test-coupling ratchet (`scripts/check-test-coupling.sh` against
+`scripts/test-coupling-baseline.txt`), the release dry-run with its Docker
+image, the supervisor example validation, and the PTY keyboard, mouse, paste,
+focus and resize acceptance test. Only the snap build and the tag release
+workflow run separately. Credentialed Twitch chat stays a manual check.
 
 If your PR targets a different base branch, replace `origin/main` with that
 branch. Use plain `git diff --check` for uncommitted local changes.

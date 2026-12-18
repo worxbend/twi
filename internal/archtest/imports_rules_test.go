@@ -2,6 +2,17 @@ package archtest
 
 import "slices"
 
+// Third-party roots the "Third-party allowed" cells of ADR 0011 name.
+const (
+	bubbletea = "charm.land/bubbletea/..."
+	lipgloss  = "charm.land/lipgloss/..."
+	xansi     = "github.com/charmbracelet/x/ansi"
+	uniseg    = "github.com/rivo/uniseg"
+	xsys      = "golang.org/x/sys/..."
+	xsync     = "golang.org/x/sync/..."
+	xterm     = "golang.org/x/term"
+)
+
 var (
 	uiLibs      = []string{"charm.land/...", "github.com/charmbracelet/..."}
 	adapterLibs = []string{"modernc.org/...", "github.com/gempir/...", "github.com/coder/..."}
@@ -9,10 +20,6 @@ var (
 	// kernel and the application layer, directly or through an import.
 	innerLayerDeny = slices.Concat(uiLibs, adapterLibs)
 
-	kernel = []string{
-		"internal/secret", "internal/textsafe", "internal/emoji", "internal/termtext",
-		"internal/display", "internal/paths", "internal/privatefs", "internal/automation",
-	}
 	application = []string{
 		"internal/chatservice", "internal/livechat", "internal/capture", "internal/producer",
 		"internal/credentials", "internal/runtimeauth", "internal/runtimeapp", "internal/broadcast",
@@ -25,40 +32,32 @@ var (
 		"internal/twitch/irc", "internal/twitch/helix", "internal/twitch/eventsub",
 		"internal/storage", "internal/history/sqlite",
 	}
-
-	// appAllow omits internal/automation from the kernel: the published
-	// record reaches the TUI through livechat and capture (T-095).
-	appAllow = slices.Concat(slices.DeleteFunc(slices.Clone(kernel), func(p string) bool {
-		return p == "internal/automation"
-	}), []string{
-		"internal/twitch", "internal/livechat", "internal/broadcast", "internal/capture",
-		"internal/history", "internal/render", "internal/reveal", "internal/animation",
-		"internal/theme", "internal/config", "internal/debuglog", "internal/assets", "internal/notify",
-		"internal/app/timeline", "internal/app/widget",
-	})
-	twitchAdapterAllow = []string{
-		"internal/twitch", "internal/auth", "internal/secret", "internal/textsafe",
-		"internal/twitch/jsonbody", "internal/twitch/eventstream", "internal/debuglog", "internal/sendquota",
-	}
-	cliAllow = slices.Concat(kernel, []string{"internal/twitch", "internal/auth"}, application, []string{
-		"internal/app", "internal/theme", "internal/config", "internal/output",
-		"internal/debuglog", "internal/doctor", "internal/cli/parse", "internal/cli/account",
-	})
 )
 
 // productionRules encodes the "Allowed import edges" table of ADR 0011.
-// Every package needs a row; an unlisted package fails.
+// Every package needs a row; an unlisted package fails. Each exact allow
+// entry names an edge a governed package has (TestImportAllowlistsAreUsed),
+// and allowThirdParty is the row's "Third-party allowed" cell.
 var productionRules = []rule{
 	{
-		pkgs: slices.DeleteFunc(slices.Clone(kernel), func(p string) bool {
-			return p == "internal/secret" || p == "internal/termtext"
-		}),
+		pkgs:         []string{"internal/display", "internal/paths", "internal/automation"},
 		denyExternal: innerLayerDeny, transitive: true,
-		why: "ADR 0011 L0 kernel: stdlib (plus x/sys, uniseg) only, no internal imports",
+		why: "ADR 0011 L0 kernel: stdlib only, no internal imports",
 	},
 	{
-		pkgs: []string{"internal/termtext"}, denyExternal: innerLayerDeny, transitive: true,
-		allowExternal: []string{"github.com/charmbracelet/x/ansi"},
+		pkgs: []string{"internal/textsafe", "internal/emoji"}, allowThirdParty: []string{uniseg},
+		denyExternal: innerLayerDeny, transitive: true,
+		why: "ADR 0011 L0 kernel: stdlib plus uniseg, no internal imports",
+	},
+	{
+		pkgs: []string{"internal/privatefs"}, allowThirdParty: []string{xsys},
+		denyExternal: innerLayerDeny, transitive: true,
+		why: "ADR 0011 L0 kernel: stdlib plus x/sys for file locks, no internal imports",
+	},
+	{
+		pkgs: []string{"internal/termtext"}, allowThirdParty: []string{xansi},
+		denyExternal: innerLayerDeny, transitive: true,
+		allowExternal: []string{xansi},
 		why: "ADR 0011 L0 kernel: termtext measures with x/ansi, the one width model it shares " +
 			"with lipgloss and the frame checks; no other UI or adapter library, no internal imports",
 	},
@@ -69,7 +68,7 @@ var productionRules = []rule{
 			"before RedactDisplay redacts (T-183)",
 	},
 	{
-		pkgs: []string{"internal/twitch"}, allow: []string{"internal/secret"}, transitive: true,
+		pkgs: []string{"internal/twitch"}, transitive: true,
 		denyExternal: []string{"net", "net/http", "encoding/json", "os/exec", "database/sql", "github.com/gempir/..."},
 		why: "ADR 0011 L1: render and app are written against this chat model; transport, wire " +
 			"decoding and the twitch/irc|helix|eventsub adapters import it, never the reverse",
@@ -86,12 +85,12 @@ var productionRules = []rule{
 	{
 		pkgs: []string{"internal/livechat"},
 		allow: []string{
-			"internal/twitch", "internal/auth", "internal/chatservice", "internal/history", "internal/capture",
+			"internal/twitch", "internal/auth", "internal/chatservice", "internal/history",
 			"internal/automation", "internal/secret", "internal/debuglog",
 		},
 		denyExternal: innerLayerDeny, transitive: true,
 		why: "ADR 0011 L2: livechat feeds the TUI but never imports UI packages, history/sqlite or Twitch adapters; " +
-			"capture translates the events it records (T-097)",
+			"it hands events to its Recorder port, which capture implements without being imported (T-097)",
 	},
 	{
 		pkgs: []string{"internal/livechat/livechattest"}, allow: []string{"internal/livechat", "internal/twitch"},
@@ -121,24 +120,23 @@ var productionRules = []rule{
 		why: "ADR 0011 L2: credential use cases; config is a declared compromise (T-107)",
 	},
 	{
-		pkgs:         []string{"internal/runtimeauth"},
-		allow:        []string{"internal/auth", "internal/secret", "internal/twitch", "internal/privatefs", "internal/paths"},
-		denyExternal: innerLayerDeny, transitive: true,
+		pkgs:            []string{"internal/runtimeauth"},
+		allow:           []string{"internal/auth", "internal/secret", "internal/twitch", "internal/privatefs", "internal/paths"},
+		allowThirdParty: []string{xsync},
+		denyExternal:    innerLayerDeny, transitive: true,
 		why: "ADR 0011 L2: token managers use auth types and privatefs locks under paths' state dir, never helix, jsonbody or sendquota",
 	},
 	{
-		pkgs: []string{"internal/runtimeapp"},
-		allow: []string{
-			"internal/auth", "internal/secret", "internal/twitch", "internal/broadcast", "internal/privatefs", "internal/paths",
-		},
-		denyExternal: innerLayerDeny, transitive: true,
-		why: "ADR 0011 L2: the app-token manager uses auth types, broadcast's moderated-channel port and privatefs locks, " +
-			"never helix, jsonbody or sendquota",
+		pkgs:            []string{"internal/runtimeapp"},
+		allow:           []string{"internal/auth", "internal/secret", "internal/twitch", "internal/broadcast"},
+		allowThirdParty: []string{xsync},
+		denyExternal:    innerLayerDeny, transitive: true,
+		why: "ADR 0011 L2: the app-token manager keeps tokens in memory and uses auth types and broadcast's " +
+			"moderated-channel port, never helix, jsonbody or sendquota",
 	},
 	{
-		pkgs: []string{"internal/broadcast"}, allow: []string{"internal/twitch"},
-		denyExternal: innerLayerDeny, transitive: true,
-		why: "ADR 0011 L2: broadcast metadata types and ports over the twitch model only",
+		pkgs: []string{"internal/broadcast"}, denyExternal: innerLayerDeny, transitive: true,
+		why: "ADR 0011 L2: broadcast metadata types and ports import nothing internal; twitch/helix implements them",
 	},
 	{
 		pkgs: []string{"internal/history"}, allow: []string{"internal/automation", "internal/twitch", "internal/privatefs"},
@@ -146,7 +144,7 @@ var productionRules = []rule{
 		why: "ADR 0011 L2: the history root holds domain values, ports, policy and cursor files; SQL belongs in history/sqlite",
 	},
 	{
-		pkgs: []string{"internal/history/replay"}, allow: []string{"internal/history", "internal/automation"},
+		pkgs: []string{"internal/history/replay"}, allow: []string{"internal/history"},
 		denyExternal: innerLayerDeny, transitive: true,
 		why: "ADR 0011 L2: replay reads through history ports, never the SQLite adapter",
 	},
@@ -156,40 +154,49 @@ var productionRules = []rule{
 	},
 	{
 		pkgs:         []string{"internal/automation/fromtwitch"},
-		allow:        []string{"internal/automation", "internal/twitch", "internal/textsafe"},
+		allow:        []string{"internal/automation", "internal/twitch"},
 		denyExternal: innerLayerDeny, transitive: true,
 		why: "ADR 0011 L2: pure translation from the twitch model to the published record",
 	},
 	{
-		pkgs:  []string{"internal/history/sqlite"},
-		allow: []string{"internal/history", "internal/automation", "internal/privatefs", "internal/paths"},
-		why:   "ADR 0011 L3: the SQLite adapter implements history ports; no UI, cli or chatservice",
+		pkgs:            []string{"internal/history/sqlite"},
+		allow:           []string{"internal/history", "internal/automation", "internal/privatefs"},
+		allowThirdParty: []string{"modernc.org/sqlite/...", xsys},
+		why:             "ADR 0011 L3: the SQLite adapter implements history ports; no UI, cli or chatservice",
 	},
 	{
-		pkgs: []string{"internal/doctor"},
-		allow: []string{
-			"internal/config", "internal/auth", "internal/storage", "internal/privatefs",
-			"internal/paths", "internal/display", "internal/twitch", "internal/secret",
-		},
-		denyExternal: []string{"charm.land/..."}, transitive: true,
+		pkgs:            []string{"internal/doctor"},
+		allow:           []string{"internal/config", "internal/auth", "internal/paths", "internal/secret"},
+		allowThirdParty: []string{xsys},
+		denyExternal:    []string{"charm.land/..."}, transitive: true,
 		why: "ADR 0011 L3: read-only diagnostics; validating settings must not link render, animation, theme or charm.land",
 	},
 	{
-		pkgs:         []string{"internal/twitch/irc"},
-		allow:        twitchAdapterAllow,
-		denyExternal: []string{"net/http", "net/url"},
+		pkgs: []string{"internal/twitch/irc"},
+		allow: []string{
+			"internal/twitch", "internal/auth", "internal/secret", "internal/textsafe",
+			"internal/twitch/eventstream", "internal/debuglog", "internal/sendquota",
+		},
+		allowThirdParty: []string{"github.com/gempir/go-twitch-irc/...", uniseg},
+		denyExternal:    []string{"net/http", "net/url"},
 		why: "ADR 0011 L3 + NET-008: the IRC adapter speaks IRC only; " +
 			"OAuth token refresh belongs to runtimeauth, never a second HTTP client here",
 	},
 	{
-		pkgs:  []string{"internal/twitch/eventsub"},
-		allow: twitchAdapterAllow,
+		pkgs: []string{"internal/twitch/eventsub"},
+		allow: []string{
+			"internal/twitch", "internal/auth", "internal/textsafe", "internal/twitch/eventstream", "internal/sendquota",
+		},
+		allowThirdParty: []string{"github.com/coder/websocket/..."},
 		why: "ADR 0011 L3: Twitch adapters translate wire formats into the twitch model; " +
 			"no UI, application, config, storage, history or cli",
 	},
 	{
-		pkgs:  []string{"internal/twitch/helix"},
-		allow: slices.Concat(twitchAdapterAllow, []string{"internal/broadcast"}),
+		pkgs: []string{"internal/twitch/helix"},
+		allow: []string{
+			"internal/twitch", "internal/auth", "internal/secret", "internal/textsafe",
+			"internal/twitch/jsonbody", "internal/broadcast",
+		},
 		why: "ADR 0011 L3: helix implements the broadcast ports and translates wire formats into the twitch " +
 			"and broadcast models; no UI, other application packages, config, storage, history or cli",
 	},
@@ -224,7 +231,8 @@ var productionRules = []rule{
 	},
 	{
 		pkgs: []string{"internal/sendquota"}, allow: []string{"internal/twitch", "internal/privatefs", "internal/paths"},
-		why: "ADR 0011 L3: cross-process send permits; no auth, UI or application packages",
+		allowThirdParty: []string{xsys},
+		why:             "ADR 0011 L3: cross-process send permits; no auth, UI or application packages",
 	},
 	{
 		pkgs: []string{"internal/output"}, allow: []string{"internal/automation", "internal/textsafe"},
@@ -243,12 +251,12 @@ var productionRules = []rule{
 		why: "ADR 0011 L3: notifiers use termtext and secret (redaction) only; no UI or application packages",
 	},
 	{
-		pkgs: []string{"internal/assets"}, allow: []string{"internal/twitch"},
+		pkgs: []string{"internal/assets"}, allow: []string{"internal/twitch"}, allowThirdParty: []string{xsync},
 		why: "ADR 0011 L3: emote metadata over the twitch model; no UI, application or cli",
 	},
 	{
-		pkgs: []string{"internal/theme"}, allow: []string{"internal/display"},
-		why: "ADR 0011 L4: palettes and tokens; no app, render or cli",
+		pkgs: []string{"internal/theme"},
+		why:  "ADR 0011 L4: palettes and tokens; no app, render or cli",
 	},
 	{
 		pkgs: []string{"internal/render"},
@@ -256,18 +264,21 @@ var productionRules = []rule{
 			"internal/twitch", "internal/theme", "internal/textsafe", "internal/emoji",
 			"internal/termtext", "internal/display",
 		},
+		allowThirdParty: []string{lipgloss, xansi},
 		why: "ADR 0011 L4: render turns twitch messages into rows; it never imports animation, " +
 			"reveal, app, application services, adapters or cli",
 	},
 	{
-		pkgs: []string{"internal/reveal"}, allow: []string{"internal/render", "internal/display"},
-		denyExternal: []string{"charm.land/bubbletea/..."},
-		why:          "ADR 0011 L4: reveal sequencing has no app or Bubble Tea dependency",
+		pkgs: []string{"internal/reveal"}, allow: []string{"internal/render", "internal/termtext", "internal/display"},
+		denyExternal: []string{"charm.land/bubbletea/...", "github.com/rivo/uniseg"},
+		why: "ADR 0011 L4: reveal sequencing has no app or Bubble Tea dependency, and segments " +
+			"text through termtext rather than uniseg",
 	},
 	{
 		pkgs: []string{"internal/animation"}, allow: []string{"internal/theme", "internal/termtext", "internal/display"},
-		denyExternal: []string{"charm.land/bubbletea/..."},
-		why:          "ADR 0011 L4: animation is text effects only; no render, app or Bubble Tea",
+		allowThirdParty: []string{lipgloss},
+		denyExternal:    []string{bubbletea},
+		why:             "ADR 0011 L4: animation is text effects only; no render, app or Bubble Tea",
 	},
 	{
 		pkgs:         []string{"internal/app/timeline"},
@@ -278,15 +289,46 @@ var productionRules = []rule{
 			"import, and no lipgloss of their own (styled rows come from render)",
 	},
 	{
-		pkgs: []string{"internal/app/..."}, allow: appAllow,
-		denyExternal: []string{"modernc.org/..."}, transitive: true,
-		why: "ADR 0011 L4: the TUI consumes livechat, broadcast and capture ports; never cli, storage, " +
-			"output, SQLite or Twitch adapters, and app/<sub> never imports app",
+		pkgs: []string{"internal/app"},
+		allow: []string{
+			"internal/termtext", "internal/textsafe", "internal/display", "internal/twitch",
+			"internal/livechat", "internal/broadcast", "internal/render", "internal/reveal", "internal/animation",
+			"internal/theme", "internal/config", "internal/debuglog", "internal/assets",
+			"internal/app/timeline", "internal/app/widget",
+		},
+		allowThirdParty: []string{bubbletea, lipgloss, xansi, xterm},
+		denyExternal:    adapterLibs, transitive: true,
+		why: "ADR 0011 L4: the TUI consumes livechat and broadcast ports; never cli, storage, history, " +
+			"output, SQLite or Twitch adapters, nor their libraries through any import",
 	},
 	{
-		pkgs: []string{"internal/cli"}, allow: cliAllow,
+		pkgs: []string{"internal/app/widget"},
+		allow: []string{
+			"internal/twitch", "internal/livechat", "internal/broadcast", "internal/render", "internal/reveal",
+			"internal/theme", "internal/config", "internal/assets", "internal/notify", "internal/secret",
+			"internal/termtext", "internal/textsafe", "internal/display", "internal/app/timeline",
+		},
+		allowThirdParty: []string{bubbletea, lipgloss, xansi},
+		denyExternal:    adapterLibs, transitive: true,
+		why: "ADR 0011 L4: widgets draw over livechat, broadcast and render; never app, animation, debuglog, " +
+			"cli, storage, history, output, SQLite or Twitch adapters, nor their libraries through any import",
+	},
+	{
+		pkgs: []string{"internal/cli"},
+		allow: []string{
+			"internal/secret", "internal/textsafe", "internal/paths", "internal/automation",
+			"internal/twitch", "internal/auth",
+			"internal/chatservice", "internal/livechat", "internal/capture", "internal/producer",
+			"internal/credentials", "internal/runtimeauth", "internal/history", "internal/history/replay",
+			"internal/automation/fromtwitch",
+			"internal/app", "internal/theme", "internal/config", "internal/output",
+			"internal/debuglog", "internal/doctor", "internal/cli/parse", "internal/cli/account",
+		},
+		allowThirdParty: []string{xterm},
+		denyExternal:    adapterLibs, transitive: true,
 		why: "ADR 0011 L5: cli maps flags to application entry points and takes adapters from bootstrap " +
-			"through cli.Dependencies (T-132); cli never imports bootstrap",
+			"through cli.Dependencies (T-132), so no adapter library reaches it through any import; " +
+			"cli never imports bootstrap",
 	},
 	{
 		pkgs: []string{"internal/cli/parse"},
@@ -306,7 +348,7 @@ var productionRules = []rule{
 		why: "ADR 0011 L5: login, logout, account and setup (T-132). No cli, bootstrap, theme or transport adapters",
 	},
 	{
-		pkgs: []string{"internal/bootstrap"}, allow: []string{"internal/..."},
+		pkgs: []string{"internal/bootstrap"}, allow: []string{"internal/..."}, allowThirdParty: []string{"..."},
 		why: "ADR 0011 L5: the composition root wires everything; nothing imports it except cmd/twi",
 	},
 	{

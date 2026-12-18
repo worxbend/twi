@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"os"
 	"slices"
@@ -78,10 +77,7 @@ func addProducerFlags(fs *flag.FlagSet, o *producerOptions) {
 	fs.DurationVar(&o.interval, "min-interval", 0, "additional per-channel send interval")
 	fs.DurationVar(&o.timeout, "request-timeout", defaultRequestTimeout, "timeout for each Twitch API call and chat send")
 	fs.DurationVar(&o.duration, "duration", 0, "maximum total producer duration")
-	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "Usage: twi produce -t CHANNEL [-m TEXT | --file PATH] [--dry-run]")
-		fs.PrintDefaults()
-	}
+	parse.SetUsage(fs, "produce -t CHANNEL [-m TEXT | --file PATH] [--dry-run]")
 }
 
 // parseProducer parses the `twi produce` command line. A non-nil error has

@@ -162,28 +162,54 @@ func cloneScopes(scopes []Scope) []Scope {
 	return slices.Clone(scopes)
 }
 
-// CapabilityScopes maps an explicit login capability to its minimal scope set.
-func CapabilityScopes(capability string) ([]Scope, bool) {
-	switch capability {
-	case "", "tui":
-		return LoginScopes(), true
-	case "read", "chat-read":
-		return []Scope{ScopeChatRead}, true
-	case "send", "chat-send":
-		return []Scope{ScopeUserWriteChat}, true
-	case "bot-send":
-		return []Scope{ScopeUserWriteChat, ScopeUserBot}, true
-	case "channel-bot":
-		return []Scope{ScopeChannelBot}, true
-	case "moderation-read":
-		return slices.Concat([]Scope{ScopeUserReadChat, ScopeUserReadModeratedChannels}, ModerationScopes()), true
-	case "validation":
-		return slices.Concat([]Scope{ScopeChatRead, ScopeChatEdit, ScopeUserReadChat, ScopeUserWriteChat, ScopeModeratorManageChatMessages, ScopeUserReadModeratedChannels, ScopeUserBot, ScopeChannelBot}, ModerationScopes()), true
-	case "eventsub", "eventsub-read":
-		return []Scope{ScopeUserReadChat}, true
-	default:
-		return nil, false
+// loginCapability is one value of `twi login --capability`: the name help
+// lists, the older names it still answers to, and the scopes it requests.
+type loginCapability struct {
+	name    string
+	aliases []string
+	scopes  func() []Scope
+}
+
+// loginCapabilities is every login capability, in the order help lists them.
+var loginCapabilities = []loginCapability{
+	{name: "tui", aliases: []string{""}, scopes: LoginScopes},
+	{name: "chat-read", aliases: []string{"read"}, scopes: scopeSet(ScopeChatRead)},
+	{name: "chat-send", aliases: []string{"send"}, scopes: scopeSet(ScopeUserWriteChat)},
+	{name: "bot-send", scopes: scopeSet(ScopeUserWriteChat, ScopeUserBot)},
+	{name: "channel-bot", scopes: scopeSet(ScopeChannelBot)},
+	{name: "eventsub-read", aliases: []string{"eventsub"}, scopes: scopeSet(ScopeUserReadChat)},
+	{name: "moderation-read", scopes: func() []Scope {
+		return slices.Concat([]Scope{ScopeUserReadChat, ScopeUserReadModeratedChannels}, ModerationScopes())
+	}},
+	{name: "validation", scopes: func() []Scope {
+		return slices.Concat([]Scope{ScopeChatRead, ScopeChatEdit, ScopeUserReadChat, ScopeUserWriteChat, ScopeModeratorManageChatMessages, ScopeUserReadModeratedChannels, ScopeUserBot, ScopeChannelBot}, ModerationScopes())
+	}},
+}
+
+// scopeSet returns a fresh copy of scopes on every call.
+func scopeSet(scopes ...Scope) func() []Scope {
+	return func() []Scope { return slices.Clone(scopes) }
+}
+
+// Capabilities returns the name of every login capability CapabilityScopes
+// accepts, aliases aside, in the order help lists them.
+func Capabilities() []string {
+	names := make([]string, len(loginCapabilities))
+	for i, capability := range loginCapabilities {
+		names[i] = capability.name
 	}
+	return names
+}
+
+// CapabilityScopes maps an explicit login capability, by name or alias, to
+// its minimal scope set. It reports false for a capability it does not know.
+func CapabilityScopes(capability string) ([]Scope, bool) {
+	for _, known := range loginCapabilities {
+		if known.name == capability || slices.Contains(known.aliases, capability) {
+			return known.scopes(), true
+		}
+	}
+	return nil, false
 }
 
 // ModerationScopes returns the documented minimal grants for channel.moderate v2.

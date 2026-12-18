@@ -55,6 +55,25 @@ func EnvNamesFor(key string) []string {
 	return names
 }
 
+// EnvironmentNames returns every environment variable config reads, for help
+// text: the TWI_TWITCH_ settings, then the legacy TWITCH_ aliases, then every
+// other setting. Each group keeps settings table order; an alias takes the
+// place of the setting it sets.
+func EnvironmentNames() []string {
+	var twitchNames, aliases, others []string
+	for _, s := range settings {
+		if strings.HasPrefix(s.env, "TWI_TWITCH_") {
+			twitchNames = append(twitchNames, s.env)
+		} else {
+			others = append(others, s.env)
+		}
+		if alias, ok := legacyEnvByKey[s.key]; ok {
+			aliases = append(aliases, alias)
+		}
+	}
+	return slices.Concat(twitchNames, aliases, others)
+}
+
 // applyEnv applies every recognized environment variable to cfg and returns
 // a Diagnostic for each value a setting rejects.
 //

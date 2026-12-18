@@ -25,7 +25,7 @@ func TestHelixSubscriptionsClientGetBroadcasterSubscriptions(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewSubscriptionsClient(SubscriptionsClientConfig{Endpoint: server.URL})
+	client := NewSubscriptionsClient(ClientConfig{Endpoint: server.URL})
 	page, err := client.GetBroadcasterSubscriptions(t.Context(), "123", 0)
 	if err != nil {
 		t.Fatalf("GetBroadcasterSubscriptions error = %v", err)
@@ -36,7 +36,7 @@ func TestHelixSubscriptionsClientGetBroadcasterSubscriptions(t *testing.T) {
 }
 
 func TestHelixSubscriptionsClientMissingBroadcasterID(t *testing.T) {
-	client := NewSubscriptionsClient(SubscriptionsClientConfig{Endpoint: "http://unused.invalid"})
+	client := NewSubscriptionsClient(ClientConfig{Endpoint: "http://unused.invalid"})
 	if _, err := client.GetBroadcasterSubscriptions(t.Context(), "  ", 1); err == nil {
 		t.Fatal("GetBroadcasterSubscriptions error = nil, want missing broadcaster ID error")
 	}
@@ -49,7 +49,7 @@ func TestHelixSubscriptionsClientMissingScopeIsDetectable(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewSubscriptionsClient(SubscriptionsClientConfig{Endpoint: server.URL})
+	client := NewSubscriptionsClient(ClientConfig{Endpoint: server.URL})
 	_, err := client.GetBroadcasterSubscriptions(t.Context(), "123", 1)
 	if !broadcast.IsMissingScope(err) {
 		t.Fatalf("IsMissingScope(%v) = false, want true", err)
@@ -63,7 +63,7 @@ func TestHelixSubscriptionsClientAPIErrorsAreCredentialSafe(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := NewSubscriptionsClient(SubscriptionsClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
+	client := NewSubscriptionsClient(ClientConfig{Endpoint: server.URL, OAuthToken: "oauth:access-token"})
 	_, err := client.GetBroadcasterSubscriptions(t.Context(), "123", 1)
 	if err == nil {
 		t.Fatal("GetBroadcasterSubscriptions error = nil, want API error")

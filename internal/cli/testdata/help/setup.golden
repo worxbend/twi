@@ -2,11 +2,13 @@ exit 0
 -- stdout --
 Usage:
   twi setup [--config path] [--non-interactive] [--username login] [--client-id id] [--channel name]...
-            [--enable-mouse bool] [--avatar-mode mode] [--animation-mode mode]
+            [--enable-mouse[=bool]] [--avatar-mode mode] [--animation-mode mode]
             [--login | --login-dry-run]
 
-Creates or updates the flat config file with non-secret settings: username,
-client ID, default channels, avatar mode, mouse mode, and animation mode.
+Creates or updates the flat config file. Setup sets the username, client ID,
+default channels, mouse mode, avatar mode, and animation mode from its flags
+or prompts, then writes every non-secret persisted setting of the effective
+config, environment overrides included, as login --write-default-config does.
 
 Setup does not ask for or write OAuth tokens, refresh tokens, callback codes,
 OAuth state, authorization URLs, or client secrets. Use the login handoff to

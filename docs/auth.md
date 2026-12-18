@@ -37,9 +37,10 @@ The implemented config sources are, from highest to lowest priority:
 5. Defaults.
 
 `twi setup` is the current guided path for non-secret local configuration. It
-can write username, Twitch app client ID, default channels, avatar mode, mouse
-mode, and animation mode to `config.toml`, then either stop,
-run `twi login`, or run `twi login --dry-run`.
+sets username, Twitch app client ID, default channels, avatar mode, mouse mode,
+and animation mode, writes every non-secret persisted setting of the effective
+config to `config.toml` (see [Setup Command](config.md#setup-command)), then
+either stops, runs `twi login`, or runs `twi login --dry-run`.
 
 Suggested environment variables:
 

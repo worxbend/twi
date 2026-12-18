@@ -31,16 +31,13 @@ func TestAssetIDRecognizesStandardClusters(t *testing.T) {
 			if ok != tt.wantOK || id != tt.wantID {
 				t.Fatalf("AssetID(%q) = %q, %v, want %q, %v", tt.cluster, id, ok, tt.wantID, tt.wantOK)
 			}
-			if got := IsCluster(tt.cluster); got != tt.wantOK {
-				t.Fatalf("IsCluster(%q) = %v, want %v", tt.cluster, got, tt.wantOK)
-			}
 		})
 	}
 }
 
 // UI-015: a cluster is an emoji chip only when it asks for, or defaults to,
 // emoji presentation. Text-presentation symbols stay ordinary text.
-func TestIsClusterHonorsPresentation(t *testing.T) {
+func TestAssetIDHonorsPresentation(t *testing.T) {
 	tests := []struct {
 		name    string
 		cluster string
@@ -65,8 +62,8 @@ func TestIsClusterHonorsPresentation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := IsCluster(tt.cluster); got != tt.want {
-				t.Fatalf("IsCluster(%q) = %v, want %v", tt.cluster, got, tt.want)
+			if _, got := AssetID(tt.cluster); got != tt.want {
+				t.Fatalf("AssetID(%q) ok = %v, want %v", tt.cluster, got, tt.want)
 			}
 		})
 	}

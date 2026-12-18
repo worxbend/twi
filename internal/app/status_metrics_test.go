@@ -110,6 +110,19 @@ func TestStatusBarShowsNoLiveBadgeUntilStatusIsKnown(t *testing.T) {
 	}
 }
 
+// A shell with no stream resolver never gets a Get Streams result, so the
+// status bar has no LIVE/OFFLINE part at all: the state `twi doctor` warns
+// about when stream status polling is off or lacks credentials.
+func TestStatusMetricPartsHaveNoLiveBadgeWithoutStreamResolver(t *testing.T) {
+	t.Parallel()
+	model := newUnpolledModel("example", config.Default())
+	for _, part := range statusMetricParts(model, time.Time{}, false) {
+		if part.Kind == widget.MetricLive {
+			t.Fatalf("statusMetricParts has live badge %q without a stream resolver", part.Text)
+		}
+	}
+}
+
 // FEAT-015: follower/subscriber counts belong to the logged-in account, so
 // the status bar shows them only while that account's own channel is active.
 func TestStatusBarShowsAccountCountsOnlyOnOwnChannel(t *testing.T) {

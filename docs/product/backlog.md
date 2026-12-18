@@ -1,7 +1,7 @@
 # Initial Agent Backlog
 
-Status: Historical backlog plus current post-MVP planning notes. Current task
-status is tracked in `.agent-loop/tasks.json`.
+Status: Historical backlog plus current post-MVP planning notes. It does not
+track current task status.
 
 Progress as of the initial swarm pass:
 

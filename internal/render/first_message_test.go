@@ -9,17 +9,6 @@ import (
 	"github.com/worxbend/twi/internal/twitch"
 )
 
-func rowsText(rows []Row) string {
-	var b strings.Builder
-	for _, row := range rows {
-		for _, f := range row.Fragments {
-			b.WriteString(f.Text)
-		}
-		b.WriteString("\n")
-	}
-	return b.String()
-}
-
 func hasFragmentKind(rows []Row, kind FragmentKind) bool {
 	for _, row := range rows {
 		for _, f := range row.Fragments {
@@ -46,9 +35,9 @@ func TestFirstMessageIsMarked(t *testing.T) {
 	}
 	rows := Rows(msg, DefaultOptions(80))
 	if !hasFragmentKind(rows, FragmentFirstMessage) {
-		t.Fatalf("no first-message marker rendered:\n%s", rowsText(rows))
+		t.Fatalf("no first-message marker rendered:\n%s", renderedText(rows))
 	}
-	if !strings.Contains(rowsText(rows), "hi, first time here") {
+	if !strings.Contains(renderedText(rows), "hi, first time here") {
 		t.Fatal("the message text was lost")
 	}
 }
@@ -81,7 +70,7 @@ func TestFirstMessageMarkerYieldsToNarrowWidths(t *testing.T) {
 	if hasFragmentKind(rows, FragmentFirstMessage) {
 		t.Fatal("the marker was rendered at a width too narrow to afford it")
 	}
-	if !strings.Contains(rowsText(rows), "hi") {
+	if !strings.Contains(renderedText(rows), "hi") {
 		t.Fatal("the message text was lost at a narrow width")
 	}
 }

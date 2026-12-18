@@ -25,6 +25,18 @@ report their build revision and `development` unless an explicit version is supp
   or 2.5fps when animation is reduced) instead of a fixed 10fps. The splash,
   the no-channels empty state, and a command-palette typewriter still tick at
   their own step. `animation_mode = "off"` still does not tick.
+- Help text matches what the commands do. `twi --help` lists every
+  environment variable config reads, adding `TWI_MESSAGE_LAYOUT`,
+  `TWI_BADGE_MODE`, `TWI_HIGHLIGHT_EMOTES`, `TWI_FULL_USERNAME`,
+  `TWI_SIDEBAR_WIDTH`, `TWI_ACTIVITY_WIDTH` and `TWI_SCROLLBACK_LIMIT`.
+  `twi login --help` names the `user:read:follows` scope, the `bot-send` and
+  `channel-bot` capabilities, and the `--account`, `--capability` and
+  `--device` flags. `twi setup --help` says setup writes every non-secret
+  persisted setting of the effective config, and spells the mouse flag
+  `--enable-mouse[=bool]`. Every command's help starts with
+  `Usage: twi <command>`. Exit codes and flags are unchanged.
+- `twi doctor` says that without stream status polling the status bar shows no
+  LIVE/OFFLINE badge. It used to say the badge would show OFFLINE.
 
 ### Added
 
@@ -64,6 +76,9 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Fixed
 
+- The chat typewriter reveal steps by the characters the chat draws. A
+  Devanagari, Bengali or Gujarati conjunct such as `क्षि` appears in one
+  step instead of showing its first half alone for a frame.
 - A `twi produce` input that cannot be read keeps its cause in the
   `input_error` diagnostic: the path and the system error of a file that
   would not open, or the read error of stdin. The exit status is still 7.

@@ -25,13 +25,17 @@ const modulePrefix = "github.com/worxbend/twi/"
 // rule is one row of the ADR 0011 allowed-edge table. Patterns are exact
 // module-relative paths, or "x/..." for x and every package below it.
 type rule struct {
-	pkgs          []string // packages the row governs
-	allow         []string // internal packages they may import directly; nil means none
-	denyExternal  []string // stdlib or third-party packages they must not import
-	allowExternal []string // exceptions to denyExternal, matched before it
-	transitive    bool     // also deny denyExternal when reached through internal imports
-	denyDirect    []string // third-party packages they must not import themselves, though an allowed import may
-	why           string   // printed on failure
+	pkgs  []string // packages the row governs
+	allow []string // internal packages they may import directly; nil means none
+	// allowThirdParty is the row's "Third-party allowed" cell: the
+	// third-party roots (first path element contains a dot) the governed
+	// packages may import directly. nil means none; "..." means any.
+	allowThirdParty []string
+	denyExternal    []string // stdlib or third-party packages they must not import
+	allowExternal   []string // exceptions to denyExternal, matched before it
+	transitive      bool     // also deny denyExternal when reached through internal imports
+	denyDirect      []string // third-party packages they must not import themselves, though an allowed import may
+	why             string   // printed on failure
 }
 
 // testRule limits what the _test.go files of pkgs may import.
@@ -47,6 +51,17 @@ func TestImports(t *testing.T) {
 	t.Parallel()
 	graphs := loadGraphs(t)
 	failRatchet(t, checkProduction(graphs.production, productionRules), knownViolations)
+}
+
+// TestImportAllowlistsAreUsed keeps productionRules as tight as the graph:
+// an allow entry no governed package imports would let that edge land
+// without a test failure or an ADR 0011 amendment.
+func TestImportAllowlistsAreUsed(t *testing.T) {
+	t.Parallel()
+	graphs := loadGraphs(t)
+	for _, msg := range unusedAllows(graphs.production, productionRules) {
+		t.Error(msg)
+	}
 }
 
 func TestTestFileImports(t *testing.T) {
@@ -83,8 +98,11 @@ func TestOnlyPrivatefsCallsFlock(t *testing.T) {
 type importsRuleEngineCase struct {
 	name  string
 	graph moduleGraph
+	// rules replaces productionRules and also runs the unused-allow check,
+	// which a synthetic graph would fail for nearly every production row.
+	rules []rule
 	known map[string]string
-	want  string
+	want  string // "" means no finding
 }
 
 var importsRuleEngineCases = []importsRuleEngineCase{
@@ -96,10 +114,10 @@ var importsRuleEngineCases = []importsRuleEngineCase{
 	{
 		name: "transitive denial is charged to the direct edge",
 		graph: moduleGraph{
-			"internal/app":     {"internal/history"},
-			"internal/history": {"modernc.org/sqlite"},
+			"internal/app":      {"internal/livechat"},
+			"internal/livechat": {"modernc.org/sqlite"},
 		},
-		want: "internal/app -> internal/history reaches modernc.org/sqlite",
+		want: "internal/app -> internal/livechat reaches modernc.org/sqlite",
 	},
 	{
 		name:  "package without a rule fails",
@@ -112,6 +130,37 @@ var importsRuleEngineCases = []importsRuleEngineCase{
 		known: map[string]string{"internal/render -> internal/cli": "T-000"},
 		want:  `remove stale entry "internal/render -> internal/cli"`,
 	},
+	{
+		name:  "allow entry no governed package imports is unused",
+		graph: moduleGraph{"internal/a": {"internal/b"}, "internal/a/sub": {"internal/c"}},
+		rules: []rule{{pkgs: []string{"internal/a/..."}, allow: []string{"internal/b", "internal/c", "internal/d"}}},
+		want:  "remove allow internal/d from rule internal/a/...",
+	},
+	{
+		name:  "allowed edge passes",
+		graph: moduleGraph{"internal/render": {"internal/twitch", "strings"}},
+	},
+	{
+		name:  "third-party root outside allowThirdParty fails",
+		graph: moduleGraph{"internal/render": {"github.com/foo/bar"}},
+		want:  "internal/render -> github.com/foo/bar: third-party root outside the rule's allowThirdParty",
+	},
+	{
+		name:  "third-party root in allowThirdParty passes",
+		graph: moduleGraph{"internal/termtext": {"github.com/charmbracelet/x/ansi"}},
+	},
+	{
+		name:  "allowThirdParty ... allows every root",
+		graph: moduleGraph{"internal/bootstrap": {"github.com/foo/bar"}},
+	},
+	{
+		name: "cli reaches no adapter library through an import",
+		graph: moduleGraph{
+			"internal/cli": {"internal/x"},
+			"internal/x":   {"github.com/gempir/go-twitch-irc/v4"},
+		},
+		want: "internal/cli -> internal/x reaches github.com/gempir/go-twitch-irc/v4",
+	},
 }
 
 // TestImportsRuleEngine runs the checks on synthetic graphs, so a broken
@@ -121,17 +170,28 @@ func TestImportsRuleEngine(t *testing.T) {
 	for _, tt := range importsRuleEngineCases {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			fresh, stale := ratchet(checkProduction(tt.graph, productionRules), tt.known)
-			got := strings.Join(slices.Concat(messages(fresh), stale), "\n")
+			rules := productionRules
+			var unused []string
+			if tt.rules != nil {
+				rules = tt.rules
+				unused = unusedAllows(tt.graph, rules)
+			}
+			fresh, stale := ratchet(checkProduction(tt.graph, rules), tt.known)
+			got := strings.Join(slices.Concat(messages(fresh), stale, unused), "\n")
+			if tt.want == "" && got != "" {
+				t.Errorf("unexpected findings:\n%s", got)
+			}
 			if !strings.Contains(got, tt.want) {
 				t.Errorf("findings:\n%s\nwant a finding containing %q", got, tt.want)
 			}
 		})
 	}
-	t.Run("allowed edge passes", func(t *testing.T) {
+	t.Run("allow entry any governed package imports is used", func(t *testing.T) {
 		t.Parallel()
-		if found := checkProduction(moduleGraph{"internal/render": {"internal/twitch", "strings"}}, productionRules); len(found) != 0 {
-			t.Errorf("unexpected findings: %v", messages(found))
+		graph := moduleGraph{"internal/a": {"internal/b"}, "internal/a/sub": {"internal/c"}}
+		rules := []rule{{pkgs: []string{"internal/a/..."}, allow: []string{"internal/b", "internal/c", "internal/e/..."}}}
+		if unused := unusedAllows(graph, rules); len(unused) != 0 {
+			t.Errorf("unexpected findings: %v", unused)
 		}
 	})
 	t.Run("each package pattern belongs to one rule", func(t *testing.T) {
@@ -197,7 +257,8 @@ func TestImportsRuleDenials(t *testing.T) {
 }
 
 // TestImportsRuleAllowExternal covers the termtext row: x/ansi, and only
-// x/ansi, is exempt from the UI-library denial every other kernel row keeps.
+// x/ansi, is exempt from the UI-library denial every other kernel row keeps,
+// and it is the one third-party root the row allows.
 func TestImportsRuleAllowExternal(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -205,7 +266,7 @@ func TestImportsRuleAllowExternal(t *testing.T) {
 		denied bool
 	}{
 		{imp: "github.com/charmbracelet/x/ansi"},
-		{imp: "github.com/clipperhouse/displaywidth"},
+		{imp: "github.com/clipperhouse/displaywidth", denied: true},
 		{imp: "github.com/charmbracelet/x/ansi/parser", denied: true},
 		{imp: "github.com/charmbracelet/colorprofile", denied: true},
 		{imp: "charm.land/lipgloss/v2", denied: true},
@@ -242,17 +303,46 @@ type finding struct {
 func checkProduction(graph moduleGraph, rules []rule) []finding {
 	var found []finding
 	for _, pkg := range sortedKeys(graph) {
-		r, ok := ruleFor(pkg, rules)
+		i, ok := ruleFor(pkg, rules)
 		if !ok {
 			found = append(found, finding{key: pkg, msg: pkg + ": no rule; add the package to " +
 				"the ADR 0011 edge table and to productionRules"})
 			continue
 		}
 		for _, imp := range graph[pkg] {
-			found = append(found, r.checkEdge(pkg, imp, graph)...)
+			found = append(found, rules[i].checkEdge(pkg, imp, graph)...)
 		}
 	}
 	return found
+}
+
+// unusedAllows reports each exact allow entry that no package its rule
+// governs imports directly. "x/..." entries grant a subtree and are skipped.
+func unusedAllows(graph moduleGraph, rules []rule) []string {
+	imported := make([]map[string]bool, len(rules))
+	for pkg, imports := range graph {
+		i, ok := ruleFor(pkg, rules)
+		if !ok {
+			continue
+		}
+		if imported[i] == nil {
+			imported[i] = map[string]bool{}
+		}
+		for _, imp := range imports {
+			imported[i][imp] = true
+		}
+	}
+	var msgs []string
+	for i, r := range rules {
+		for _, allowed := range r.allow {
+			if !strings.HasSuffix(allowed, "/...") && !imported[i][allowed] {
+				msgs = append(msgs, fmt.Sprintf("remove allow %s from rule %s: no package the rule governs "+
+					"imports it, so the edge could land without an ADR 0011 amendment",
+					allowed, strings.Join(r.pkgs, ", ")))
+			}
+		}
+	}
+	return msgs
 }
 
 func (r rule) checkEdge(pkg, imp string, graph moduleGraph) []finding {
@@ -260,6 +350,10 @@ func (r rule) checkEdge(pkg, imp string, graph moduleGraph) []finding {
 	var found []finding
 	if isInternal(imp) && !matchesAny(r.allow, imp) || matchesAny(r.denyDirect, imp) {
 		found = append(found, finding{key: edge, msg: edge + ": " + r.why})
+	}
+	if isThirdParty(imp) && !matchesAny(r.allowThirdParty, imp) {
+		found = append(found, finding{key: edge, msg: edge + ": third-party root outside the rule's " +
+			"allowThirdParty, the ADR 0011 \"Third-party allowed\" cell; " + r.why})
 	}
 	reached := []string{imp}
 	if r.transitive {
@@ -296,18 +390,17 @@ func checkTestFiles(graph moduleGraph, rules []testRule) []finding {
 	return found
 }
 
-// ruleFor picks the rule naming pkg exactly, else the rule with the longest
-// matching "x/..." pattern.
-func ruleFor(pkg string, rules []rule) (rule, bool) {
-	var best rule
-	bestLen := -1
-	for _, r := range rules {
+// ruleFor returns the index of the rule naming pkg exactly, else of the rule
+// with the longest matching "x/..." pattern.
+func ruleFor(pkg string, rules []rule) (int, bool) {
+	best, bestLen := -1, -1
+	for i, r := range rules {
 		for _, pattern := range r.pkgs {
 			if pattern == pkg {
-				return r, true
+				return i, true
 			}
 			if base, ok := strings.CutSuffix(pattern, "/..."); ok && matches(pattern, pkg) && len(base) > bestLen {
-				best, bestLen = r, len(base)
+				best, bestLen = i, len(base)
 			}
 		}
 	}
@@ -368,7 +461,12 @@ func messages(found []finding) []string {
 	return msgs
 }
 
+// matches reports whether pattern names pkg: exactly, as "x/..." for x and
+// every package below it, or as "..." for every path.
 func matches(pattern, pkg string) bool {
+	if pattern == "..." {
+		return true
+	}
 	if base, ok := strings.CutSuffix(pattern, "/..."); ok {
 		return pkg == base || strings.HasPrefix(pkg, base+"/")
 	}
@@ -381,6 +479,13 @@ func matchesAny(patterns []string, pkg string) bool {
 
 func isInternal(pkg string) bool {
 	return strings.HasPrefix(pkg, "internal/") || strings.HasPrefix(pkg, "cmd/")
+}
+
+// isThirdParty reports whether pkg is outside the module and the standard
+// library: its first path element contains a dot, as in golang.org/x/term.
+func isThirdParty(pkg string) bool {
+	first, _, _ := strings.Cut(pkg, "/")
+	return strings.Contains(first, ".")
 }
 
 func sortedKeys[V any](m map[string]V) []string {
@@ -416,7 +521,7 @@ func flockSites(root string) ([]finding, error) {
 			}
 			if flockCall.Match(src) {
 				found = append(found, finding{key: rel, msg: rel + ": only internal/privatefs may call " +
-					"Flock; use privatefs.WithLock (ARCH-022)"})
+					"Flock; use privatefs.Lock or TryLock (ARCH-022)"})
 			}
 			return nil
 		})

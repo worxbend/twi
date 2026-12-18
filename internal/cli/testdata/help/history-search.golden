@@ -1,6 +1,6 @@
 exit 0
 -- stdout --
-Usage of history search:
+Usage: twi history search --query TEXT [--channel name] [--limit N] [--history PATH]
   -J	JSONL output
   -account string
     	explicit named credential account

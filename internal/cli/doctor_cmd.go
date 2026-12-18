@@ -19,6 +19,7 @@ import (
 func (r *runner) runDoctorContext(ctx context.Context, in invocation) exitCode {
 	stdout, stderr := in.stdout, in.stderr
 	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	parse.SetUsage(fs, doctorSynopsis)
 	var cfgPath, account string
 	fs.StringVar(&account, "account", "", "explicit named credential account")
 	var debugFlags parse.DebugFlags

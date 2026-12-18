@@ -45,6 +45,9 @@ var ratchetBudgets = flag.Bool("ratchet", false, "rewrite "+budgetsFile+" with t
 const budgetsFile = "testdata/budgets.json"
 
 // Budgets from plan 3.5. The key prefix of each measurement is in brackets.
+// packageLinesBudget is below plan 3.5's 4000: iteration 5 lowered it to
+// about 20 lines over the largest package without a budgets.json entry
+// (internal/cli, 3733 lines), so no package has room to grow unnoticed.
 const (
 	fileLinesBudget     = 400  // [file] lines of a non-test file
 	testFileLinesBudget = 800  // [file] lines of a _test.go file
@@ -52,7 +55,7 @@ const (
 	paramsBudget        = 5    // [params] parameters, receiver excluded; ctx counts
 	typeMethodsBudget   = 25   // [type-methods] distinct method names per named type
 	typeFieldsBudget    = 15   // [type-fields] struct fields; an embedded field counts 1
-	packageLinesBudget  = 4000 // [package-lines] non-test lines per directory
+	packageLinesBudget  = 3750 // [package-lines] non-test lines per directory
 )
 
 // budgetFile is the shape of testdata/budgets.json. Entries hold the allowed
