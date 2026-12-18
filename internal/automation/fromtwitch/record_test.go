@@ -91,10 +91,15 @@ func TestRecordSkipsKindsWithoutRecord(t *testing.T) {
 	}
 }
 
+// The record's channel login is twitch.ChannelKey of the event's channel, the
+// key history and the channel selection compare it with: no "#", no
+// surrounding whitespace, lower case.
 func TestRecordNormalizesChannelLogin(t *testing.T) {
 	t.Parallel()
-	r, ok := Record(twitch.Event{Kind: twitch.EventNotice, Notice: twitch.Notice{Channel: "#Alpha"}}, time.Now(), automation.TransportIRC)
-	if !ok || r.Channel.Login != "alpha" {
-		t.Fatalf("channel login=%q ok=%v", r.Channel.Login, ok)
+	for _, channel := range []string{"#Alpha", "Alpha", " #Alpha", "#Alpha\t", " alpha \n"} {
+		r, ok := Record(twitch.Event{Kind: twitch.EventNotice, Notice: twitch.Notice{Channel: channel}}, time.Now(), automation.TransportIRC)
+		if !ok || r.Channel.Login != "alpha" {
+			t.Errorf("Record(channel %q): channel login=%q ok=%v, want alpha", channel, r.Channel.Login, ok)
+		}
 	}
 }

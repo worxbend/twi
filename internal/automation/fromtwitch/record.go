@@ -5,7 +5,6 @@ package fromtwitch
 
 import (
 	"maps"
-	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
@@ -30,7 +29,7 @@ func Record(e twitch.Event, received time.Time, transport automation.Transport) 
 	default:
 		return r, false
 	}
-	r.Channel.Login = strings.TrimPrefix(strings.ToLower(r.Channel.Login), "#")
+	r.Channel.Login = twitch.ChannelKey(r.Channel.Login)
 	return r, true
 }
 
