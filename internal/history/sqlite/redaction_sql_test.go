@@ -43,5 +43,6 @@ func TestRedactionSQLFragmentsAreStable(t *testing.T) {
 	for _, fragment := range redactionSQLFragments() {
 		got.WriteString("== " + fragment.name + "\n" + fragment.sql + "\n")
 	}
+	t.Log("redaction SQL must stay byte-identical: the frozen migrations and stored search triggers execute it")
 	goldentest.Assert(t, redactionSQLGolden, got.String())
 }

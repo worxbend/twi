@@ -53,9 +53,13 @@ func (f *fatalTB) assert(path, got string) {
 }
 
 // TestAssertWritesWhileUpdatingAndComparesOtherwise covers the environment
-// switch, the write, a match and a mismatch report. It sets the environment,
-// so it does not run in parallel.
+// switch, the write, a match and a mismatch report. It sets the environment
+// and pins the -update flag, so it does not run in parallel, and it still
+// passes when this package runs with -update.
 func TestAssertWritesWhileUpdatingAndComparesOtherwise(t *testing.T) {
+	updateFlag := *update
+	*update = false
+	t.Cleanup(func() { *update = updateFlag })
 	path := filepath.Join(t.TempDir(), "nested", "out.golden")
 	t.Setenv(updateEnv, "1")
 	if !Updating() {

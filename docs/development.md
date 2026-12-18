@@ -270,7 +270,10 @@ package's goldens, and `TWI_UPDATE_GOLDENS=1 go test ./...` rewrites those of
 every package that uses it (`internal/app`, `internal/render`, `internal/cli`,
 `internal/doctor` and `internal/history/sqlite`). In `internal/app` either one
 also rewrites the docs screenshots, as `TWI_WRITE_SCREENSHOTS=1` does.
-Regenerate only for a deliberate change and review the diff.
+Regenerate only for a deliberate change and review the diff. A diff in
+`internal/history/sqlite/testdata/redaction_sql.golden` is never routine: the
+frozen migrations and stored search triggers execute that SQL, so it must stay
+byte-identical.
 
 The CLI reference [cli.md](cli.md) and the man page `docs/man/twi.1` are
 generated from every command's `--help`, so a flag or usage change also needs
