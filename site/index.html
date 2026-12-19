@@ -17,13 +17,13 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types 'none'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>twi — Twitch chat that lives in your terminal</title>
-<meta name="description" content="twi is a keyboard-first terminal Twitch chat client written in Go. 57 themes, grouped message layouts, @mention autocomplete, and OAuth tokens that never leak into logs.">
+<meta name="description" content="twi is a keyboard-first terminal Twitch chat client written in Go. 57 themes, grouped layouts, ranked pickers, local history search, OSC 8 links, safe OSC 52 copy, and OAuth tokens that never leak into logs.">
 <link rel="icon" href="assets/twi-logo.svg" type="image/svg+xml">
 <link rel="canonical" href="https://worxbend.github.io/twi/">
 
 <meta property="og:type" content="website">
 <meta property="og:title" content="twi — Twitch chat that lives in your terminal">
-<meta property="og:description" content="Keyboard-first terminal Twitch chat client. 57 themes, grouped layouts, @mention autocomplete, redacted secrets.">
+<meta property="og:description" content="Keyboard-first terminal Twitch chat client. 57 themes, grouped layouts, ranked pickers, local history search, clickable links, and redacted secrets.">
 <meta property="og:url" content="https://worxbend.github.io/twi/">
 <meta property="og:image" content="https://worxbend.github.io/twi/assets/twi-card.png">
 <meta property="og:image:width" content="1200">
@@ -162,8 +162,23 @@
       </article>
       <article class="card">
         <span class="ico" aria-hidden="true">💬</span>
-        <h3>@mention autocomplete</h3>
-        <p>Type <code>@</code> and a prefix to complete from people actually in chat, ranked by who spoke most recently. <kbd>tab</kbd> accepts.</p>
+        <h3>Ranked pickers &amp; composer editing</h3>
+        <p>Every picker and <code>@mention</code> autocomplete ranks matches deterministically (exact &gt; prefix &gt; word start &gt; substring) at the cursor anywhere in a draft, backed by grapheme-cluster cursor movement, word delete, and per-channel sent history.</p>
+      </article>
+      <article class="card">
+        <span class="ico" aria-hidden="true">🗄️</span>
+        <h3>Local history &amp; fast search</h3>
+        <p>Opt into automatic TUI recording (<code>record_history = true</code>) with bounded retention and runtime-joined IRC channels, or run <code>twi record</code>. Search locally with <code>--prefix</code>, <code>--since</code>/<code>--until</code>, <code>--author</code>, and BM25 <code>--order relevance</code>, plus <code>history sessions</code>, <code>backup</code>, and group-committed <code>--cursor-file</code> replay.</p>
+      </article>
+      <article class="card">
+        <span class="ico" aria-hidden="true">🔗</span>
+        <h3>Clickable links &amp; write-only copy</h3>
+        <p>Strict <code>http://</code> and <code>https://</code> URLs render as per-line OSC 8 terminal links (toggleable with <code>hyperlinks = false</code>). Copy selected message text (<kbd>y</kbd>), author (<kbd>Y</kbd>), or first link (<kbd>u</kbd>) via write-only OSC 52 — sanitised and secret-redacted, never reading your clipboard.</p>
+      </article>
+      <article class="card">
+        <span class="ico" aria-hidden="true">🔔</span>
+        <h3>Notifications over SSH &amp; tmux</h3>
+        <p>Use native OS notifications by default or opt into terminal-escape notifications (OSC 99/777/9 via <code>notification_backend = "terminal"</code> or <code>"auto"</code>) for SSH, tmux, and containers — sharing the same sanitisation and redaction pipeline.</p>
       </article>
       <article class="card">
         <span class="ico" aria-hidden="true">🏅</span>
@@ -309,10 +324,15 @@
 <span class="p">$</span> go run ./cmd/twi chat --mock --channel demo</code></pre>
 
         <h3><span aria-hidden="true">📦</span> 2. Install a release binary</h3>
-        <pre class="code" tabindex="0"><code><span class="c"># Linux and macOS (macOS from v0.20.0):</span>
-<span class="c"># downloads, verifies checksum, wires ~/.local/bin</span>
+        <pre class="code" tabindex="0"><code><span class="c"># Linux and macOS (downloads binary + twi(1) man page,</span>
+<span class="c"># verifies checksum, wires ~/.local/bin):</span>
 <span class="p">$</span> curl --proto '=https' --tlsv1.2 -sSf \
-    https://github.com/worxbend/twi/releases/latest/download/install.sh | sh</code></pre>
+    https://github.com/worxbend/twi/releases/latest/download/install.sh | sh
+
+<span class="c"># Optional: also verify signed SLSA build provenance (needs gh):</span>
+<span class="p">$</span> curl --proto '=https' --tlsv1.2 -sSf \
+    https://github.com/worxbend/twi/releases/latest/download/install.sh |
+    TWI_INSTALL_VERIFY=attestation sh</code></pre>
 
         <h3><span aria-hidden="true">🐳</span> Or use Docker</h3>
         <pre class="code" tabindex="0"><code><span class="p">$</span> docker build -t twi:local .
@@ -365,7 +385,12 @@
       <div class="keyrow"><kbd>y</kbd><span>Copy message text</span></div>
       <div class="keyrow"><kbd>Y</kbd><span>Copy author login</span></div>
       <div class="keyrow"><kbd>u</kbd><span>Copy message link</span></div>
-      <div class="keyrow"><kbd>@</kbd> + <kbd>tab</kbd><span>Complete a chatter's name</span></div>
+      <div class="keyrow"><kbd>@</kbd> + <kbd>tab</kbd><span>Complete a chatter's name at cursor</span></div>
+      <div class="keyrow"><kbd>home</kbd> / <kbd>ctrl+a</kbd><span>Start of composer line</span></div>
+      <div class="keyrow"><kbd>end</kbd> / <kbd>alt+e</kbd><span>End of composer line</span></div>
+      <div class="keyrow"><kbd>alt+b</kbd> / <kbd>alt+f</kbd><span>Move composer cursor by word</span></div>
+      <div class="keyrow"><kbd>ctrl+w</kbd><span>Delete word before cursor</span></div>
+      <div class="keyrow"><kbd>↑</kbd> / <kbd>↓</kbd><span>Recall sent composer history</span></div>
       <div class="keyrow"><kbd>ctrl+e</kbd><span>Searchable emote picker</span></div>
       <div class="keyrow"><kbd>space e</kbd><span>Channel sidebar</span></div>
       <div class="keyrow"><kbd>space c</kbd><span>Open channel</span></div>
@@ -394,9 +419,26 @@
 <section id="whatsnew">
   <div class="wrap">
     <div class="section-head">
-      <span class="kicker">Release notes</span>
+      <span class="kicker">Release notes · v0.21.0</span>
       <h2>What's new</h2>
-      <p>Release notes live in the <a href="https://github.com/worxbend/twi/blob/main/CHANGELOG.md">changelog</a>.</p>
+      <p>Highlights from <a href="https://github.com/worxbend/twi/releases/tag/v0.21.0">v0.21.0</a> — full details live in the <a href="https://github.com/worxbend/twi/blob/main/CHANGELOG.md">changelog</a>.</p>
+    </div>
+    <div class="grid">
+      <article class="card">
+        <span class="ico" aria-hidden="true">⌨️</span>
+        <h3>Ranked pickers &amp; composer editing</h3>
+        <p>Deterministic exact &gt; prefix &gt; word-start &gt; substring ranking across every picker and <code>@mention</code> autocomplete, plus grapheme-cluster cursor movement, word navigation/delete, and sent-message history.</p>
+      </article>
+      <article class="card">
+        <span class="ico" aria-hidden="true">🔗</span>
+        <h3>OSC 8 links, OSC 52 copy &amp; terminal alerts</h3>
+        <p>Per-line clickable <code>http</code>/<code>https</code> hyperlinks, write-only sanitised clipboard copy (<kbd>y</kbd>/<kbd>Y</kbd>/<kbd>u</kbd>), and opt-in terminal-escape desktop notifications for SSH, tmux, and containers.</p>
+      </article>
+      <article class="card">
+        <span class="ico" aria-hidden="true">🗄️</span>
+        <h3>Auto history recording &amp; 75× faster replay</h3>
+        <p>Opt-in <code>record_history</code> in <code>twi chat</code> with bounded retention and runtime IRC channels, filtered/BM25 <code>twi history search</code>, group-committed <code>--cursor-file</code> replay, SIGHUP exit 129, and consistent <code>--help</code> exit 0.</p>
+      </article>
     </div>
   </div>
 </section>
