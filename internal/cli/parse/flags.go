@@ -33,6 +33,10 @@ func SetUsage(fs *flag.FlagSet, synopsis string) {
 	}
 }
 
+// IsHelp reports whether arg is --help or -h, the help request of a command
+// that reads its arguments without a FlagSet.
+func IsHelp(arg string) bool { return arg == "--help" || arg == "-h" }
+
 // ErrHelp is what a parse helper returns once it has printed the help text
 // to stdout; the command then exits 0.
 var ErrHelp = errors.New("help requested")

@@ -500,7 +500,7 @@ refresh payloads, or routine copies of chat text.
 | 6 | History/capture coverage or cursor validity failure. |
 | 7 | Local input/output, checkpoint, or storage failure. |
 | 8 | Mixed producer batch: at least one success and at least one failed/unknown/unprocessed record due to failure. |
-| 130 / 143 | SIGINT / SIGTERM. |
+| 129 / 130 / 143 | SIGHUP / SIGINT / SIGTERM; SIGHUP stays ignored when twi starts with it ignored (`nohup`). |
 
 Precedence: a signal takes priority; otherwise incomplete output/storage takes
 priority over batch summary; otherwise mixed producer outcomes return 8; otherwise

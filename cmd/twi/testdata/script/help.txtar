@@ -1,15 +1,156 @@
-# --help, help, produce --help and history status --help print usage on stdout
-# and exit 0. The account and completion help statuses wait on a pending decision.
+# Every help request prints usage on stdout, nothing on stderr, and exits 0:
+# --help, -h, help and help COMMAND, and every command's and subcommand's
+# --help or -h. A completion shell or an account verb, with its name, prints
+# its command's help and runs nothing.
 exec twi --help
 stdout '^Usage:$'
 stdout '^  twi produce '
 ! stderr .
+exec twi -h
+stdout '^Usage:$'
+! stderr .
 exec twi help
 stdout '^Usage:$'
+! stderr .
+exec twi help account
+stdout '^Usage:$'
+! stderr .
+
+exec twi chat --help
+stdout '^Usage: twi chat '
+! stderr .
 exec twi produce --help
 stdout '^Usage: twi produce '
+! stderr .
+exec twi -P -h
+stdout '^Usage: twi produce '
+! stderr .
+exec twi consume --help
+stdout '^Usage: twi consume '
+! stderr .
+exec twi -C -h
+stdout '^Usage: twi consume '
+! stderr .
+exec twi record --help
+stdout '^Usage: twi record '
+! stderr .
+exec twi history --help
+stdout '^Usage: twi history '
+! stderr .
 exec twi history status --help
-stdout '^Usage:'
+stdout '^Usage: twi history status '
+! stderr .
+exec twi history prune --help
+stdout '^Usage: twi history prune '
+! stderr .
+exec twi history upgrade --help
+stdout '^Usage: twi history upgrade '
+! stderr .
+exec twi history search --help
+stdout '^Usage: twi history search '
+! stderr .
+exec twi history sessions --help
+stdout '^Usage: twi history sessions '
+! stderr .
+exec twi history backup -h
+stdout '^Usage: twi history backup '
+! stderr .
+exec twi version --help
+stdout '^Usage: twi version$'
+! stderr .
+exec twi config --help
+stdout '^Usage: twi config '
+! stderr .
+exec twi config show --help
+stdout '^Usage: twi config show '
+! stderr .
+exec twi config path -h
+stdout '^Usage: twi config path '
+! stderr .
+exec twi doctor --help
+stdout '^Usage: twi doctor$'
+! stderr .
+exec twi login --help
+stdout '^  twi login '
+! stderr .
+exec twi logout --help
+stdout '^  twi logout '
+! stderr .
+exec twi profile --help
+stdout '^Usage: twi profile '
+! stderr .
+exec twi profile list --help
+stdout '^Usage: twi profile list '
+! stderr .
+exec twi profile show --help
+stdout '^Usage: twi profile show '
+! stderr .
+exec twi profile set dracula -h
+stdout '^Usage: twi profile set '
+! stderr .
+exec twi setup --help
+stdout '^  twi setup '
+! stderr .
+
+exec twi completion --help
+stdout '^Usage: twi completion bash\|zsh\|fish$'
+! stderr .
+exec twi completion bash --help
+stdout '^Usage: twi completion bash\|zsh\|fish$'
+! stdout '^complete '
+! stderr .
+exec twi completion zsh -h
+stdout '^Usage: twi completion '
+! stderr .
+exec twi completion -h fish
+stdout '^Usage: twi completion '
+! stderr .
+
+exec twi account --help
+stdout '^Usage: twi account list \| show NAME \| remove NAME$'
+! stderr .
+exec twi account list --help
+stdout '^Usage: twi account '
+! stderr .
+exec twi account show -h
+stdout '^Usage: twi account '
+! stderr .
+exec twi account show alice --help
+stdout '^Usage: twi account '
+! stderr .
+exec twi account remove --help
+stdout '^Usage: twi account '
+! stderr .
+exec twi account remove alice -h
+stdout '^Usage: twi account '
+! stderr .
+
+# A usage error still exits 2 with the error on stderr and nothing on stdout:
+# a missing or extra argument, an unknown verb, an unknown flag.
+exits 2 twi completion
+stderr '^Usage: twi completion '
+! stdout .
+exits 2 twi completion bash zsh
+stderr '^Usage: twi completion '
+! stdout .
+exits 2 twi account
+stderr '^Usage: twi account '
+! stdout .
+exits 2 twi account show
+stderr '^Usage: twi account '
+! stdout .
+exits 2 twi account list extra
+stderr '^Usage: twi account '
+! stdout .
+exits 2 twi account bogus --help
+stderr '^Usage: twi account '
+! stdout .
+exits 2 twi config show --no-such-flag
+stderr 'flag provided but not defined: -no-such-flag'
+! stdout .
+exits 2 twi history status --no-such-flag
+stderr 'flag provided but not defined: -no-such-flag'
+! stdout .
 
 # version prints the build version on one line.
 exec twi version

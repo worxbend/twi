@@ -3,7 +3,8 @@ package parse
 // Code is a twi process exit status. The meanings are the automation
 // contract (PLAN.md section 7 "Exit status and signals", ADR 0007);
 // interactive commands reuse them as docs/automation.md lists. RunContext
-// returns it as an int. cmd/twi owns 130 and 143 (SIGINT, SIGTERM).
+// returns it as an int. cmd/twi owns 129, 130 and 143 (SIGHUP, SIGINT,
+// SIGTERM).
 type Code int
 
 const (

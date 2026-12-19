@@ -4,12 +4,17 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
+
+	"github.com/worxbend/twi/internal/cli/parse"
 )
 
+// runCompletion prints the completion script of one shell. --help or -h
+// before or after the shell name prints the help instead.
 func runCompletion(_ *runner, _ context.Context, in invocation) exitCode {
 	args, out, errout := in.args, in.stdout, in.stderr
-	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+	if slices.ContainsFunc(args, parse.IsHelp) {
 		fmt.Fprintln(out, "Usage: twi "+completionSynopsis)
 		return exitOK
 	}

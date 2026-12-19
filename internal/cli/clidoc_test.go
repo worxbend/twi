@@ -223,9 +223,10 @@ func TestCLIReference(t *testing.T) {
 
 // TestCLIReferenceCoversEveryCommand fails when a command table row, or a
 // subcommand its synopsis lists (history's status|prune|..., config's
-// show|path, profile's list|show|set) whose --help exits 0, has no help pin,
-// so neither can ship without a reference section. Listed words without their
-// own help, such as completion's shells and account's verbs, need none.
+// show|path, profile's list|show|set) with help of its own, has no help pin,
+// so neither can ship without a reference section. Listed words whose --help
+// prints the command's help, such as completion's shells and account's verbs,
+// need none.
 func TestCLIReferenceCoversEveryCommand(t *testing.T) {
 	t.Parallel()
 	pages := cliDocPages()
@@ -241,8 +242,10 @@ func TestCLIReferenceCoversEveryCommand(t *testing.T) {
 		if len(fields) < 2 || !strings.Contains(fields[1], "|") {
 			continue
 		}
+		own := runCLI(t, newTestRunner(t), name, "--help").stdout
 		for sub := range strings.SplitSeq(fields[1], "|") {
-			if runCLI(t, newTestRunner(t), name, sub, "--help").code == int(exitOK) && !pinned(name, sub) {
+			run := runCLI(t, newTestRunner(t), name, sub, "--help")
+			if run.code == int(exitOK) && run.stdout != own && !pinned(name, sub) {
 				t.Errorf("subcommand %q has no help pin, so docs/cli.md does not document it", name+" "+sub)
 			}
 		}

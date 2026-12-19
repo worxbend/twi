@@ -54,6 +54,9 @@ func TestScripts(t *testing.T) {
 				configDir = filepath.Join(home, "Library", "Application Support")
 			}
 			env.Setenv("CONFIG_DIR", configDir)
+			// A -race build waits a second at exit for late race reports;
+			// a race it found still fails the command with status 66.
+			env.Setenv("GORACE", "atexit_sleep_ms=0")
 			return nil
 		},
 		Cmds: map[string]func(*testscript.TestScript, bool, []string){

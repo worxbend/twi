@@ -72,12 +72,16 @@ func TestUsageAndCompletionNameEveryCommand(t *testing.T) {
 }
 
 // CLI-027: every help request exits 0 and writes its text to stdout alone,
-// so `twi consume --help | less` shows it.
+// so `twi consume --help | less` shows it. A completion shell or an account
+// verb, with its name, prints its command's help and runs nothing.
 func TestHelpWritesOnlyStdout(t *testing.T) {
 	t.Parallel()
 	commandLines := [][]string{
 		{"history", "status"}, {"history", "prune"}, {"history", "upgrade"}, {"history", "search"},
+		{"history", "sessions"}, {"history", "backup"},
 		{"config", "show"}, {"config", "path"}, {"profile", "list"}, {"profile", "show"}, {"profile", "set"},
+		{"completion", "bash"}, {"completion", "zsh"}, {"completion", "fish"},
+		{"account", "list"}, {"account", "show"}, {"account", "show", "alice"}, {"account", "remove"}, {"account", "remove", "alice"},
 	}
 	for _, name := range dispatchableCommands {
 		commandLines = append(commandLines, []string{name})

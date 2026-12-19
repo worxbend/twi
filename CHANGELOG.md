@@ -11,6 +11,24 @@ report their build revision and `development` unless an explicit version is supp
 
 ## [Unreleased]
 
+### Changed
+
+- **Exit statuses:** SIGHUP, which a closing terminal sends, now stops twi
+  the way SIGTERM does, and twi exits 129. Before, it killed twi outright:
+  `twi record` and `twi consume` stopped without closing what they had
+  open, and `twi chat` left a terminal that was still open on the alternate
+  screen and in raw mode. twi started with SIGHUP ignored, as `nohup` starts
+  it, keeps ignoring it. The example systemd unit
+  (`examples/operations/twi-record.service`) counts 129 as a clean stop
+  alongside 130 and 143, as systemd counted a death by SIGHUP before.
+- **Exit statuses:** every help request exits 0 with the help on stdout.
+  `--help` or `-h` after a completion shell (`twi completion bash --help`)
+  or an account verb (`twi account list --help`,
+  `twi account remove NAME --help`) used to exit 2 with the usage on stderr;
+  it now prints the help of `twi completion` or `twi account` and runs
+  nothing. Usage errors, such as a missing argument or an unknown flag,
+  still exit 2 with the error on stderr.
+
 ## [0.20.0] — 2026-12-19
 
 The first minor release since 0.19.0. Highlights: a redesigned terminal UI;

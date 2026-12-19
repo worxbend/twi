@@ -97,7 +97,12 @@ Exit codes (`internal/cli/exitcode.go`):
 | 6 | History, capture coverage or cursor failure |
 | 7 | Local input/output, checkpoint or storage failure |
 | 8 | Mixed send batch: at least one send succeeded and at least one failed, was unknown or was not processed |
-| 130 / 143 | SIGINT / SIGTERM |
+| 129 / 130 / 143 | SIGHUP / SIGINT / SIGTERM |
+
+SIGHUP, which a closing terminal sends, stops a command the way SIGTERM does:
+`twi chat` takes a terminal that is still open out of the alternate screen and
+raw mode before it exits. twi started with SIGHUP ignored, as `nohup` starts
+it, keeps ignoring it.
 
 Consumer broken pipes succeed; producer broken pipes stop sends and fail with 7
 because receipts cannot be reported reliably.
@@ -151,8 +156,12 @@ Interactive commands use the same codes:
   `version` and `completion` exit 7 when stdout or stderr cannot be written.
 
 Discover commands with `twi --help`, command `--help`, `twi version`, and
-`twi completion bash|zsh|fish`. Credentials use the existing private store or
-configuration/environment precedence. No data command opens browser login.
+`twi completion bash|zsh|fish`. Every help request (`twi --help`, `-h`,
+`twi help`, and `--help` or `-h` after any command or subcommand, a
+completion shell or an account verb included) prints on stdout and exits 0;
+a usage error exits 2 with its message on stderr. Credentials use the
+existing private store or configuration/environment precedence. No data
+command opens browser login.
 
 Reader capabilities differ:
 
@@ -183,8 +192,8 @@ a larger `--connect-timeout` because channel additions are paced.
 command help (`twi COMMAND --help` and `man twi` show the same text). The
 flags below carry the automation contract: their rules and the exit status,
 from the exit code table above, each one leads to. A mixed batch exits 8 and a
-signal 130 or 143 whatever the flag. ADR 0008 decides the history semantics
-behind `--until`, `--time-field` and `--after`
+signal 129, 130 or 143 whatever the flag. ADR 0008 decides the history
+semantics behind `--until`, `--time-field` and `--after`
 ([ADR 0008](adr/0008-local-history-coverage-cursors.md)).
 
 Shared by `produce`, `consume` and `record`:

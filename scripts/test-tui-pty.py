@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Exercise native terminal input and verify restoration on normal/signal exits.
 
+The exits are q, Ctrl+C, SIGTERM (143) and SIGHUP (129) sent while the
+terminal is still open.
+
 Usage: python3 scripts/test-tui-pty.py [/path/to/twi]
 
 Without a path, builds ./cmd/twi (run from the module root) and exercises
@@ -35,6 +38,9 @@ def run(binary, exit_mode, columns, rows):
                 os.dup2(slave, fd)
             os.close(master)
             os.close(slave)
+            # A harness started under nohup would pass SIGHUP on ignored, and
+            # twi keeps an inherited ignored SIGHUP ignored.
+            signal.signal(signal.SIGHUP, signal.SIG_DFL)
             environment = os.environ.copy()
             environment.update(TERM="xterm-256color", COLORTERM="truecolor",
                                XDG_CONFIG_HOME=isolated, XDG_CACHE_HOME=isolated)
@@ -82,7 +88,7 @@ def run(binary, exit_mode, columns, rows):
             elif exit_mode == "q":
                 os.write(master, b"q")
             else:
-                os.kill(pid, signal.SIGTERM)
+                os.kill(pid, getattr(signal, exit_mode))
             drain(0.8)
             deadline = time.monotonic()+5
             while True:
@@ -93,7 +99,7 @@ def run(binary, exit_mode, columns, rows):
                     raise AssertionError("TUI failed to exit")
                 drain(0.1)
             code = os.waitstatus_to_exitcode(status)
-            expected = 143 if exit_mode == "SIGTERM" else 0
+            expected = {"SIGHUP": 129, "SIGTERM": 143}.get(exit_mode, 0)
             assert code == expected, f"{exit_mode}: exit code {code}, want {expected}"
             for mode in (1049, 2004, 1004, 1002, 1006):
                 enabled = f"\x1b[?{mode}h".encode()
@@ -133,7 +139,7 @@ if __name__ == "__main__":
         temporary = built_binary()
         executable = temporary
     try:
-        for mode, width, height in (("q", 80, 24), ("ctrl+c", 32, 12), ("SIGTERM", 120, 30)):
+        for mode, width, height in (("q", 80, 24), ("ctrl+c", 32, 12), ("SIGTERM", 120, 30), ("SIGHUP", 80, 24)):
             run(executable, mode, width, height)
     finally:
         if temporary:

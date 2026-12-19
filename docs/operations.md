@@ -35,9 +35,10 @@ journalctl --user -u twi-record.service -f
 ```
 
 The unit uses a 0077 umask, 20-second SIGTERM grace period, and success statuses
-130/143 for deliberate signal shutdown. Network failures restart after 15 seconds,
-with a five-start limit per 300 seconds. Usage, authorization, and storage errors
-(2/3/7) stop automatic restart so an unresolved fault cannot loop indefinitely.
+129/130/143 for deliberate signal shutdown (SIGHUP, SIGINT, SIGTERM). Network
+failures restart after 15 seconds, with a five-start limit per 300 seconds.
+Usage, authorization, and storage errors (2/3/7) stop automatic restart so an
+unresolved fault cannot loop indefinitely.
 After resolving such a fault, run `systemctl --user reset-failed` and restart the
 unit explicitly. `systemctl --user stop twi-record.service` requests graceful
 flush; disable it with `systemctl --user disable twi-record.service`.

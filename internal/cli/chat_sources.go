@@ -64,8 +64,8 @@ func (l *chatSessionLog) fail(ctx context.Context, prefix string, err error) {
 }
 
 // shellFailed is fail for the error a chat shell run ended with, but prints
-// nothing once ctx is done: a signal stopped the shell and main exits 130 or
-// 143 for it.
+// nothing once ctx is done: a signal stopped the shell and main exits 129,
+// 130 or 143 for it.
 func (l *chatSessionLog) shellFailed(ctx context.Context, prefix string, err error) {
 	if ctx.Err() == nil {
 		l.fail(ctx, prefix, err)
