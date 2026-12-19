@@ -204,7 +204,7 @@ go install github.com/worxbend/twi/cmd/twi@latest
 ```
 
 A binary built this way reports its module version, but `twi version` shows
-the revision as `unknown` (for example `twi v0.20.0 (unknown)`), because a
+the revision as `unknown` (for example `twi v0.21.0 (unknown)`), because a
 module download carries no Git metadata.
 
 Pick the artifact that matches your OS and CPU. Release binaries come with

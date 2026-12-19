@@ -11,6 +11,17 @@ report their build revision and `development` unless an explicit version is supp
 
 ## [Unreleased]
 
+## [0.21.0] — 2026-12-19
+
+Highlights: opt-in automatic TUI history recording with bounded retention and
+runtime-joined IRC channel coverage; richer `twi history search` filtering and
+relevance ordering; ranked picker matching and grapheme-cluster composer cursor
+editing; clickable OSC 8 links, write-only OSC 52 clipboard copy, and opt-in
+terminal-escape desktop notifications; 75.8× faster group-committed
+`consume --cursor-file` replay on disk; SIGHUP exit 129 and consistent
+subcommand `--help` exit 0; deprecation warnings for lenient JSONL producer
+keys; and `zizmor` + Renovate maintenance automation.
+
 ### Added
 
 - **Ranked picker matching and composer cursor editing:** searchable pickers
@@ -1771,7 +1782,8 @@ Releases before `0.8.0` predate this changelog; see the
 [commit history](https://github.com/worxbend/twi/commits/main) and the
 [releases page](https://github.com/worxbend/twi/releases).
 
-[Unreleased]: https://github.com/worxbend/twi/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/worxbend/twi/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/worxbend/twi/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/worxbend/twi/compare/v0.19.0...v0.20.0
 [0.19.1]: https://github.com/worxbend/twi/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/worxbend/twi/compare/v0.18.0...v0.19.0
