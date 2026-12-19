@@ -8,6 +8,14 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+
+# Weekly and monthly schedules run different jobs, so each schedule gets its
+# own group and manual dispatches get their own run id. In-progress runs are
+# never cancelled so a scheduled failure report or manual run finishes cleanly.
+concurrency:
+  group: dependency-review-${{ github.event.schedule || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   dependency-review:
     if: github.event.schedule != '41 7 1 * *'
@@ -124,7 +132,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      issues: write
+      issues: write # open or update the scheduled-failure issue
     steps:
       - name: Open or update the failure issue
         env:

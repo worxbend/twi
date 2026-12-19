@@ -82,10 +82,10 @@ jobs:
     # OIDC); only this job attests, so only this job holds them. actions:
     # read lists the tagged commit's CI runs.
     permissions:
-      actions: read
-      contents: write
-      id-token: write
-      attestations: write
+      actions: read # list ci.yml runs for the tagged commit
+      contents: write # create the draft release, upload assets, and publish it
+      id-token: write # sign Sigstore OIDC build provenance
+      attestations: write # store build provenance attestations
 
     steps:
       # The tag push itself does not run CI; the commit's push to main (or a

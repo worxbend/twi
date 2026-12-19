@@ -98,6 +98,27 @@ also raised `golang.org/x/sys` to v0.51.0 and `golang.org/x/sync` to v0.25.0.
 The decision itself is unchanged; the 2026-11-28 update above is retained as
 history.
 
+### 2026-12-19 update: exact-pinned non-Go CI tools
+
+Go module `tool` directives in `go.mod` cover Go tools (`govulncheck`,
+`staticcheck`, `deadcode`), but CI checks that are not Go modules — starting
+with `zizmor` for GitHub Actions workflow auditing — cannot be declared in
+`go.mod`. Such non-Go CI tools are pinned in `.github/workflows/` by pinning
+both:
+
+- the invoking GitHub Action to a full 40-character commit SHA with its
+  `# vX.Y.Z` release tag comment (verified by `scripts/verify-action-pins.py`,
+  for example
+  `zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2`),
+  and
+- the tool version itself to an exact release (`version: 1.33.1`, backed by
+  the action's hash-verified wheel lockfile) rather than a floating alias such
+  as `latest`.
+
+Local runs use the same exact version (for example,
+`uvx zizmor==1.33.1 --persona auditor --strict-collection .`). Updates follow
+the same deliberate review as action and toolchain bumps.
+
 - Run `go version` before implementation work that depends on the toolchain.
 - Run `go mod tidy` after dependency or tool changes.
 - Run `scripts/check.sh all`. Its stages are the CI jobs: `lint` (formatting,

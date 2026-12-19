@@ -65,6 +65,16 @@ jobs:
         run: scripts/check.sh lint
 
       # The steps below run even after a failure, so the job reports each.
+      # Plain output avoids security-events: write so lint stays read-only.
+      - name: Audit workflows with zizmor
+        if: ${{ !cancelled() }}
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          version: 1.33.1
+          persona: auditor
+          strict-collection: true
+          advanced-security: false
+
       # Lint checks the pins' form; a pull request that changes a workflow
       # also checks each pinned tag upstream, as the weekly review does.
       - name: Verify action pins against their upstream tags

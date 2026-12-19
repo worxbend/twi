@@ -8,10 +8,10 @@ usage() {
 Usage: scripts/check.sh STAGE...
 
 Stages:
-  lint     toolchain, SQLite driver, action-pin, workflow-permission and site
-           checks; go mod tidy, gofmt -s and go fix must change nothing; vet
-           (also for GOOS=windows), staticcheck, its U1000 run without tests,
-           deadcode, and whitespace errors in uncommitted changes
+  lint     toolchain, SQLite driver, action-pin and site checks; go mod tidy,
+           gofmt -s and go fix must change nothing; vet (also for GOOS=windows),
+           staticcheck, its U1000 run without tests, deadcode, and whitespace
+           errors in uncommitted changes
   test     unit tests in random order
   race     tests under the race detector
   vuln     govulncheck
@@ -111,7 +111,6 @@ stage_lint() {
 	scripts/check-toolchain.sh
 	scripts/check-sqlite-libc.sh
 	python3 scripts/verify-action-pins.py
-	python3 scripts/check-workflow-permissions.py
 	python3 scripts/check-site.py site/index.html
 	node scripts/walkthrough_pressed_test.js
 	go mod tidy -diff

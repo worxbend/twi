@@ -25,6 +25,12 @@ on:
 permissions:
   contents: read
 
+# One run per ref at a time. In-progress runs are never cancelled so a manual
+# publish is not interrupted mid-upload.
+concurrency:
+  group: snap-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     name: Build and publish snap

@@ -1,0 +1,30 @@
+# zizmor configuration for GitHub Actions workflow audits.
+# Run locally with the exact CI version:
+#   uvx zizmor==1.33.1 --persona auditor --strict-collection .
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        # Require full commit-SHA pins on every action reference, matching
+        # scripts/verify-action-pins.py and docs/release.md.
+        "*": hash-pin
+
+  anonymous-definition:
+    ignore:
+      # ci.yml job ids (lint, test, race, vuln, package) are the required
+      # status-check names and deliberately omit `name:` so check names stay
+      # stable; every workflow still declares a top-level `name:`.
+      - ci.yml
+      # dependency-review.yml job ids are already the display names; the
+      # workflow declares a top-level `name:`.
+      - dependency-review.yml
+
+  secrets-outside-env:
+    config:
+      allow:
+        # Repository-level Snap Store credential used only in snap.yml on
+        # manual workflow_dispatch with inputs.publish != 'none' (and stable
+        # restricted to release tags). No dedicated GitHub Actions environment
+        # is configured while Snap Store registration and classic-confinement
+        # review remain pending (docs/release.md).
+        - SNAPCRAFT_STORE_CREDENTIALS

@@ -61,7 +61,7 @@ scripts/check.sh all
 
 | Stage | What it runs |
 | --- | --- |
-| `lint` | Repository checks: the toolchain pin (`scripts/check-toolchain.sh`), the SQLite driver pins (`scripts/check-sqlite-libc.sh`, see [Updating dependencies](#updating-dependencies)), the action pins (`scripts/verify-action-pins.py`), the workflow permissions (`scripts/check-workflow-permissions.py`), the site references, Markdown links and anchors, and the docs index, which must link every `docs/*.md` page (`scripts/check-site.py`) and the walkthrough controls (`scripts/walkthrough_pressed_test.js`, which needs Node.js). Go checks: `go mod tidy`, `gofmt -s` (over the Go files git tracks or would add, so ignored caches such as `.gomodcache/` stay out) and `go fix` change nothing; `go vet` for the host and for `GOOS=windows`; staticcheck, then a `U1000`-only run without tests; deadcode reports nothing. Uncommitted changes pass `git diff --check`. |
+| `lint` | Repository checks: the toolchain pin (`scripts/check-toolchain.sh`), the SQLite driver pins (`scripts/check-sqlite-libc.sh`, see [Updating dependencies](#updating-dependencies)), the action pins (`scripts/verify-action-pins.py`), the site references, Markdown links and anchors, and the docs index, which must link every `docs/*.md` page (`scripts/check-site.py`) and the walkthrough controls (`scripts/walkthrough_pressed_test.js`, which needs Node.js). Go checks: `go mod tidy`, `gofmt -s` (over the Go files git tracks or would add, so ignored caches such as `.gomodcache/` stay out) and `go fix` change nothing; `go vet` for the host and for `GOOS=windows`; staticcheck, then a `U1000`-only run without tests; deadcode reports nothing. Uncommitted changes pass `git diff --check`. |
 | `test` | `go test -count=1 -shuffle=on ./...` |
 | `race` | `go test -count=1 -race ./...` |
 | `vuln` | govulncheck over `./...` |
@@ -98,7 +98,15 @@ runs on `main` and manual dispatches never wait for or cancel one another, so
 every pushed commit gets its own results. The gate is five parallel jobs, one
 per stage: `lint`, `test`, `race`, `vuln` and `package`, so a failing
 vulnerability scan does not hide the test results.
-Their job ids are the check names; keep them stable. `lint` also runs
+Their job ids are the check names; keep them stable. `lint` also audits
+`.github/workflows` with `zizmor` (`zizmorcore/zizmor-action`, SHA-pinned and
+locked to exact `version: 1.33.1`, using `--persona auditor`,
+`--strict-collection`, and `advanced-security: false` for plain console output
+so `lint` stays read-only without `security-events: write`). `.github/zizmor.yml`
+enforces the hash-pinning policy (`"*": hash-pin`) and records each accepted
+suppression with its rationale. Run the same check locally with
+`uvx zizmor==1.33.1 --persona auditor --strict-collection .` (or pass
+`--offline` without a GitHub token). `lint` also runs
 `git diff --check` over the pull request against its base, or over the pushed
 commits; `git diff --check origin/main...HEAD` does the same for a local
 branch. On a pull request that changes `.github/workflows`, `lint` also checks
@@ -189,7 +197,7 @@ In restricted environments where the default module cache is read-only, use writ
 - Add dependencies with `go get <module>@latest`.
 - Review selected versions and transitive impact.
 - Keep `go.mod` and `go.sum` machine-managed through `go get`, `go mod tidy`, and `go mod edit`.
-- Use Go 1.24+ `tool` directives for project tools instead of unmanaged global binaries.
+- Use Go 1.24+ `tool` directives for Go project tools instead of unmanaged global binaries; non-Go CI tools such as `zizmor` are exact-pinned by action commit SHA and tool version in `.github/workflows/` ([ADR 0006](adr/0006-pin-latest-stable-go-toolchain-and-module-tools.md)).
 
 Planned primary dependencies:
 

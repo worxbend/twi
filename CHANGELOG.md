@@ -101,6 +101,25 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Changed
 
+- **CI:** the `lint` job in `.github/workflows/ci.yml` now audits GitHub
+  Actions workflows with `zizmor` (`--persona auditor`, `--strict-collection`,
+  and `advanced-security: false` for plain output so `lint` keeps minimal
+  read-only permissions) via the SHA-pinned `zizmorcore/zizmor-action`
+  (`v0.9.2`, exact `zizmor` `1.33.1`), configured by `.github/zizmor.yml` with
+  an explicit `"*": hash-pin` policy and documented suppressions
+  (`anonymous-definition` for `ci.yml` and `dependency-review.yml` job ids;
+  `secrets-outside-env` for `SNAPCRAFT_STORE_CREDENTIALS` in `snap.yml`).
+  Added explicit `concurrency` blocks (`cancel-in-progress: false`) to
+  `.github/workflows/dependency-review.yml` and `.github/workflows/snap.yml`,
+  and inline explanatory comments on non-default job permissions in
+  `dependency-review.yml`, `pages.yml`, and `release.yml`. Removed
+  `scripts/check-workflow-permissions.py` and its `scripts/check.sh` step now
+  that `zizmor`'s `excessive-permissions` and `cache-poisoning` audits cover
+  missing top-level `permissions`, top-level write grants, and release
+  `actions/setup-go` cache restoration. Recorded the exact-pinned non-Go CI
+  tool policy in
+  [ADR 0006](docs/adr/0006-pin-latest-stable-go-toolchain-and-module-tools.md)
+  and documented local runs in [development](docs/development.md#ci-jobs).
 - **History search:** removed the four unused flags that `twi history search`
   previously inherited from the live data commands without honouring
   (`--account`, `--config`, `--connect-timeout`, and `--quiet`/`-q`). Passing
