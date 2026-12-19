@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
+	"strings"
 
 	"github.com/worxbend/twi/internal/auth"
 	"github.com/worxbend/twi/internal/cli/parse"
@@ -18,9 +18,10 @@ func (h Hooks) Accounts(ctx context.Context, in Invocation) exitCode {
 		fmt.Fprintln(stderr, parse.RedactErrorText(err.Error()))
 		return exitLocalIO
 	}
-	// --help or -h after account, or anywhere after its verb, asks for this
-	// help, so `account remove NAME --help` removes nothing.
-	if len(args) > 0 && (parse.IsHelp(args[0]) || (slices.Contains(accountVerbs, args[0]) && slices.ContainsFunc(args[1:], parse.IsHelp))) {
+	// --help or -h after account, or after a verb whose remaining arguments
+	// fit its arity, asks for this help, so `account remove NAME --help`
+	// removes nothing.
+	if isAccountHelp(args) {
 		fmt.Fprintln(stdout, "Usage: twi account list | show NAME | remove NAME\nSave credentials with: twi login --account NAME\nremove NAME is twi logout --account NAME: it revokes the token at Twitch, then deletes it")
 		return exitOK
 	}
@@ -69,8 +70,39 @@ func (h Hooks) Accounts(ctx context.Context, in Invocation) exitCode {
 	return exitOK
 }
 
-// accountVerbs are the account subcommands.
-var accountVerbs = []string{"list", "show", "remove"}
+func isAccountHelp(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	if parse.IsHelp(args[0]) {
+		return true
+	}
+	maxPositional := 0
+	switch args[0] {
+	case "list":
+		maxPositional = 0
+	case "show", "remove":
+		maxPositional = 1
+	default:
+		return false
+	}
+	hasHelp := false
+	positional := 0
+	for _, arg := range args[1:] {
+		if parse.IsHelp(arg) {
+			hasHelp = true
+			continue
+		}
+		if strings.HasPrefix(arg, "-") {
+			return false
+		}
+		positional++
+		if positional > maxPositional {
+			return false
+		}
+	}
+	return hasHelp
+}
 
 // accountView is the JSON object twi account show prints: the account's
 // identity and granted scopes, never a token. Its keys are published output,

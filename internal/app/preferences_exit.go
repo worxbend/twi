@@ -9,7 +9,7 @@ import (
 )
 
 // savePreferencesOnExit flushes the final shell's preferences within
-// terminal.saveWait even when ctx was already cancelled by SIGINT/SIGTERM.
+// terminal.saveWait even when ctx was already cancelled by SIGHUP, SIGINT or SIGTERM.
 func savePreferencesOnExit(ctx context.Context, final shellModel, terminal shellTerminal) {
 	base := context.WithoutCancel(ctx)
 	wait, cancel := context.WithTimeout(base, terminal.saveWait)

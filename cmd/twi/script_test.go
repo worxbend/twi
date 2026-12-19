@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,7 +57,8 @@ func TestScripts(t *testing.T) {
 			env.Setenv("CONFIG_DIR", configDir)
 			// A -race build waits a second at exit for late race reports;
 			// a race it found still fails the command with status 66.
-			env.Setenv("GORACE", "atexit_sleep_ms=0")
+			// Prepend so caller-supplied GORACE options still win.
+			env.Setenv("GORACE", strings.TrimSpace("atexit_sleep_ms=0 "+env.Getenv("GORACE")))
 			return nil
 		},
 		Cmds: map[string]func(*testscript.TestScript, bool, []string){

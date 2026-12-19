@@ -133,6 +133,15 @@ stderr '^Usage: twi completion '
 exits 2 twi completion bash zsh
 stderr '^Usage: twi completion '
 ! stdout .
+exits 2 twi completion bogus --help
+stderr '^Usage: twi completion '
+! stdout .
+exits 2 twi completion --help bogus
+stderr '^Usage: twi completion '
+! stdout .
+exits 2 twi completion bash zsh --help
+stderr '^Usage: twi completion '
+! stdout .
 exits 2 twi account
 stderr '^Usage: twi account '
 ! stdout .
@@ -140,6 +149,18 @@ exits 2 twi account show
 stderr '^Usage: twi account '
 ! stdout .
 exits 2 twi account list extra
+stderr '^Usage: twi account '
+! stdout .
+exits 2 twi account list extra --help
+stderr '^Usage: twi account '
+! stdout .
+exits 2 twi account show alice extra --help
+stderr '^Usage: twi account '
+! stdout .
+exits 2 twi account remove alice extra --help
+stderr '^Usage: twi account '
+! stdout .
+exits 2 twi account show --no-such-flag --help
 stderr '^Usage: twi account '
 ! stdout .
 exits 2 twi account bogus --help
