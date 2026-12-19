@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -30,7 +31,7 @@ func progressBar(m shellModel, width int, fraction float64, background string, p
 	}
 	tokens := tokens(m)
 	fraction = widget.ClampFraction(fraction)
-	colors := theme.SeamlessGradient(tokens.Accent, gradientEndColor(m), width*2)
+	colors := theme.SeamlessGradient(tokens.Accent, chrome.GradientEndFor(m.theme.Palette), width*2)
 	if len(colors) == 0 {
 		colors = []string{tokens.Accent}
 	}

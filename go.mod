@@ -24,6 +24,7 @@ require (
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	modernc.org/sqlite v1.64.0
+	mvdan.cc/xurls/v2 v2.7.0
 )
 
 require (

@@ -1,7 +1,5 @@
 package app
 
-import "github.com/worxbend/twi/internal/app/chrome"
-
 // gradientFrame is the shared clock's gradient step: lastFrameAt divided
 // by the gradient period, or 0 with motion off or before the first tick.
 // chrome.GradientText takes it as a phase directly, as the colour index it
@@ -22,8 +20,4 @@ func gradientPhase(m shellModel, width int) int {
 		return 0
 	}
 	return ((gradientFrame(m) % width) + width) % width
-}
-
-func gradientEndColor(m shellModel) string {
-	return chrome.GradientEndFor(m.theme.Palette)
 }

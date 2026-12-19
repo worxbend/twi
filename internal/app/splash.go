@@ -44,7 +44,7 @@ func splashViewAt(m shellModel, now time.Time) string {
 	for row, line := range logo {
 		centered := widget.CenteredFittedLine(line, contentWidth)
 		logoLines = append(logoLines, chrome.GradientText(centered, chrome.Gradient{
-			Start: m.theme.Accent, End: gradientEndColor(m), Background: canvas,
+			Start: m.theme.Accent, End: chrome.GradientEndFor(m.theme.Palette), Background: canvas,
 			Phase: phase + row*2, Bold: true,
 		}))
 	}

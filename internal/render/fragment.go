@@ -44,6 +44,7 @@ type Fragment struct {
 	Text       string
 	Style      FragmentStyle
 	Ref        twitch.AssetRef
+	Link       string
 	WidthCells int
 }
 
@@ -83,7 +84,8 @@ func (f Fragment) MergesWith(other Fragment) bool {
 	}
 	return f.Kind == other.Kind &&
 		f.Style == other.Style &&
-		f.Ref == other.Ref
+		f.Ref == other.Ref &&
+		f.Link == other.Link
 }
 
 // Row is a width-bounded collection of render fragments.
@@ -173,6 +175,9 @@ func rowTextBytes(fragments []Fragment, perFragment int) int {
 	n := 0
 	for _, fragment := range fragments {
 		n += max(len(fragment.Text), fragment.WidthCells) + perFragment
+		if perFragment > 0 && fragment.Link != "" {
+			n += len(fragment.Link) + osc8Overhead
+		}
 	}
 	return n
 }
@@ -188,8 +193,10 @@ func fragmentWithDefaultBackground(fragment Fragment, background string) Fragmen
 }
 
 // renderFragment turns one fragment into the escape-sequence-wrapped string a
-// terminal draws, applying its colors and text attributes.
+// terminal draws, applying its colors, text attributes, and optional OSC 8
+// hyperlink.
 func renderFragment(fragment Fragment) string {
+	text := fragmentFallbackText(fragment)
 	style := lipgloss.NewStyle()
 	if fragment.Style.Foreground != "" {
 		style = style.Foreground(lipgloss.Color(fragment.Style.Foreground))
@@ -206,7 +213,15 @@ func renderFragment(fragment Fragment) string {
 	if fragment.Style.Strikethrough {
 		style = style.Strikethrough(true)
 	}
-	return style.Render(fragmentFallbackText(fragment))
+	styled := style.Render(text)
+	if fragment.Link == "" || text == "" {
+		return styled
+	}
+	link := sanitizeHyperlinkURL(fragment.Link)
+	if link == "" {
+		return styled
+	}
+	return osc8OpenPrefix + link + osc8ST + styled + osc8Close
 }
 
 // fragmentFallbackText is the single funnel every visible fragment passes

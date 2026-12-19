@@ -147,7 +147,7 @@ func TestEverySettingReadsItsEnvironmentVariable(t *testing.T) {
 // sampleValueFor returns a non-default value suitable for the setting's type.
 func sampleValueFor(key string) string {
 	switch key {
-	case "enable_mouse", "highlight_emotes", "full_username", "record_history", "debug_logging":
+	case "enable_mouse", "highlight_emotes", "full_username", "hyperlinks", "record_history", "debug_logging":
 		return "true"
 	case "sidebar_width", "activity_width", "scrollback_limit":
 		return "37"

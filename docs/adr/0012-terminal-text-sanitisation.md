@@ -244,3 +244,33 @@ subject to four rules:
   shows a short status notice confirming the copy request was sent rather
   than claiming OS clipboard delivery. Bulk or file export remains outside
   this sign-off.
+
+## Amendment 2026-12-19: clickable links (OSC 8)
+
+**OSC 8 hyperlinks follow strict scheme, framing, and sanitisation rules.**
+`internal/render` wraps matched `http://` and `https://` URLs in OSC 8
+hyperlinks (`ESC ]8;;URL ST ... ESC ]8;; ST`, using `ESC \` as ST) when
+hyperlinks are enabled (default on; disabled via `hyperlinks = false` or
+`TWI_HYPERLINKS=false`), subject to four rules:
+
+- **Strict scheme allow-list:** URL detection uses
+  `mvdan.cc/xurls/v2`'s `StrictMatchingScheme` anchored to `http://` and
+  `https://`, followed by `net/url.Parse` requiring an `http`/`https` scheme
+  and a non-empty host. Other schemes (`javascript:`, `file:`, `ftp:`,
+  `data:`, `mailto:`) and bare hostnames never emit OSC 8, and deleted
+  messages never emit OSC 8.
+- **Sanitised and redacted escape payload:** every OSC 8 URI target passes
+  through `internal/secret.Redactor.RedactDisplay` (which applies
+  `textsafe.Display` first to strip C0/C1 controls including ESC/BEL/ST, DEL,
+  invalid UTF-8 bytes, bidi controls, and U+2028/U+2029, then redacts
+  embedded userinfo and credential-shaped query parameters) and rejects
+  whitespace or invalid UTF-8. Sanitisation runs both when building link
+  fragments and as defence in depth at emit time in `writeFragment` and
+  `renderFragment`. Shown text is left unchanged.
+- **Per-line termination:** wrapping splits a long URL across rows by giving
+  each row its own link fragment carrying the full target URL. Each row opens
+  and closes its own OSC 8 sequence, so a hyperlink never spans a line break
+  unterminated or bleeds into continuation indent padding.
+- **Opt-out switch:** `hyperlinks` (env `TWI_HYPERLINKS`, default `true`)
+  turns OSC 8 emission off for terminals or session recorders that mishandle
+  hyperlinks.

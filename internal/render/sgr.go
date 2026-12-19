@@ -18,15 +18,28 @@ func writeFragment(b *strings.Builder, fragment Fragment) {
 	text := fragmentFallbackText(fragment)
 	var buf [48]byte
 	sgr, ok := appendSGR(buf[:0], fragment.Style)
-	switch {
-	case !ok || strings.ContainsAny(text, "\n\r\t"):
+	if !ok || strings.ContainsAny(text, "\n\r\t") {
 		b.WriteString(renderFragment(fragment))
-	case len(sgr) == 0:
+		return
+	}
+	link := ""
+	if fragment.Link != "" && text != "" {
+		link = sanitizeHyperlinkURL(fragment.Link)
+	}
+	if link != "" {
+		b.WriteString(osc8OpenPrefix)
+		b.WriteString(link)
+		b.WriteString(osc8ST)
+	}
+	if len(sgr) == 0 {
 		b.WriteString(text)
-	default:
+	} else {
 		b.Write(sgr)
 		b.WriteString(text)
 		b.WriteString(ansi.ResetStyle)
+	}
+	if link != "" {
+		b.WriteString(osc8Close)
 	}
 }
 

@@ -121,6 +121,9 @@ type UIPreferences struct {
 	HighlightEmotes bool
 	// FullUsername appends the login when it differs from the display name.
 	FullUsername bool
+	// Hyperlinks wraps matched http/https URLs in OSC 8 terminal hyperlinks.
+	// Defaults on; disable for terminals or recorders that mishandle OSC 8.
+	Hyperlinks bool
 	// SidebarWidth and ActivityWidth override the responsive default width
 	// of the channel sidebar and the activity column, in terminal cells.
 	// Zero means "size automatically from the terminal width", which is the

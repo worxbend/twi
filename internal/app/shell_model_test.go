@@ -27,6 +27,7 @@ func TestLiveModelReadsEveryFeatureSetting(t *testing.T) {
 	cfg.UI.BadgeMode = "text"
 	cfg.UI.HighlightEmotes = false
 	cfg.UI.FullUsername = true
+	cfg.UI.Hyperlinks = false
 	cfg.UI.EnableMouse = false
 	cfg.UI.AvatarMode = "off"
 	cfg.UI.AnimationMode = "off"
@@ -45,6 +46,7 @@ func TestLiveModelReadsEveryFeatureSetting(t *testing.T) {
 		{"BadgeMode", live.display.badgeMode, display.NormalizeBadgeMode("text")},
 		{"HighlightEmotes", live.display.highlightEmotes, false},
 		{"FullUsername", live.display.fullUsername, true},
+		{"Hyperlinks", renderOptions(live, 60).DisableHyperlinks, true},
 		{"EnableMouse", live.mouseEnabled, false},
 		{"AvatarMode", live.showAvatars, false},
 		{"ScrollbackLimit", live.channels.scrollbackLimit, 321},
@@ -67,6 +69,7 @@ func TestUIPreferencesFieldsAreAllCovered(t *testing.T) {
 		"BadgeMode":       true,
 		"HighlightEmotes": true,
 		"FullUsername":    true,
+		"Hyperlinks":      true,
 		"EnableMouse":     true,
 		"AvatarMode":      true,
 		"SidebarWidth":    true,
@@ -98,6 +101,7 @@ func TestMockAndLiveModelsAgreeOnConfigDerivedState(t *testing.T) {
 	cfg.UI.BadgeMode = "off"
 	cfg.UI.HighlightEmotes = false
 	cfg.UI.FullUsername = true
+	cfg.UI.Hyperlinks = false
 	cfg.UI.AnimationMode = "off"
 
 	mock := newMockModelWithClock("example", cfg.Shell(), nil)
@@ -114,6 +118,9 @@ func TestMockAndLiveModelsAgreeOnConfigDerivedState(t *testing.T) {
 	}
 	if mock.display.fullUsername != live.display.fullUsername {
 		t.Errorf("fullUsername: mock %v, live %v", mock.display.fullUsername, live.display.fullUsername)
+	}
+	if renderOptions(mock, 60).DisableHyperlinks != renderOptions(live, 60).DisableHyperlinks {
+		t.Errorf("DisableHyperlinks: mock %v, live %v", renderOptions(mock, 60).DisableHyperlinks, renderOptions(live, 60).DisableHyperlinks)
 	}
 	if mock.activity.MembershipBurstIndex != live.activity.MembershipBurstIndex {
 		t.Errorf("membershipBurstIndex: mock %d, live %d; want matching initial burst index",

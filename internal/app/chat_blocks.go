@@ -162,6 +162,7 @@ func renderOptions(m shellModel, width int) render.Options {
 	opts.Badges = m.display.badgeMode
 	opts.HighlightEmotes = m.display.highlightEmotes
 	opts.FullUsername = m.display.fullUsername
+	opts.DisableHyperlinks = !m.settings.prefs.Hyperlinks
 	opts.Emotes = m.emotes.emoteNames[twitch.ChannelKey(activeChannelName(m))]
 	return opts
 }

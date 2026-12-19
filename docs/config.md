@@ -63,7 +63,7 @@ It then writes every non-secret persisted setting of the effective config,
 environment overrides included, as `twi login --write-default-config` does:
 the keys above plus `twitch_redirect_url`, `theme_name` and the custom theme
 colors, `stream_status_mode`, `emote_autocomplete_mode`, `message_layout`,
-`badge_mode`, `highlight_emotes`, and `full_username`. A value that came from
+`badge_mode`, `highlight_emotes`, `full_username`, and `hyperlinks`. A value that came from
 an environment variable is written to `config.toml` too. Setup does not write
 the pane widths, `scrollback_limit`, the history recording settings
 (`record_history`, `history_path`), or the debug settings; lines for them
@@ -170,6 +170,7 @@ Supported variables:
 | `TWI_BADGE_MODE` | No | Badge rendering beside usernames: `glyph` (single-cell icons), `text` (`[mod]` labels), or `off`. Defaults to `glyph`. |
 | `TWI_HIGHLIGHT_EMOTES` | No | Draw emotes on a tinted chip background. Emoji never get a chip. Defaults to `true`. |
 | `TWI_FULL_USERNAME` | No | Append the login when it differs from the display name (`アリス (alice_l)`). Defaults to `false`. |
+| `TWI_HYPERLINKS` | No | Wrap matched `http`/`https` URLs in OSC 8 clickable hyperlinks (config key `hyperlinks`). Defaults to `true`. Set `false` for terminals or session recorders that mishandle OSC 8. |
 | `TWI_SIDEBAR_WIDTH` | No | Channel sidebar width in columns. `0` (default) sizes it from the terminal width. Clamped to 12-40, and further reduced if the terminal cannot spare it. |
 | `TWI_ACTIVITY_WIDTH` | No | Activity column width in columns. `0` (default) sizes it from the terminal width. Clamped to 16-60, and further reduced if the terminal cannot spare it. |
 | `TWI_SCROLLBACK_LIMIT` | No | Messages retained per channel. Older messages are dropped once the limit is passed. Defaults to `2000`; `0` keeps everything, at the cost of a repaint that slows down as the buffer grows. |
@@ -302,6 +303,7 @@ message_layout = "inline"
 badge_mode = "glyph"
 highlight_emotes = true
 full_username = false
+hyperlinks = true
 sidebar_width = 0
 activity_width = 0
 scrollback_limit = 2000

@@ -99,6 +99,7 @@ func Default() Config {
 			BadgeMode:             display.DefaultBadgeMode,
 			HighlightEmotes:       true,
 			FullUsername:          false,
+			Hyperlinks:            true,
 		},
 	}
 }

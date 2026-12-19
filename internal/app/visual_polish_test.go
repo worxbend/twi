@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/render"
@@ -29,7 +30,7 @@ func TestGradientEndpointStaysDistinctForColorPresets(t *testing.T) {
 		}
 		model := newTestShellModel()
 		setTheme(&model, palette)
-		if strings.EqualFold(model.theme.Accent, gradientEndColor(model)) {
+		if strings.EqualFold(model.theme.Accent, chrome.GradientEndFor(model.theme.Palette)) {
 			t.Fatalf("%s gradient endpoint = accent %q, want a distinct theme color", name, model.theme.Accent)
 		}
 	}
@@ -40,8 +41,8 @@ func TestGradientEndpointStaysDistinctForColorPresets(t *testing.T) {
 	}
 	model := newTestShellModel()
 	setTheme(&model, mono)
-	if !strings.EqualFold(model.theme.Accent, gradientEndColor(model)) {
-		t.Fatalf("mono gradient endpoint = %q, want solid accent %q", gradientEndColor(model), model.theme.Accent)
+	if !strings.EqualFold(model.theme.Accent, chrome.GradientEndFor(model.theme.Palette)) {
+		t.Fatalf("mono gradient endpoint = %q, want solid accent %q", chrome.GradientEndFor(model.theme.Palette), model.theme.Accent)
 	}
 }
 

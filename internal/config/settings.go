@@ -107,6 +107,7 @@ var settings = []setting{
 		choices{allowed: fixedChoices(display.BadgeModes)}, uiPreference()),
 	boolSetting("highlight_emotes", func(c *Config) *bool { return &c.UI.HighlightEmotes }, persisted(), uiPreference()),
 	boolSetting("full_username", func(c *Config) *bool { return &c.UI.FullUsername }, persisted(), uiPreference()),
+	boolSetting("hyperlinks", func(c *Config) *bool { return &c.UI.Hyperlinks }, persisted(), uiPreference()),
 	intSetting("sidebar_width", func(c *Config) *int { return &c.UI.SidebarWidth }, asWritten),
 	intSetting("activity_width", func(c *Config) *int { return &c.UI.ActivityWidth }, asWritten),
 	intSetting("scrollback_limit", func(c *Config) *int { return &c.Chat.ScrollbackLimit }, scrollbackOrDefault),

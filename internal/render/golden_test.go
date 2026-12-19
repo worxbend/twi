@@ -182,8 +182,8 @@ func writeGoldenRows(out *strings.Builder, rows []Row) {
 	for i, row := range rows {
 		fmt.Fprintf(out, "row %d %q\n", i, row.Plain())
 		for _, fragment := range row.Fragments {
-			fmt.Fprintf(out, "  %s %q w=%d%s%s\n", fragment.Kind, fragment.Text, fragment.WidthCells,
-				goldenStyle(fragment.Style), goldenRef(fragment.Ref))
+			fmt.Fprintf(out, "  %s %q w=%d%s%s%s\n", fragment.Kind, fragment.Text, fragment.WidthCells,
+				goldenStyle(fragment.Style), goldenRef(fragment.Ref), goldenLink(fragment.Link))
 		}
 	}
 }
@@ -213,6 +213,13 @@ func goldenRef(ref twitch.AssetRef) string {
 		return ""
 	}
 	return fmt.Sprintf(" ref=%s:%s:%s", ref.Kind, ref.ID, ref.URL)
+}
+
+func goldenLink(link string) string {
+	if link == "" {
+		return ""
+	}
+	return fmt.Sprintf(" link=%q", link)
 }
 
 // TestMain pins time.Local to UTC for every test, because timestampText

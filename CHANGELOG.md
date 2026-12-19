@@ -13,6 +13,19 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Added
 
+- **Clickable links (OSC 8):** strict `http://` and `https://` URLs in chat
+  messages are wrapped in OSC 8 terminal hyperlinks
+  (`ESC ]8;;URL ST ... ESC ]8;; ST`) using `mvdan.cc/xurls/v2`, while other
+  schemes (`javascript:`, `file:`, `ftp:`, `data:`, `mailto:`), bare
+  hostnames, and deleted messages are never linked. A wrapped URL closes and
+  reopens its OSC 8 span on every wrapped row (outside continuation indent
+  padding) so a hyperlink never spans a line break unterminated; every URI
+  target is sanitised and secret-redacted before emission while the shown
+  text stays unchanged. Disable OSC 8 output with `hyperlinks = false` (env
+  `TWI_HYPERLINKS=false`, default `true`) for terminals or recorders that
+  mishandle hyperlinks ([config](docs/config.md),
+  [ADR 0011](docs/adr/0011-bounded-contexts-and-layering.md),
+  [ADR 0012](docs/adr/0012-terminal-text-sanitisation.md)).
 - **Clipboard copy (OSC 52, write-only):** copy the selected message's text
   (`y`), author login (`Y`), or first `http`/`https` link (`u`) from chat or
   the inspect panel (`K` / `space i`, whose help bar now advertises the copy

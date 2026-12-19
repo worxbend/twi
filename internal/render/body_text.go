@@ -21,9 +21,25 @@ func splitSegmented(text string, cells []clusterCell, opts Options) []segmented 
 	}
 
 	s := bodySplitter{text: text, cells: cells, opts: opts}
+	var links []linkSpan
+	if !opts.DisableHyperlinks {
+		links = findHyperlinks(text)
+	}
+	linkIdx := 0
 	prevPart := false
 	for i := 0; i < len(cells); {
 		cell := cells[i]
+		for linkIdx < len(links) && links[linkIdx].end <= int(cell.offset) {
+			linkIdx++
+		}
+		if linkIdx < len(links) && int(cell.offset) == links[linkIdx].start {
+			if stop := linkCellsEnd(cells, i, links[linkIdx].end); stop > i {
+				s.cut(i, stop, linkFragment(text[links[linkIdx].start:links[linkIdx].end], links[linkIdx].url, opts))
+				prevPart, i = true, stop
+				linkIdx++
+				continue
+			}
+		}
 		cluster := cell.cluster(text)
 		// A mention starts at a word boundary: "@" directly after a login
 		// character is part of something else, like an email address.
@@ -46,6 +62,19 @@ func splitSegmented(text string, cells []clusterCell, opts Options) []segmented 
 		i++
 	}
 	return s.finish()
+}
+
+// linkCellsEnd returns the cluster index after the span ending at byte offset
+// endByte, or from when endByte does not align with a grapheme cluster end.
+func linkCellsEnd(cells []clusterCell, from, endByte int) int {
+	stop := from
+	for stop < len(cells) && int(cells[stop].offset) < endByte {
+		stop++
+	}
+	if stop > from && cells[stop-1].end() == endByte {
+		return stop
+	}
+	return from
 }
 
 // bodySplitter is splitSegmented's work in progress: the pieces cut so far

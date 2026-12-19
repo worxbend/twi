@@ -32,6 +32,10 @@ type Settings struct {
 	// Emoji never get a chip: a pictograph on a wash reads as a blank box
 	// where the font has no glyph for it.
 	HighlightEmotes bool
+	// DisableHyperlinks turns off OSC 8 hyperlink wrapping for http/https
+	// URLs. Zero (false) emits OSC 8 links by default; true leaves URLs as
+	// plain styled text for terminals or recorders that mishandle OSC 8.
+	DisableHyperlinks bool
 	// Emotes names the emotes a word of plain text is drawn as. Nil draws
 	// only the emotes a message tags itself.
 	Emotes *EmoteNames

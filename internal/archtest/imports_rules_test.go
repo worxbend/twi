@@ -8,6 +8,7 @@ const (
 	lipgloss  = "charm.land/lipgloss/..."
 	xansi     = "github.com/charmbracelet/x/ansi"
 	uax29     = "github.com/clipperhouse/uax29/v2/..."
+	xurls     = "mvdan.cc/xurls/v2"
 	xsys      = "golang.org/x/sys/..."
 	xsync     = "golang.org/x/sync/..."
 	xterm     = "golang.org/x/term"
@@ -271,12 +272,13 @@ var productionRules = []rule{
 	{
 		pkgs: []string{"internal/render"},
 		allow: []string{
-			"internal/twitch", "internal/theme", "internal/textsafe", "internal/emoji",
+			"internal/twitch", "internal/theme", "internal/textsafe", "internal/secret", "internal/emoji",
 			"internal/termtext", "internal/display",
 		},
-		allowThirdParty: []string{lipgloss, xansi},
-		why: "ADR 0011 L4: render turns twitch messages into rows; it never imports animation, " +
-			"reveal, app, application services, adapters or cli",
+		allowThirdParty: []string{lipgloss, xansi, xurls},
+		why: "ADR 0011 L4: render turns twitch messages into rows; it uses xurls for strict http/https " +
+			"OSC 8 links and secret/textsafe to sanitise and redact link payloads; it never imports " +
+			"animation, reveal, app, application services, adapters or cli",
 	},
 	{
 		pkgs: []string{"internal/reveal"}, allow: []string{"internal/render", "internal/termtext", "internal/display"},
