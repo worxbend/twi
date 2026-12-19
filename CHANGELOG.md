@@ -28,6 +28,16 @@ report their build revision and `development` unless an explicit version is supp
   it now prints the help of `twi completion` or `twi account` and runs
   nothing. Usage errors, such as a missing argument or an unknown flag,
   still exit 2 with the error on stderr.
+- **History replay:** `twi consume --cursor-file FILE` writes its output one
+  page (up to 256 records) or one follow poll at a time and replaces the
+  cursor file once after each such write. Before, it replaced the cursor
+  file, with two fsyncs and a rename, after every record. A 20,000-record
+  replay makes 160 fsyncs instead of 40,160 and took 382 ms instead of
+  1,345 ms on tmpfs ([history performance](docs/history-performance.md#cursor-file-replay)).
+  The cursor file still never names a record that was not written in full,
+  and a stop at `--count`, a closed pipe or cancellation still leaves it at
+  the last record written. A crash between a write and its cursor file may
+  now repeat up to one page instead of one record.
 
 ## [0.20.0] — 2026-12-19
 

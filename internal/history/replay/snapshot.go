@@ -2,6 +2,7 @@ package replay
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"time"
@@ -104,7 +105,7 @@ func (s *session) snapshot(ctx context.Context) (done bool, err error) {
 			return true, err
 		}
 	}
-	return false, s.checkpoint(s.position)
+	return s.checkpoint(ctx, s.position)
 }
 
 // page reads and emits one page up to high, then checkpoints its scan
@@ -118,58 +119,73 @@ func (s *session) page(ctx context.Context, high int64) (done bool, err error) {
 		return true, err
 	}
 	s.position = next
-	if err = s.checkpoint(next); err != nil {
-		return true, err
-	}
-	return false, nil
+	return s.checkpoint(ctx, next)
 }
 
 // emit refreshes each record under the current moderation state and
-// delivers the visible ones; a hidden record is only checkpointed. done
-// reports that the replay ended.
+// delivers the visible ones. Where the replay ends inside records, at the
+// Count, when the sink stops or on cancellation, it first checkpoints the
+// records it handled; the page or poll checkpoints the rest. done reports
+// that the replay ended.
 func (s *session) emit(ctx context.Context, records []history.StoredRecord) (done bool, err error) {
+	handled := s.position
 	for _, r := range records {
 		if ctx.Err() != nil {
-			return true, nil
+			return true, s.checkpointHandled(ctx, handled)
 		}
 		current, visible, err := s.r.Refresh(ctx, r, s.q.AllEvents)
 		if err != nil {
 			return true, failCursorOrRead(err)
 		}
-		if !visible {
-			if err = s.checkpoint(r.Seq); err != nil {
+		if visible {
+			stop, err := s.deliver(ctx, current)
+			if err != nil {
 				return true, err
 			}
-			continue
+			if stop {
+				return true, s.checkpointHandled(ctx, handled)
+			}
 		}
-		if done, err = s.deliver(ctx, current); done || err != nil {
-			return true, err
+		handled = r.Seq
+		if s.req.Count > 0 && s.delivered >= s.req.Count {
+			return true, s.checkpointHandled(ctx, handled)
 		}
 	}
 	return false, nil
 }
 
-// deliver hands r to the sink and checkpoints it. done reports that the
-// sink stopped or the Count is reached.
-func (s *session) deliver(ctx context.Context, r history.StoredRecord) (done bool, err error) {
-	stop, err := s.sink.Deliver(ctx, r)
+// deliver hands r to the sink. stop reports that the sink stopped.
+func (s *session) deliver(ctx context.Context, r history.StoredRecord) (stop bool, err error) {
+	stop, err = s.sink.Deliver(ctx, r)
 	if err != nil {
 		return true, fail(CauseDeliver, err)
 	}
-	if stop {
-		return true, nil
+	if !stop {
+		s.delivered++
+		s.lastOutput = s.clock()
 	}
-	s.delivered++
-	s.lastOutput = s.clock()
-	if err = s.checkpoint(r.Seq); err != nil {
-		return true, err
-	}
-	return s.req.Count > 0 && s.delivered >= s.req.Count, nil
+	return stop, nil
 }
 
-func (s *session) checkpoint(seq int64) error {
-	if err := s.sink.Checkpoint(seq); err != nil {
-		return fail(CauseCheckpoint, err)
+// checkpointHandled checkpoints handled, the last record handled where the
+// replay ends inside a page or poll, unless it handled none there.
+func (s *session) checkpointHandled(ctx context.Context, handled int64) error {
+	if handled == s.position {
+		return nil
 	}
-	return nil
+	_, err := s.checkpoint(ctx, handled)
+	return err
+}
+
+// checkpoint has the sink record seq. done reports that the replay ended:
+// the sink stopped or failed.
+func (s *session) checkpoint(ctx context.Context, seq int64) (done bool, err error) {
+	stop, err := s.sink.Checkpoint(ctx, seq)
+	if err == nil {
+		return stop, nil
+	}
+	if _, ok := errors.AsType[*Error](err); !ok {
+		err = fail(CauseCheckpoint, err)
+	}
+	return true, err
 }

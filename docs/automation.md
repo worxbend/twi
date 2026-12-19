@@ -80,9 +80,14 @@ clearly on older binaries.
 
 Cursor files save store identity, scan position, selection fingerprint, and resolved
 time bounds. First use requires a selector. Changed selections/different stores/
-pruned positions fail. Checkpoints advance after successful output. A crash after
-output but before checkpoint may repeat a record; downstream durability is not
-proved by a pipe write. Deduplicate by message identity/cursor when required.
+pruned positions fail. With a cursor file, output goes out one page (up to 256
+records) or one follow poll at a time, and the checkpoint advances after that
+output is written, never past a record not written in full. A stop at `--count`,
+a closed pipe, or cancellation (a signal or `--duration`) leaves the cursor at the
+last record written in full. A crash after output but before checkpoint, or a
+cancellation while a write to a reader that stopped reading is blocked, may repeat
+up to one page; downstream durability is not proved by a pipe write. Deduplicate
+by message identity/cursor when required.
 
 Exit codes (`internal/cli/exitcode.go`):
 

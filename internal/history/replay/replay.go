@@ -57,12 +57,22 @@ func (e *Error) Unwrap() error { return e.Err }
 
 // Sink receives a replay's output. Its methods run on the replay's
 // goroutine, in sequence order.
+//
+// The replay checkpoints in groups: at the end of each page and of each
+// follow poll that moved the position, and where it ends inside one, at
+// the Count, when the sink stops and on cancellation. A sink may therefore
+// hold the records it is given until the next Checkpoint and write them
+// out together.
 type Sink interface {
 	// Deliver hands over one visible record. stop ends the replay without
 	// error and without a checkpoint for r: the consumer is gone.
 	Deliver(ctx context.Context, r history.StoredRecord) (stop bool, err error)
-	// Checkpoint records that every record through seq was handled.
-	Checkpoint(seq int64) error
+	// Checkpoint records that every record through seq was handled. A sink
+	// that holds records writes them out first and records no position past
+	// one it did not write in full. stop ends the replay without error: the
+	// consumer is gone. An *Error keeps its cause, such as CauseDeliver for
+	// the failed write of held records; any other error is CauseCheckpoint.
+	Checkpoint(ctx context.Context, seq int64) (stop bool, err error)
 	// Warn reports a condition the replay continues past.
 	Warn(cause Cause, err error)
 }

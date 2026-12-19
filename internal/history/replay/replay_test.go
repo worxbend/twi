@@ -51,12 +51,16 @@ type warning struct {
 	err   error
 }
 
-// sink records what a replay hands it; stopAt stops at that sequence.
+// sink records what a replay hands it; stopAt stops at the delivery of
+// that sequence and checkpointStopAt at its checkpoint, and checkpointErr
+// fails every checkpoint.
 type sink struct {
-	delivered   []int64
-	checkpoints []int64
-	warnings    []warning
-	stopAt      int64
+	delivered        []int64
+	checkpoints      []int64
+	warnings         []warning
+	stopAt           int64
+	checkpointStopAt int64
+	checkpointErr    error
 }
 
 func (s *sink) Deliver(_ context.Context, r history.StoredRecord) (bool, error) {
@@ -66,7 +70,13 @@ func (s *sink) Deliver(_ context.Context, r history.StoredRecord) (bool, error) 
 	s.delivered = append(s.delivered, r.Seq)
 	return false, nil
 }
-func (s *sink) Checkpoint(seq int64) error  { s.checkpoints = append(s.checkpoints, seq); return nil }
+func (s *sink) Checkpoint(_ context.Context, seq int64) (bool, error) {
+	if s.checkpointErr != nil {
+		return true, s.checkpointErr
+	}
+	s.checkpoints = append(s.checkpoints, seq)
+	return s.checkpointStopAt > 0 && seq == s.checkpointStopAt, nil
+}
 func (s *sink) Warn(cause Cause, err error) { s.warnings = append(s.warnings, warning{cause, err}) }
 
 func memoryWith(t *testing.T, n int) *historytest.Memory {
@@ -99,8 +109,8 @@ func TestSnapshotDeliversAndCheckpointsInOrder(t *testing.T) {
 	if !slices.Equal(out.delivered, []int64{1, 2, 3}) {
 		t.Fatalf("delivered %v", out.delivered)
 	}
-	if !slices.Equal(out.checkpoints, []int64{1, 2, 3, 3, 3}) {
-		t.Fatalf("checkpoints %v, want each record, the page end and the snapshot end", out.checkpoints)
+	if !slices.Equal(out.checkpoints, []int64{3, 3}) {
+		t.Fatalf("checkpoints %v, want the page end and the snapshot end", out.checkpoints)
 	}
 }
 
@@ -112,7 +122,7 @@ func TestCountEndsReplayAfterItsLastCheckpoint(t *testing.T) {
 	if err := New(m, &coverage{}).Run(context.Background(), req, out); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(out.delivered, []int64{1, 2}) || !slices.Equal(out.checkpoints, []int64{1, 2}) {
+	if !slices.Equal(out.delivered, []int64{1, 2}) || !slices.Equal(out.checkpoints, []int64{2}) {
 		t.Fatalf("delivered %v checkpoints %v", out.delivered, out.checkpoints)
 	}
 }
@@ -214,7 +224,8 @@ func TestFollowEndsAfterIdle(t *testing.T) {
 // past a filtered record still checkpoints it. consume --cursor-file
 // rewrote and fsynced its cursor every poll while a channel was quiet.
 // Health check 10 is the ninth poll's; it stores a record of another
-// channel, and the idle end comes at the fiftieth poll.
+// channel, and the idle end comes at the fiftieth poll. The snapshot
+// checkpoints its page end and its end.
 func TestIdleFollowDoesNotCheckpointAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := memoryWith(t, 1)
@@ -233,8 +244,8 @@ func TestIdleFollowDoesNotCheckpointAgain(t *testing.T) {
 		if err := New(m, cov).Run(t.Context(), req, out); err != nil || appendErr != nil {
 			t.Fatalf("Run = %v, append %v", err, appendErr)
 		}
-		if !slices.Equal(out.checkpoints, []int64{1, 1, 1, 2}) || cov.calls != 50 {
-			t.Fatalf("checkpoints %v after %d health checks, want [1 1 1 2] after 50", out.checkpoints, cov.calls)
+		if !slices.Equal(out.checkpoints, []int64{1, 1, 2}) || cov.calls != 50 {
+			t.Fatalf("checkpoints %v after %d health checks, want [1 1 2] after 50", out.checkpoints, cov.calls)
 		}
 	})
 }

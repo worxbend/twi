@@ -55,9 +55,10 @@ Failure acceptance exercises the actual SQLite engine and processes:
   active writer and an unfinished DDL transaction. Restart releases stale writer
   ownership, preserves committed records, marks capture unclean, and rolls back
   the incomplete schema change.
-- `TestOutputBeforeCheckpointCrashReplaysDuplicate` exits a consumer subprocess
-  after writing its first output record, before checkpoint completion. Restart
-  repeats that record and then persists the completed checkpoint.
+- `TestOutputBeforeCheckpointCrashReplaysDuplicate` exits a `--cursor-file`
+  consumer subprocess after writing its second page of output, before that
+  page's checkpoint. Restart repeats that page, and no earlier record, then
+  persists the completed checkpoint.
 - `TestPruneBetweenPageAndEmission` removes a row after paging but before emission;
   refresh reports an expired cursor instead of emitting a stale buffered body.
 
@@ -395,6 +396,57 @@ all 16 threads, load average 1-2):
 The one extra allocation per record is the `WithoutCancel` wrapper. Under
 `context.Background()` the new `Refresh` measured 1.026 ms and 3,678
 allocations, so the benchmark's context no longer changes the result.
+
+# Cursor-file replay
+
+`twi consume --cursor-file` used to write each record to stdout and then
+replace its cursor file: a temporary file, two fsyncs and a rename per
+record. Since 2026-12-19 it holds the output of one page (up to 256
+records), or of what one follow poll read, writes it to stdout in one write
+and then replaces the cursor file once. Where a run ends inside a page, at
+`--count`, on a closed pipe or on cancellation, it writes the cursor for the
+last record written in full, so a graceful stop still leaves an exact
+cursor. A crash between a write and its cursor file repeats at most that
+page.
+
+```sh
+go test -run '^$' -bench BenchmarkHistoryCursorFileReplay -benchmem -count=10 ./internal/cli
+```
+
+`BenchmarkHistoryCursorFileReplay` replays a 2,000-message store, eight
+pages, with a new cursor file each op, through the context-bound stdout
+`twi consume` uses. The before binary was built from commit `c79d5574` with
+the same benchmark file added. Before and after binaries were interleaved,
+ten samples each, compared with `benchstat` (2026-12-19, same CPU, Go
+1.27.5, all 16 threads, load average 3-5 from other work):
+
+| Measurement | Before (cursor file per record) | After (cursor file per page) |
+| --- | ---: | ---: |
+| `BenchmarkHistoryCursorFileReplay`, 2,000 records | 127.8 ms, 15.65k records/s, 146.3k allocs, 16.3 MiB | 37.3 ms (-70.8%, p=0.000), 53.67k records/s, 94.2k allocs (-35.7%), 11.9 MiB |
+
+The two `twi` binaries were also compared end to end over a 20,000-message
+store: `twi consume -t alpha --offset beginning --allow-partial` piped into
+`cat`, alternating binaries, six runs each, median wall time. The seeded
+capture's heartbeat had gone stale by then, so `--allow-partial` let the
+replay run past the coverage warning.
+
+| Run | Before | After |
+| --- | ---: | ---: |
+| With `--cursor-file` | 1,345 ms, 14.9k records/s | 382 ms, 52.4k records/s (3.5x) |
+| Without `--cursor-file` (unchanged path) | 493 ms | 494 ms |
+
+Counted with `strace -f -c`, the same 20,000-record replay made 40,160
+fsyncs, 20,080 renames and 40,085 writes before, and 160 fsyncs, 80 renames
+and 163 writes after: one cursor file per page and one at the snapshot end.
+A cursor-file replay is now faster than one without a cursor file, which
+still writes each record to stdout on its own.
+
+These figures were taken on tmpfs, where fsync does not wait for a device,
+so they count only the CPU and system-call cost of the cursor files. On a
+filesystem whose fsync reaches a disk, the old path waited for two flushes
+per record and the new one waits for two per page; that case was not
+measured here. Point `TMPDIR` at a directory on such a filesystem to measure
+it with the benchmark above.
 
 # Schema 8 moderation columns
 

@@ -81,6 +81,7 @@ type historyRun struct {
 	store                 history.Reader
 	fingerprint, selector string
 	since, until          time.Time
+	held                  heldOutput
 }
 
 // resume points req at the --after cursor or the cursor file's position.
@@ -131,23 +132,55 @@ func (h *historyRun) resumeCheckpoint(ctx context.Context, cp history.Checkpoint
 	return exitOK, true
 }
 
-// Deliver writes r. A closed pipe or the run's cancellation stops the replay
+// Deliver writes r, or holds it until the next checkpoint when there is a
+// cursor file. A closed pipe or the run's cancellation stops the replay
 // quietly.
 func (h *historyRun) Deliver(ctx context.Context, r history.StoredRecord) (bool, error) {
+	if h.o.cursorFile != "" {
+		return false, h.held.add(r, h.o.Format, h.o.textOnly)
+	}
 	err := output.Write(h.stdout, r.Record, h.o.Format, h.o.textOnly)
-	if err != nil && (ctx.Err() != nil || errors.Is(err, syscall.EPIPE)) {
+	if err != nil && outputStopped(ctx, err) {
 		return true, nil
 	}
 	return false, err
 }
 
-// Checkpoint replaces the cursor file, when there is one, with seq.
-func (h *historyRun) Checkpoint(seq int64) error {
+// Checkpoint writes the held output, then replaces the cursor file, when
+// there is one, with seq. When the output fails part way the cursor file
+// takes the last record written in full instead, so it never names output
+// that was not written, and a closed pipe or the run's cancellation stops
+// the replay quietly.
+func (h *historyRun) Checkpoint(ctx context.Context, seq int64) (bool, error) {
 	if h.o.cursorFile == "" {
-		return nil
+		return false, nil
 	}
+	written, err := h.held.writeTo(h.stdout)
+	if err == nil {
+		return false, h.writeCursor(seq)
+	}
+	var cursorErr error
+	if written > 0 {
+		cursorErr = h.writeCursor(written)
+	}
+	if outputStopped(ctx, err) {
+		return true, cursorErr
+	}
+	if cursorErr != nil {
+		err = fmt.Errorf("%w; cursor file: %w", err, cursorErr)
+	}
+	return true, &replay.Error{Cause: replay.CauseDeliver, Err: err}
+}
+
+func (h *historyRun) writeCursor(seq int64) error {
 	return history.WriteCheckpoint(h.o.cursorFile, history.Checkpoint{SchemaVersion: 1, UUID: h.store.UUID(), Position: seq,
 		Fingerprint: h.fingerprint, Selection: h.selector, Since: h.since, Until: h.until})
+}
+
+// outputStopped reports whether the output failed with err because the
+// reader closed the pipe or the run was cancelled.
+func outputStopped(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, syscall.EPIPE)
 }
 
 // Warn reports a replay warning; --quiet drops the informational event-time

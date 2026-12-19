@@ -55,10 +55,7 @@ func (s *session) poll(ctx context.Context) (done bool, err error) {
 		return false, nil
 	}
 	s.position = next
-	if err = s.checkpoint(s.position); err != nil {
-		return true, err
-	}
-	return false, nil
+	return s.checkpoint(ctx, s.position)
 }
 
 // checkCapture warns once per distinct issue while a recorder is not live or
