@@ -318,7 +318,7 @@ var productionRules = []rule{
 		allow: []string{
 			"internal/twitch", "internal/livechat", "internal/broadcast", "internal/render",
 			"internal/theme", "internal/config", "internal/assets", "internal/notify", "internal/secret",
-			"internal/termtext", "internal/textsafe", "internal/display", "internal/app/timeline",
+			"internal/termtext", "internal/textsafe", "internal/app/timeline",
 		},
 		allowThirdParty: []string{bubbletea, lipgloss, xansi},
 		denyExternal:    adapterLibs, transitive: true,

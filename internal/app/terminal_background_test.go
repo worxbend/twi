@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/render"
@@ -75,7 +76,7 @@ func TestSplashViewWordmarkAndTaglineCarryExplicitBackground(t *testing.T) {
 
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 22
-	model.frames.splashUntil = time.Now().Add(widget.SplashDuration)
+	model.frames.splashUntil = time.Now().Add(chrome.SplashDuration)
 
 	view := model.View().Content
 	// The wordmark/tagline/progress-bar lines are each rendered independently
@@ -91,7 +92,7 @@ func TestSplashViewWordmarkLineHasNoUnstyledGapBetweenResets(t *testing.T) {
 	cfg := config.Default()
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 22
-	model.frames.splashUntil = time.Now().Add(widget.SplashDuration)
+	model.frames.splashUntil = time.Now().Add(chrome.SplashDuration)
 
 	view := splashView(model)
 	var wordmarkLine string
@@ -122,7 +123,7 @@ func TestCenteredPlainLineStyledAsOneUnstyledFreeSpan(t *testing.T) {
 
 	// Fixed correct usage: pad the plain text first, then style the result
 	// in one Render() call.
-	fixed := style.Render(widget.CenteredPlainLine("twi", 26))
+	fixed := style.Render(chrome.CenteredPlainLine("twi", 26))
 	if lipgloss.Width(fixed) != 26 {
 		t.Fatalf("centeredPlainLine visible width = %d, want 26", lipgloss.Width(fixed))
 	}
@@ -169,7 +170,7 @@ func TestViewDeclaresTerminalModesAndThemeBackground(t *testing.T) {
 		var output bytes.Buffer
 		model.terminalOutput = &output
 		if splash {
-			model.frames.splashUntil = time.Now().Add(widget.SplashDuration)
+			model.frames.splashUntil = time.Now().Add(chrome.SplashDuration)
 		}
 		view := model.View()
 		if !view.AltScreen || !view.ReportFocus || view.MouseMode != tea.MouseModeCellMotion || view.DisableBracketedPasteMode {

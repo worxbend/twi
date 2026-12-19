@@ -67,6 +67,12 @@ func newActiveTheme(p theme.Palette) *activeTheme {
 	}
 }
 
+// tokens returns the semantic token set stored for the active palette.
+// newActiveTheme fills it, so a frame does not derive the set again.
+func tokens(m shellModel) theme.Tokens {
+	return m.theme.tokens
+}
+
 // setTheme replaces the active palette and everything derived from it.
 func setTheme(m *shellModel, p theme.Palette) {
 	m.theme = newActiveTheme(p)

@@ -159,3 +159,28 @@ type FilterListEffect struct {
 	// without changing it.
 	QueryChanged bool
 }
+
+// DrawnSelection is the entry a list draws highlighted, and so the one enter
+// and a click act on: selected, clamped into the count entries (0 when there
+// are none). The rows behind these panes can change under the highlight - a
+// search returns fewer results, a channel closes - so a selection can outlive
+// the entry it pointed at.
+func DrawnSelection(selected, count int) int {
+	return max(0, min(selected, count-1))
+}
+
+// ListWindowStart is the first entry a list height rows tall draws so that
+// selected sits as near the middle as the list's ends allow.
+func ListWindowStart(selected, total, height int) int {
+	if height <= 0 || total <= height {
+		return 0
+	}
+	start := selected - height/2
+	if start < 0 {
+		return 0
+	}
+	if start+height > total {
+		return total - height
+	}
+	return start
+}

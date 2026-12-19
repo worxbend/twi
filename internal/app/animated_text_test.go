@@ -7,7 +7,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/worxbend/twi/internal/animation"
-	"github.com/worxbend/twi/internal/app/widget"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/display"
 )
@@ -16,8 +16,8 @@ func TestSplashTaglineTypesInWithoutMovingSideways(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = 88, 22
 	started := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
-	model.frames.splashUntil = started.Add(widget.SplashDuration)
-	contentWidth := widget.SplashContentWidth(model.width)
+	model.frames.splashUntil = started.Add(chrome.SplashDuration)
+	contentWidth := chrome.SplashContentWidth(model.width)
 	canvas := canvasBackground(model)
 
 	widths := make(map[int]bool)
@@ -33,9 +33,9 @@ func TestSplashTaglineTypesInWithoutMovingSideways(t *testing.T) {
 	if lengths[0] >= lengths[len(lengths)-1] {
 		t.Fatalf("tagline did not grow while typing: %v", lengths)
 	}
-	settled := splashTaglineLine(model, contentWidth, widget.SplashDuration, canvas)
-	if !strings.Contains(settled, widget.SplashTaglineText) {
-		t.Fatalf("settled tagline missing %q:\n%q", widget.SplashTaglineText, settled)
+	settled := splashTaglineLine(model, contentWidth, chrome.SplashDuration, canvas)
+	if !strings.Contains(settled, chrome.SplashTaglineText) {
+		t.Fatalf("settled tagline missing %q:\n%q", chrome.SplashTaglineText, settled)
 	}
 }
 
@@ -48,10 +48,10 @@ func TestSplashTaglineFinishesBeforeTheSplashLifts(t *testing.T) {
 		model := newMockModel("alpha", cfg)
 
 		textCfg := textEffectConfig(model, animation.EffectTypewriter)
-		textCfg.Step = widget.SplashTaglineStep(model.motion.mode())
-		elapsed := widget.SplashDuration - widget.SplashTaglineDelay
-		if !animation.TextDone(widget.SplashTaglineText, textCfg, elapsed) {
-			t.Fatalf("%s tagline unfinished after %s of a %s splash", mode, elapsed, widget.SplashDuration)
+		textCfg.Step = chrome.SplashTaglineStep(model.motion.mode())
+		elapsed := chrome.SplashDuration - chrome.SplashTaglineDelay
+		if !animation.TextDone(chrome.SplashTaglineText, textCfg, elapsed) {
+			t.Fatalf("%s tagline unfinished after %s of a %s splash", mode, elapsed, chrome.SplashDuration)
 		}
 	}
 }
@@ -60,8 +60,8 @@ func TestSplashLinesAnimateBetweenFrames(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = 88, 22
 	started := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
-	model.frames.splashUntil = started.Add(widget.SplashDuration)
-	contentWidth := widget.SplashContentWidth(model.width)
+	model.frames.splashUntil = started.Add(chrome.SplashDuration)
+	contentWidth := chrome.SplashContentWidth(model.width)
 	canvas := canvasBackground(model)
 
 	first := splashDecorativeLine(model, contentWidth, 0, canvas)

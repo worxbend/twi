@@ -100,3 +100,71 @@ func TestReplyChipCutsTheExcerptAndKeepsEsc(t *testing.T) {
 		t.Fatalf("chip without an excerpt = %q", got)
 	}
 }
+
+func TestComposerInputHighlightsWideGraphemeAtExactCell(t *testing.T) {
+	tokens := theme.For(theme.DefaultPalette())
+	const family = "\U0001F468\u200D\U0001F469\u200D\U0001F467"
+	in := ComposerInput{
+		Before:        "a日",
+		After:         family + "b",
+		Focused:       true,
+		CursorVisible: true,
+		Foreground:    tokens.Text,
+		Muted:         tokens.MutedText,
+		Surface:       tokens.Surface,
+	}
+	runs := ComposerInputRuns(in, 20)
+	if len(runs) != 3 {
+		t.Fatalf("runs = %+v, want 3 runs (before, cursor, after)", runs)
+	}
+	if runs[0].Text != "a日" || termtext.Width(runs[0].Text) != 3 {
+		t.Fatalf("before run = %+v, want a日 (3 cells)", runs[0])
+	}
+	if runs[1].Text != family || runs[1].Background != tokens.Text || runs[1].Foreground != tokens.Surface {
+		t.Fatalf("cursor run = %+v, want inverted %q", runs[1], family)
+	}
+	if termtext.Width(runs[1].Text) != 2 {
+		t.Fatalf("cursor cell width = %d, want 2", termtext.Width(runs[1].Text))
+	}
+	if runs[2].Text != "b" {
+		t.Fatalf("after run = %+v, want b", runs[2])
+	}
+	// Blinking off keeps exact cell width.
+	in.CursorVisible = false
+	offRuns := ComposerInputRuns(in, 20)
+	if runsWidth(offRuns) != runsWidth(runs) {
+		t.Fatalf("blink off width = %d, want %d", runsWidth(offRuns), runsWidth(runs))
+	}
+}
+
+func TestComposerInputExactWidthSweepAcrossCursorPositions(t *testing.T) {
+	tokens := theme.For(theme.DefaultPalette())
+	draft := "hi 日本語 \U0001F468\u200D\U0001F469\u200D\U0001F467 1\uFE0F\u20E3 chat"
+	ed := widget.LineEditor{Text: draft}
+	for {
+		in := ComposerInput{
+			Before: ed.BeforeCursor(), After: ed.AfterCursor(),
+			Focused: true, CursorVisible: true,
+			Foreground: tokens.Text, Muted: tokens.MutedText, Surface: tokens.Surface,
+		}
+		for width := 0; width <= 36; width++ {
+			card := ComposerCard{
+				Rows:  [][]widget.Run{ComposerInputRuns(in, CardContentWidth(width))},
+				Width: width, Top: true, Focused: true,
+				Frame: tokens.Border, Canvas: tokens.Canvas, Surface: tokens.Surface,
+			}
+			for i, line := range strings.Split(RenderComposerCard(card), "\n") {
+				if got := ansi.StringWidth(line); got != width {
+					t.Fatalf("cursor %d width %d card row %d is %d cells: %q", ed.Cursor(), width, i, got, ansi.Strip(line))
+				}
+			}
+			if plain := PlainComposerInput(in, width); ansi.StringWidth(plain) > width {
+				t.Fatalf("cursor %d width %d plain input is %d cells: %q", ed.Cursor(), width, ansi.StringWidth(plain), ansi.Strip(plain))
+			}
+		}
+		if ed.Cursor() == 0 {
+			break
+		}
+		ed.MoveLeft()
+	}
+}

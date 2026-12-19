@@ -5,7 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/animation"
-	"github.com/worxbend/twi/internal/app/widget"
+	"github.com/worxbend/twi/internal/app/chrome"
 )
 
 // defaultFrameInterval is the tick used when a caller does not name one,
@@ -46,8 +46,8 @@ func (m shellModel) frameInterval() time.Duration {
 		return animation.Step(animation.EffectTypewriter, m.motion.mode())
 	case splashActive(m):
 		// The tagline overrides the typewriter step so the line finishes
-		// inside widget.SplashDuration. Tick at that step, not the effect default.
-		return widget.SplashTaglineStep(m.motion.mode())
+		// inside chrome.SplashDuration. Tick at that step, not the effect default.
+		return chrome.SplashTaglineStep(m.motion.mode())
 	case m.channels.empty():
 		// The bouncing scanner is the fastest empty-state motion.
 		return animation.Step(animation.EffectBounce, m.motion.mode())

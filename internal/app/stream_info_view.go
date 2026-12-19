@@ -85,7 +85,7 @@ func streamInfoFieldLines(m shellModel, width int) []widget.FormLine {
 		fields[field] = widget.Field{Key: streamInfoFieldLabels[field], Value: m.streamInfo.values[field]}
 	}
 	if m.streamInfo.editing {
-		fields[m.streamInfo.selected].Value = m.streamInfo.editor.String() + "█"
+		fields[m.streamInfo.selected].Value = m.streamInfo.editor.BeforeCursor() + "█" + m.streamInfo.editor.AfterCursor()
 	}
 	lines := append(widget.FieldRows(fields, int(m.streamInfo.selected), width), widget.FormLine{})
 	switch m.streamInfo.save.status {

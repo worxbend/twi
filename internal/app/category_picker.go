@@ -81,7 +81,7 @@ func handleCategoryPickerKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	}
 	picker := &m.overlays.categoryPicker
 	status := picker.status(m.services.broadcast)
-	page := widget.FilterListPage(m.layout().overlay.contentHeight, widget.FilterListHeaderRows(status))
+	page := chrome.FilterListPage(m.layout().overlay.contentHeight, chrome.FilterListHeaderRows(status))
 	rows := func() int { return len(categoryPickerEntries(*m)) }
 	if widget.HandleFilterListKey(msg, &picker.FilterList, rows, page).QueryChanged {
 		return debounceCategorySearch(m)
@@ -103,11 +103,17 @@ func commitCategoryPickerSelection(m *shellModel) tea.Cmd {
 
 // categoryPickerEntries pins a synthetic "no category" entry first (Twitch
 // has no search result for "clear the category", so the picker offers it
-// directly) followed by the current search results.
+// directly) followed by the current search results ranked against the query.
 func categoryPickerEntries(m shellModel) []broadcast.Game {
-	entries := make([]broadcast.Game, 0, len(m.overlays.categoryPicker.results)+1)
+	results := m.overlays.categoryPicker.results
+	if q := widget.NewMatchQuery(m.overlays.categoryPicker.Query); !q.Empty() && len(results) > 1 {
+		results = widget.RankStableBy(results, func(game broadcast.Game) widget.MatchTier {
+			return q.Match(game.Name)
+		})
+	}
+	entries := make([]broadcast.Game, 0, len(results)+1)
 	entries = append(entries, broadcast.Game{Name: "(no category)"})
-	entries = append(entries, m.overlays.categoryPicker.results...)
+	entries = append(entries, results...)
 	return entries
 }
 
@@ -174,19 +180,19 @@ func categoryPickerView(m shellModel, layout shellLayout) string {
 		accent: m.frameAccent(),
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			return widget.StylePickerLines(tokens(m), categoryPickerRows(m, width, height), width)
+			return chrome.StylePickerLines(tokens(m), categoryPickerRows(m, width, height), width)
 		},
 	})
 }
 
-func categoryPickerRows(m shellModel, width, height int) widget.FilterListRows {
+func categoryPickerRows(m shellModel, width, height int) chrome.FilterListRows {
 	picker := m.overlays.categoryPicker
 	entries := categoryPickerEntries(m)
 	labels := make([]string, len(entries))
 	for i, entry := range entries {
 		labels[i] = entry.Name
 	}
-	view := widget.FilterListView{
+	view := chrome.FilterListView{
 		Query:    picker.Query,
 		Count:    picker.count(),
 		Status:   picker.status(m.services.broadcast),

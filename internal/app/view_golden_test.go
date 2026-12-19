@@ -49,6 +49,7 @@ func viewGoldenScenes() []viewGoldenScene {
 		viewGoldenScene{name: "overlay-emote-picker", render: sceneEmotePicker},
 		viewGoldenScene{name: "overlay-channel-picker", render: sceneChannelPicker},
 		viewGoldenScene{name: "overlay-category-picker", render: sceneCategoryPicker},
+		viewGoldenScene{name: "composer-mid-cursor", render: sceneComposerMidCursor},
 	)
 }
 
@@ -118,5 +119,15 @@ func sceneCategoryPicker(t *testing.T) string {
 	})
 	loadStreamInfo(&h.m, broadcast.ChannelInfo{GameName: "Software"})
 	h.run(openCategoryPicker(&h.m))
+	return h.view()
+}
+
+func sceneComposerMidCursor(t *testing.T) string {
+	h := screenshotHarness(t)
+	focusComposerByKey(h)
+	h.setComposer("hello 日本語 \U0001F468\u200D\U0001F469\u200D\U0001F467 chat")
+	for range 6 {
+		h.press(tea.KeyPressMsg{Code: tea.KeyLeft})
+	}
 	return h.view()
 }

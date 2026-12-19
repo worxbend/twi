@@ -2,6 +2,8 @@ package app
 
 import (
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/worxbend/twi/internal/app/timeline"
 	"github.com/worxbend/twi/internal/app/widget"
@@ -35,14 +37,23 @@ func mentionSuggestions(m shellModel) []*timeline.Chatter {
 		return nil
 	}
 	state := activeChannelState(m)
-	prefix, ok := widget.MentionPrefix(state.composer.text)
+	before, after := state.composer.splitAtCursor()
+	if after != "" {
+		if r, _ := utf8.DecodeRuneInString(after); !unicode.IsSpace(r) {
+			return nil
+		}
+	}
+	prefix, ok := widget.MentionPrefix(before)
 	if !ok {
 		return nil
 	}
 	if m.mentionAutocomplete.dismissed && m.mentionAutocomplete.dismissedFor == prefix {
 		return nil
 	}
-	matches := state.roster.Completions(prefix, mentionSuggestionLimit)
+	q := widget.NewMatchQuery(prefix)
+	matches := state.roster.CompletionsByRank(mentionSuggestionLimit, func(entry *timeline.Chatter) int {
+		return int(q.MatchAny(entry.Login, entry.DisplayName))
+	})
 	// Offering a single candidate that already equals what was typed is
 	// noise - there is nothing left to complete.
 	if len(matches) == 1 && strings.EqualFold(matches[0].Login, prefix) {
@@ -73,8 +84,9 @@ func moveMentionSelection(m *shellModel, delta int) {
 	m.mentionAutocomplete.selected = (mentionSelectedIndex(*m, matches) + delta + count) % count
 }
 
-// acceptMentionSuggestion replaces the trailing @prefix with the selected
-// chatter's mention name and a trailing space, so the user can keep typing.
+// acceptMentionSuggestion replaces the @prefix left of the cursor with the
+// selected chatter's mention name and a trailing space (unless one already
+// follows the cursor), so the user can keep typing.
 func acceptMentionSuggestion(m *shellModel) bool {
 	matches := mentionSuggestions(*m)
 	if len(matches) == 0 {
@@ -82,11 +94,25 @@ func acceptMentionSuggestion(m *shellModel) bool {
 	}
 	entry := matches[mentionSelectedIndex(*m, matches)]
 	state := activeChannelState(*m)
-	before, _, ok := strings.CutLast(state.composer.text, "@")
+	before, after := state.composer.splitAtCursor()
+	lead, _, ok := strings.CutLast(before, "@")
 	if !ok {
 		return false
 	}
-	if state.composer.setDraft(before + "@" + entry.MentionName() + " ") {
+	ed := state.composer.draftEditor()
+	ed.SetText(lead + after)
+	ed.SetCursor(len(lead))
+	suffix := " "
+	if strings.HasPrefix(after, " ") {
+		suffix = ""
+	}
+	capped := ed.Insert("@" + entry.MentionName() + suffix)
+	if suffix == "" {
+		ed.MoveRight()
+	}
+	state.composer.syncEditor(ed)
+	state.composer.history.ResetBrowse()
+	if capped {
 		state.composer.notice = draftCappedNotice(m.frames.lastFrameAt)
 	}
 	m.mentionAutocomplete = mentionAutocompleteState{}
@@ -95,7 +121,8 @@ func acceptMentionSuggestion(m *shellModel) bool {
 
 // dismissMentionSuggestions hides the strip for the current word only.
 func dismissMentionSuggestions(m *shellModel) bool {
-	prefix, ok := widget.MentionPrefix(activeChannelState(*m).composer.text)
+	before, _ := activeChannelState(*m).composer.splitAtCursor()
+	prefix, ok := widget.MentionPrefix(before)
 	if !ok {
 		return false
 	}

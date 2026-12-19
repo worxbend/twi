@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
@@ -68,25 +69,25 @@ func runPickerPins(t *testing.T, pins []pickerLinesPin, lines func(m shellModel,
 func TestPickerSelectedLineMirrorsTheDrawnWindow(t *testing.T) {
 	// No results, or a pane too short for a list under its header, has no
 	// highlighted row at all.
-	if got := widget.PickerSelectedLine(0, 0, 6); got != -1 {
+	if got := chrome.PickerSelectedLine(0, 0, 6); got != -1 {
 		t.Fatalf("pickerSelectedLine with no rows = %d, want -1", got)
 	}
-	if got := widget.PickerSelectedLine(0, 5, 1); got != -1 {
+	if got := chrome.PickerSelectedLine(0, 5, 1); got != -1 {
 		t.Fatalf("pickerSelectedLine with a header-only pane = %d, want -1", got)
 	}
 	// With everything visible the highlight is one row past the header.
-	if got := widget.PickerSelectedLine(2, 5, 6); got != 3 {
+	if got := chrome.PickerSelectedLine(2, 5, 6); got != 3 {
 		t.Fatalf("pickerSelectedLine(2, 5, 6) = %d, want 3", got)
 	}
 	// A scrolled window keeps the highlighted row inside it.
-	got := widget.PickerSelectedLine(9, 20, 6)
+	got := chrome.PickerSelectedLine(9, 20, 6)
 	if got < 1 || got > 5 {
 		t.Fatalf("pickerSelectedLine(9, 20, 6) = %d, want a row inside the 5-line window", got)
 	}
 }
 
 // pickerRowLines adapts a picker's row builder to the plain lines a pin reads.
-func pickerRowLines(rows func(m shellModel, width, height int) widget.FilterListRows) func(m shellModel, width, height int) []string {
+func pickerRowLines(rows func(m shellModel, width, height int) chrome.FilterListRows) func(m shellModel, width, height int) []string {
 	return func(m shellModel, width, height int) []string {
 		return rows(m, width, height).Lines
 	}
@@ -95,7 +96,7 @@ func pickerRowLines(rows func(m shellModel, width, height int) widget.FilterList
 // paletteCountRow is a pinned prompt row: the prompt and query on the left,
 // the count flush right at pickerPinWidth.
 func paletteCountRow(query, count string) string {
-	left := widget.FilterListPrompt + query
+	left := chrome.FilterListPrompt + query
 	return left + strings.Repeat(" ", pickerPinWidth-termtext.Width(left)-termtext.Width(count)) + count
 }
 
@@ -243,9 +244,9 @@ func TestCategoryPickerLinesPins(t *testing.T) {
 			},
 			want: []string{
 				paletteCountRow("e", "5 categories"),
-				"  Music",
-				"> Retro",
 				"  Science & Technology",
+				"> Art",
+				"  Music",
 			},
 		},
 	}, pickerRowLines(categoryPickerRows))

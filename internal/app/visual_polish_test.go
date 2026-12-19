@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/worxbend/twi/internal/app/chrome"
-	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/theme"
@@ -51,16 +50,16 @@ func TestSplashViewHasAnimatedLogoAndNamedBootPhases(t *testing.T) {
 	model := newMockModel("alpha", cfg)
 	model.width, model.height = 88, 22
 	started := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
-	model.frames.splashUntil = started.Add(widget.SplashDuration)
+	model.frames.splashUntil = started.Add(chrome.SplashDuration)
 
 	loading := ansi.Strip(splashViewAt(model, started))
 	if !strings.Contains(loading, "████████") || !strings.Contains(loading, "twi · loading palette") {
 		t.Fatalf("initial splash missing logo or loading phase:\n%s", loading)
 	}
-	// Expressed as a share of widget.SplashDuration rather than a fixed number of
+	// Expressed as a share of chrome.SplashDuration rather than a fixed number of
 	// milliseconds, so changing the splash length does not silently move
 	// this assertion into a different phase.
-	ready := ansi.Strip(splashViewAt(model, started.Add(widget.SplashDuration*9/10)))
+	ready := ansi.Strip(splashViewAt(model, started.Add(chrome.SplashDuration*9/10)))
 	if !strings.Contains(ready, "ready for #alpha") || !strings.Contains(ready, "█") {
 		t.Fatalf("late splash missing ready phase or progress:\n%s", ready)
 	}
@@ -73,7 +72,7 @@ func TestSplashViewRemainsResponsiveOnCompactTerminal(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = 30, 8
 	now := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
-	model.frames.splashUntil = now.Add(widget.SplashDuration)
+	model.frames.splashUntil = now.Add(chrome.SplashDuration)
 
 	view := splashViewAt(model, now.Add(time.Second))
 	assertViewFits(t, view, 30, 8)
@@ -82,7 +81,7 @@ func TestSplashViewRemainsResponsiveOnCompactTerminal(t *testing.T) {
 func TestSplashViewFitsVeryShortTerminals(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	now := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
-	model.frames.splashUntil = now.Add(widget.SplashDuration)
+	model.frames.splashUntil = now.Add(chrome.SplashDuration)
 
 	for _, height := range []int{1, 3, 5} {
 		model.width, model.height = 30, height

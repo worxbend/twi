@@ -7,7 +7,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/worxbend/twi/internal/app/widget"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/termtext"
 )
@@ -17,17 +17,17 @@ func splashTestModel(t *testing.T, width, height int) (shellModel, time.Time) {
 	model := newMockModel("alpha", config.Default())
 	model.width, model.height = width, height
 	start := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
-	model.frames.splashUntil = start.Add(widget.SplashDuration)
+	model.frames.splashUntil = start.Add(chrome.SplashDuration)
 	return model, start
 }
 
 func splashAt(model shellModel, start time.Time, percent int) string {
-	return ansi.Strip(splashViewAt(model, start.Add(widget.SplashDuration*time.Duration(percent)/100)))
+	return ansi.Strip(splashViewAt(model, start.Add(chrome.SplashDuration*time.Duration(percent)/100)))
 }
 
 func TestSplashRunsForTwoAndAHalfSeconds(t *testing.T) {
-	if widget.SplashDuration != 2500*time.Millisecond {
-		t.Fatalf("widget.SplashDuration = %v, want 2.5s", widget.SplashDuration)
+	if chrome.SplashDuration != 2500*time.Millisecond {
+		t.Fatalf("chrome.SplashDuration = %v, want 2.5s", chrome.SplashDuration)
 	}
 }
 
@@ -40,7 +40,7 @@ func TestSplashChatRevealsMessagesOverTime(t *testing.T) {
 	for _, percent := range []int{5, 25, 45, 65, 95} {
 		view := splashAt(model, start, percent)
 		seen := 0
-		for _, line := range widget.SplashChatScript {
+		for _, line := range chrome.SplashChatScript {
 			// Compare on a prefix so a half-typed line still counts.
 			head := line.Text
 			if len(head) > 8 {
@@ -92,12 +92,12 @@ func TestSplashChatScrollsToTheNewest(t *testing.T) {
 	model, start := splashTestModel(t, 80, 24)
 	view := splashAt(model, start, 97)
 
-	last := widget.SplashChatScript[len(widget.SplashChatScript)-1].Text
+	last := chrome.SplashChatScript[len(chrome.SplashChatScript)-1].Text
 	if !strings.Contains(view, last) {
 		t.Fatalf("final splash frame does not show the newest message %q", last)
 	}
-	if len(widget.SplashChatScript) > widget.SplashChatMaxRows {
-		first := widget.SplashChatScript[0].Text
+	if len(chrome.SplashChatScript) > chrome.SplashChatMaxRows {
+		first := chrome.SplashChatScript[0].Text
 		if strings.Contains(view, first) {
 			t.Fatalf("oldest message %q is still on screen; the chat did not scroll", first)
 		}
@@ -108,7 +108,7 @@ func TestSplashChatRowsAreExactlyContentWidth(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	for _, width := range []int{24, 40, 54, 72} {
 		for _, fraction := range []float64{0.2, 0.5, 0.8, 1.0} {
-			for i, row := range widget.SplashChatRows(model.theme.Palette, canvasBackground(model), fraction, width, widget.SplashChatMaxRows) {
+			for i, row := range chrome.SplashChatRows(model.theme.Palette, canvasBackground(model), fraction, width, chrome.SplashChatMaxRows) {
 				if got := lipgloss.Width(row); got != width {
 					t.Fatalf("width=%d fraction=%.1f row %d is %d cells, want %d: %q",
 						width, fraction, i, got, width, ansi.Strip(row))
@@ -123,7 +123,7 @@ func TestSplashChatRowsAreExactlyContentWidth(t *testing.T) {
 func TestSplashChatIsOmittedWhenThereIsNoRoom(t *testing.T) {
 	for _, height := range []int{1, 2, 3, 4, 5, 8} {
 		model, start := splashTestModel(t, 80, height)
-		view := splashViewAt(model, start.Add(widget.SplashDuration/2))
+		view := splashViewAt(model, start.Add(chrome.SplashDuration/2))
 		if lines := strings.Split(view, "\n"); len(lines) > height {
 			t.Fatalf("height=%d rendered %d lines, want at most %d", height, len(lines), height)
 		}
@@ -132,7 +132,7 @@ func TestSplashChatIsOmittedWhenThereIsNoRoom(t *testing.T) {
 
 func TestSplashChatIsOmittedOnNarrowTerminals(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
-	if rows := widget.SplashChatRows(model.theme.Palette, canvasBackground(model), 0.5, 12, widget.SplashChatMaxRows); len(rows) != 0 {
+	if rows := chrome.SplashChatRows(model.theme.Palette, canvasBackground(model), 0.5, 12, chrome.SplashChatMaxRows); len(rows) != 0 {
 		t.Fatalf("rendered %d chat rows at 12 columns, want none", len(rows))
 	}
 }
@@ -142,7 +142,7 @@ func TestSplashChatIsOmittedOnNarrowTerminals(t *testing.T) {
 // the animation would flicker between frames.
 func TestSplashChatIsDeterministic(t *testing.T) {
 	model, start := splashTestModel(t, 80, 24)
-	at := start.Add(widget.SplashDuration * 6 / 10)
+	at := start.Add(chrome.SplashDuration * 6 / 10)
 	first := splashViewAt(model, at)
 	second := splashViewAt(model, at)
 	if first != second {
@@ -150,7 +150,7 @@ func TestSplashChatIsDeterministic(t *testing.T) {
 	}
 	// And a different instant must actually differ, or "deterministic" would
 	// be satisfied by a splash that never animates at all.
-	if splashViewAt(model, start.Add(widget.SplashDuration*8/10)) == first {
+	if splashViewAt(model, start.Add(chrome.SplashDuration*8/10)) == first {
 		t.Fatal("splash frames are identical across different instants")
 	}
 }
@@ -162,7 +162,7 @@ func TestSplashIsSkippable(t *testing.T) {
 	h := newHarness(t, model)
 	// No frame has ticked and no clock is injected, so the shell clock falls
 	// back to the wall clock. The deadline has to lead real now.
-	h.m.frames.splashUntil = time.Now().Add(widget.SplashDuration)
+	h.m.frames.splashUntil = time.Now().Add(chrome.SplashDuration)
 	if !splashActive(h.m) {
 		t.Fatal("test setup: splash is not active")
 	}
@@ -198,11 +198,11 @@ func TestSplashChatProgressBounds(t *testing.T) {
 		wantRevealed int
 	}{
 		{0, 0},
-		{widget.SplashChatStart - 0.01, 0},
-		{1, len(widget.SplashChatScript)},
-		{1.5, len(widget.SplashChatScript)},
+		{chrome.SplashChatStart - 0.01, 0},
+		{1, len(chrome.SplashChatScript)},
+		{1.5, len(chrome.SplashChatScript)},
 	} {
-		revealed, typing := widget.SplashChatProgress(tt.fraction)
+		revealed, typing := chrome.SplashChatProgress(tt.fraction)
 		if revealed != tt.wantRevealed {
 			t.Errorf("fraction=%.2f revealed = %d, want %d", tt.fraction, revealed, tt.wantRevealed)
 		}
@@ -228,7 +228,7 @@ func TestTruncateToFractionKeepsGraphemesWhole(t *testing.T) {
 func splashChatRowsPlain(t *testing.T, fraction float64) []string {
 	t.Helper()
 	model := newMockModel("alpha", config.Default())
-	rows := widget.SplashChatRows(model.theme.Palette, canvasBackground(model), fraction, 54, widget.SplashChatMaxRows)
+	rows := chrome.SplashChatRows(model.theme.Palette, canvasBackground(model), fraction, 54, chrome.SplashChatMaxRows)
 	plain := make([]string, 0, len(rows))
 	for _, row := range rows {
 		plain = append(plain, ansi.Strip(row))
@@ -241,7 +241,7 @@ func TestSplashCoversViewUntilDeadlineOrKeypress(t *testing.T) {
 	cfg.UI.AnimationMode = "fast"
 	h := newMockHarness(t, "alpha", cfg, nil)
 	h.resize(88, 22)
-	h.m.frames.splashUntil = time.Now().Add(widget.SplashDuration)
+	h.m.frames.splashUntil = time.Now().Add(chrome.SplashDuration)
 
 	view := h.view()
 	if !strings.Contains(view, "twi") {
@@ -282,7 +282,7 @@ func TestSplashExpiresWithInjectedClock(t *testing.T) {
 	cfg.UI.AnimationMode = "fast"
 	model := newMockModelWithClock("alpha", cfg.Shell(), clock)
 	model.width, model.height = 88, 22
-	model.frames.splashUntil = start.Add(widget.SplashDuration)
+	model.frames.splashUntil = start.Add(chrome.SplashDuration)
 
 	if !splashActive(model) {
 		t.Fatal("splashActive() = false at the injected start, want true")
@@ -291,7 +291,7 @@ func TestSplashExpiresWithInjectedClock(t *testing.T) {
 		t.Fatal("splash view missing wordmark at the injected start")
 	}
 
-	clock.Add(widget.SplashDuration - time.Millisecond)
+	clock.Add(chrome.SplashDuration - time.Millisecond)
 	if !splashActive(model) {
 		t.Fatal("splashActive() = false before the deadline, want true")
 	}
@@ -306,9 +306,9 @@ func TestSplashExpiresWithInjectedClock(t *testing.T) {
 
 func TestSplashClockPrefersTheFrame(t *testing.T) {
 	start := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
-	clock := &appFakeClock{now: start.Add(widget.SplashDuration)}
+	clock := &appFakeClock{now: start.Add(chrome.SplashDuration)}
 	model := newMockModelWithClock("alpha", defaultShell(), clock)
-	model.frames.splashUntil = start.Add(widget.SplashDuration)
+	model.frames.splashUntil = start.Add(chrome.SplashDuration)
 	model.frames.lastFrameAt = start
 	if !splashActive(model) {
 		t.Fatal("splashActive() followed the injected clock, want the frame clock")

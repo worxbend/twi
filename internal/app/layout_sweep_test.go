@@ -9,7 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/worxbend/twi/internal/app/widget"
+	"github.com/worxbend/twi/internal/app/chrome"
 )
 
 // brokenCSI matches a control sequence cut off before its final byte: the
@@ -58,6 +58,16 @@ func sweepSurfaces() []sweepSurface {
 			name:    "composer",
 			keys:    []tea.KeyPressMsg{{Code: tea.KeyTab}, {Text: "hello 😀 表 world with a long draft that wraps"}},
 			reached: func(h *shellHarness) bool { return strings.HasSuffix(h.composer(), "that wraps") },
+		},
+		{
+			name: "composer-mid-cursor",
+			keys: []tea.KeyPressMsg{
+				{Code: tea.KeyTab},
+				{Text: "hello 日本語 \U0001F468\u200D\U0001F469\u200D\U0001F467 world"},
+				{Code: tea.KeyLeft}, {Code: tea.KeyLeft}, {Code: tea.KeyLeft},
+				{Code: tea.KeyLeft}, {Code: tea.KeyLeft}, {Code: tea.KeyLeft}, {Code: tea.KeyLeft},
+			},
+			reached: func(h *shellHarness) bool { return strings.HasSuffix(h.composer(), "world") },
 		},
 		{name: "stream-info", keys: []tea.KeyPressMsg{{Code: '2', Mod: tea.ModAlt}}, reached: activeTab(" 2 Stream Info ")},
 		{name: "misc", keys: []tea.KeyPressMsg{{Code: '3', Mod: tea.ModAlt}}, reached: activeTab(" 3 Misc ")},
@@ -235,7 +245,7 @@ func TestUnframedChatKeepsNewestMessage(t *testing.T) {
 func TestSplashKeepsItsHeightOneCellWide(t *testing.T) {
 	for _, height := range []int{3, 4, 6} {
 		model, start := splashTestModel(t, 1, height)
-		view := splashViewAt(model, start.Add(widget.SplashDuration/2))
+		view := splashViewAt(model, start.Add(chrome.SplashDuration/2))
 		lines := strings.Split(ansi.Strip(view), "\n")
 		if len(lines) != height {
 			t.Fatalf("1x%d splash is %d lines, want %d:\n%s", height, len(lines), height, ansi.Strip(view))

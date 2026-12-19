@@ -5,7 +5,6 @@ import (
 
 	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
-	"github.com/worxbend/twi/internal/termtext"
 )
 
 // composerMetadataSeparator parts the channel and send state in the
@@ -41,23 +40,17 @@ func composerView(m shellModel, layout shellLayout) string {
 
 func plainComposerView(m shellModel, layout shellLayout) string {
 	active := activeChannelState(m)
-	input := active.composer.text
-	if input == "" && !composerFocused(m) {
-		input = composerPlaceholder(m, "")
-	} else if composerFocused(m) {
-		cursorWidth := 0
-		if layout.width >= 2 {
-			cursorWidth = 1
-		}
-		input = termtext.TakeTail(input, max(layout.width-cursorWidth, 0))
-		if cursorWidth > 0 {
-			cursor := "█"
-			if !composerCursorVisible(m) {
-				cursor = " "
-			}
-			input += cursor
-		}
-	}
+	before, after := active.composer.splitAtCursor()
+	input := chrome.PlainComposerInput(chrome.ComposerInput{
+		Before:        before,
+		After:         after,
+		Placeholder:   composerPlaceholder(m, ""),
+		Focused:       composerFocused(m),
+		CursorVisible: composerCursorVisible(m),
+		Foreground:    m.theme.Foreground,
+		Muted:         tokens(m).MutedText,
+		Surface:       m.theme.Surface,
+	}, layout.width)
 	if active.composer.replyTo != nil && layout.composerHeight >= 2 {
 		input = replyContextLine(m, layout.width) + "\n" + input
 	}
@@ -88,38 +81,17 @@ func composerCardContent(m shellModel, inner, width int) (rows [][]widget.Run, f
 }
 
 func composerInputSegments(m shellModel, width int) []widget.Run {
-	focused := composerFocused(m)
-	cursorWidth := 0
-	if focused && width > 0 {
-		cursorWidth = 1
-	}
-	available := max(width-cursorWidth, 0)
-	input := activeChannelState(m).composer.text
-	placeholder := false
-	if input == "" && !focused {
-		input = composerPlaceholder(m, "…")
-		placeholder = true
-	}
-	// The composer is append-only: a focused draft wider than the surface
-	// shows its tail, where the caret is.
-	if focused {
-		input = termtext.TakeTail(input, available)
-	} else {
-		input = termtext.Take(input, available)
-	}
-	foreground := m.theme.Foreground
-	if placeholder {
-		foreground = tokens(m).MutedText
-	}
-	segments := []widget.Run{{Text: input, Foreground: foreground}}
-	if focused && width > 0 {
-		cursor := "█"
-		if !composerCursorVisible(m) {
-			cursor = " "
-		}
-		segments = append(segments, widget.Run{Text: cursor, Foreground: m.theme.Foreground, Bold: true})
-	}
-	return segments
+	before, after := activeChannelState(m).composer.splitAtCursor()
+	return chrome.ComposerInputRuns(chrome.ComposerInput{
+		Before:        before,
+		After:         after,
+		Placeholder:   composerPlaceholder(m, "…"),
+		Focused:       composerFocused(m),
+		CursorVisible: composerCursorVisible(m),
+		Foreground:    m.theme.Foreground,
+		Muted:         tokens(m).MutedText,
+		Surface:       m.theme.Surface,
+	}, width)
 }
 
 func composerReplyChip(m shellModel, reply *composerReplyContext, room int) []widget.Run {

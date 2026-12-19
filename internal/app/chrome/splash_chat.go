@@ -1,8 +1,9 @@
-package widget
+package chrome
 
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -122,15 +123,15 @@ func (c splashChatColors) row(mascot SplashMascot, text string, width int, typin
 		head = mascot.Name
 	}
 
-	styledHead := StyledText(head, color, c.canvas, true)
-	styledSep := StyledText(": ", c.palette.Muted, c.canvas, false)
+	styledHead := widget.StyledText(head, color, c.canvas, true)
+	styledSep := widget.StyledText(": ", c.palette.Muted, c.canvas, false)
 	body := termtext.Fit(text, max(width-termtext.Width(head)-2, 1))
-	styledBody := StyledText(body, c.palette.Foreground, c.canvas, false)
+	styledBody := widget.StyledText(body, c.palette.Foreground, c.canvas, false)
 
 	plainWidth := termtext.Width(head) + 2 + termtext.Width(body)
 	pad := ""
 	if plainWidth < width {
-		pad = StyledText(strings.Repeat(" ", width-plainWidth), c.palette.Foreground, c.canvas, false)
+		pad = widget.StyledText(strings.Repeat(" ", width-plainWidth), c.palette.Foreground, c.canvas, false)
 	}
 	return styledHead + styledSep + styledBody + pad
 }

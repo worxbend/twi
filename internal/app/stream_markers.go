@@ -187,7 +187,7 @@ func streamMarkerListLines(m shellModel, width, height int) []widget.FormLine {
 	var header widget.FormLine
 	switch {
 	case m.markers.editing:
-		header = widget.FormLine{Text: " New marker description (enter=save, esc=cancel): " + m.markers.editor.String() + "█", Kind: widget.FormHeader}
+		header = widget.FormLine{Text: " New marker description (enter=save, esc=cancel): " + m.markers.editor.BeforeCursor() + "█" + m.markers.editor.AfterCursor(), Kind: widget.FormHeader}
 	case m.markers.create.status == asyncInFlight:
 		header = widget.FormLine{Text: streamMarkersPaneHeader + " (creating marker...)", Kind: widget.FormHeader}
 	case m.markers.create.status == asyncFailed:

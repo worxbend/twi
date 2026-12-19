@@ -1,8 +1,9 @@
-package widget
+package chrome
 
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
@@ -21,7 +22,7 @@ func StylePickerLines(tokens theme.Tokens, rows FilterListRows, width int) []str
 		case index == 0:
 			styled[index] = pickerPromptRow(line, rows, width, tokens)
 		case index == rows.StatusRow || index == rows.EmptyRow:
-			styled[index] = RenderRuns(width, tokens.Surface, Run{Text: line, Foreground: tokens.Muted, Italic: true})
+			styled[index] = widget.RenderRuns(width, tokens.Surface, widget.Run{Text: line, Foreground: tokens.Muted, Italic: true})
 		default:
 			var aside FilterListAside
 			if index < len(rows.Asides) {
@@ -39,21 +40,21 @@ func StylePickerLines(tokens theme.Tokens, rows FilterListRows, width int) []str
 func pickerPromptRow(line string, rows FilterListRows, width int, tokens theme.Tokens) string {
 	countCells := termtext.Width(rows.Count)
 	text := termtext.Take(line, width-countCells)
-	query := Run{Foreground: tokens.Text, Background: tokens.SurfaceHi}
+	query := widget.Run{Foreground: tokens.Text, Background: tokens.SurfaceHi}
 	if rows.Placeholder {
 		query.Foreground, query.Italic = tokens.MutedText, true
 	}
-	runs := []Run{{Text: text, Foreground: tokens.AccentText, Background: tokens.SurfaceHi, Bold: true}}
+	runs := []widget.Run{{Text: text, Foreground: tokens.AccentText, Background: tokens.SurfaceHi, Bold: true}}
 	if after, ok := strings.CutPrefix(text, FilterListPrompt); ok {
 		runs[0].Text, query.Text = FilterListPrompt, after
 		runs = append(runs, query)
 	}
-	line, used := RenderRunsUnpadded(width-countCells, tokens.SurfaceHi, runs...)
-	line += BackgroundSpaces(width-countCells-used, tokens.SurfaceHi)
+	line, used := widget.RenderRunsUnpadded(width-countCells, tokens.SurfaceHi, runs...)
+	line += widget.BackgroundSpaces(width-countCells-used, tokens.SurfaceHi)
 	if rows.Count == "" {
 		return line
 	}
-	return line + StyledText(rows.Count, tokens.MutedText, tokens.SurfaceHi, false)
+	return line + widget.StyledText(rows.Count, tokens.MutedText, tokens.SurfaceHi, false)
 }
 
 // pickerEntryRow draws one entry: the marker and label, on the Selection
@@ -61,26 +62,26 @@ func pickerPromptRow(line string, rows FilterListRows, width int, tokens theme.T
 func pickerEntryRow(line string, aside FilterListAside, selected bool, width int, tokens theme.Tokens) string {
 	background, foreground, tagColor := tokens.Surface, tokens.Text, tokens.MutedText
 	text := termtext.Take(line, width-aside.Cells())
-	runs := make([]Run, 0, 4)
+	runs := make([]widget.Run, 0, 4)
 	if selected {
 		background, foreground, tagColor = tokens.Selection, tokens.SelectionText, tokens.SelectionText
-		if after, marked := strings.CutPrefix(text, PickerSelectedPrefix); marked {
-			runs = append(runs, Run{Text: PickerSelectedPrefix, Foreground: tokens.Accent, Background: background, Bold: true})
+		if after, marked := strings.CutPrefix(text, widget.PickerSelectedPrefix); marked {
+			runs = append(runs, widget.Run{Text: widget.PickerSelectedPrefix, Foreground: tokens.Accent, Background: background, Bold: true})
 			text = after
 		}
 	}
-	runs = append(runs, Run{Text: text, Foreground: foreground, Background: background, Bold: selected})
-	line, used := RenderRunsUnpadded(width-aside.Cells(), background, runs...)
-	line += BackgroundSpaces(width-aside.Cells()-used, background)
+	runs = append(runs, widget.Run{Text: text, Foreground: foreground, Background: background, Bold: selected})
+	line, used := widget.RenderRunsUnpadded(width-aside.Cells(), background, runs...)
+	line += widget.BackgroundSpaces(width-aside.Cells()-used, background)
 	if aside.Tag != "" {
-		line += StyledText(aside.Tag, tagColor, background, false)
+		line += widget.StyledText(aside.Tag, tagColor, background, false)
 		if aside.Key != "" {
-			line += BackgroundSpaces(1, background)
+			line += widget.BackgroundSpaces(1, background)
 		}
 	}
 	if aside.Key != "" {
-		key := Keycap(aside.Key, tokens)
-		line += StyledText(key.Text, key.Foreground, key.Background, key.Bold)
+		key := widget.Keycap(aside.Key, tokens)
+		line += widget.StyledText(key.Text, key.Foreground, key.Background, key.Bold)
 	}
 	return line
 }

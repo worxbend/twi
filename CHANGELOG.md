@@ -13,6 +13,25 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Added
 
+- **Ranked picker matching and composer cursor editing:** searchable pickers
+  and autocomplete (command palette, emote picker, channel picker, category
+  picker, and `@mention` autocomplete) now share an in-house deterministic
+  ranker in `internal/app/widget` ordering matches by **exact > prefix > word
+  start > substring** with stable tie-breaking in existing order (and zero
+  allocations on the ASCII fast path). `widget.LineEditor` gains
+  grapheme-cluster cursor movement (`left`/`right` across ASCII, combining
+  marks, CJK, flags, keycaps, Indic conjuncts, and ZWJ emoji), start/end jumps
+  (`home`/`ctrl+a` and `end`/`alt+e`, leaving `ctrl+e` free for the emote
+  picker), word movement (`alt+b`/`alt+f`, `ctrl+left`/`ctrl+right`,
+  `alt+left`/`alt+right`), backward word delete (`ctrl+w`/`alt+backspace`),
+  forward grapheme delete (`delete`), and per-channel sent-message recall
+  (`up`/`down` in the composer when `@mention` autocomplete is closed, stashing
+  the unsent draft). The composer highlights the exact 1- or 2-cell wide
+  grapheme under the cursor when editing inside a draft, `@mention` completion
+  works at the cursor anywhere in a draft, and the contextual help bar lists
+  the composer editing keys whenever the composer has focus
+  ([quickstart](docs/quickstart.md#3-learn-the-keys),
+  [architecture](docs/architecture.md#packages)).
 - **Terminal-escape desktop notifications (SSH, tmux, containers):** opt in to
   terminal-escape notifications (OSC 99, OSC 777, or OSC 9 via Bubble Tea,
   with tmux/screen passthrough) using `notification_backend` (env

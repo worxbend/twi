@@ -23,10 +23,9 @@ var ctrlKeyPattern = regexp.MustCompile(`"ctrl\+([a-z])"`)
 // handled keys and comparing against the table catches the next one.
 func TestEveryHandledCtrlKeyIsDocumented(t *testing.T) {
 	// Keys handled only inside a modal that documents itself on screen, or
-	// that are standard text-editing bindings within an input.
+	// that are backspace aliases within an input.
 	exempt := map[string]bool{
-		"ctrl+h": true, // category picker: backspace alias
-		"ctrl+u": true, // input: clear line
+		"ctrl+h": true, // input: backspace alias
 	}
 
 	documented := documentedKeys()
@@ -129,7 +128,15 @@ func TestEveryContextualKeyIsDocumented(t *testing.T) {
 		"backspace": true, "ctrl+h": true, "ctrl+u": true, "space": true,
 	}
 	// Bubble Tea names the page-down key "pgdown"; the help writes "pgdn".
-	labels := map[string]string{"pgdown": "pgdn"}
+	// Terminal-compat word-editing aliases map to the canonical composer key.
+	labels := map[string]string{
+		"pgdown":        "pgdn",
+		"alt+backspace": "ctrl+w",
+		"ctrl+left":     "alt+b",
+		"alt+left":      "alt+b",
+		"ctrl+right":    "alt+f",
+		"alt+right":     "alt+f",
+	}
 	surfaces := []struct {
 		file    string
 		context widget.KeyContext
@@ -137,6 +144,7 @@ func TestEveryContextualKeyIsDocumented(t *testing.T) {
 		{file: "sidebar.go", context: widget.KeyContextSidebar},
 		{file: "stream_info_state.go", context: widget.KeyContextStreamInfo},
 		{file: "widget/filter_list.go", context: widget.KeyContextPicker},
+		{file: "widget/line_editor.go", context: widget.KeyContextComposer},
 	}
 	for _, surface := range surfaces {
 		source, err := os.ReadFile(surface.file)

@@ -68,11 +68,26 @@ docker compose run --rm mock
 | `ctrl+b` | Cycle badge style: `glyph`, `text`, `off`. Saved to config. |
 | `ctrl+y` | Toggle the highlight chip behind emotes (emoji never get one). Saved to config. |
 | `ctrl+n` | Toggle full usernames (`DisplayName (login)`). Saved to config. |
-| `@` + `tab` | Complete a chatter's name from the live roster. |
+| `@` + `tab` | Complete a chatter's name from the live roster (works at the cursor anywhere in the draft). |
+| `left` / `right` | Move the composer cursor one grapheme cluster at a time (including emoji, ZWJ sequences, combining marks, and CJK). |
+| `home` / `ctrl+a` | Jump to the start of the composer line. |
+| `end` / `alt+e` | Jump to the end of the composer line (`ctrl+e` stays bound to the emote picker). |
+| `alt+b` / `alt+f` (`ctrl+left` / `ctrl+right`) | Move the composer cursor one word left or right. |
+| `ctrl+w` / `alt+backspace` | Delete the word before the cursor. |
+| `delete` | Delete the grapheme cluster at the cursor. |
+| `ctrl+u` | Clear the composer line. |
+| `up` / `down` (in composer) | Recall previously sent messages for the active channel (when `@mention` autocomplete is not open, stashing any unsent draft). |
+| `ctrl+e` | Open or close the emote picker. |
+| `ctrl+t` | Open or close the theme picker with live preview. |
 | `ctrl+l` | Clear the active channel's local chat history. Press twice — the first press asks, any other key cancels. |
 | `ctrl+r` | Request a reconnect when the active chat source supports it. |
 | `enter` | Send the composer text when connected live, or run the highlighted picker entry. |
 | `/channels` | Open the channel picker, or `/channels somechannel` to open one directly. |
+
+Searchable pickers and `@mention` autocomplete rank matches deterministically by
+tier (**exact > prefix > word start > substring**) and preserve their existing
+order on ties. While the composer has focus, the bottom help bar lists the
+composer editing keys automatically.
 
 Mouse support is enabled by default: click tabs, sidebar channels (or their
 `✕` to close), palette and picker rows, the composer, and messages; scroll chat

@@ -188,7 +188,9 @@ func (h *shellHarness) composer() string {
 }
 
 func (h *shellHarness) setComposer(text string) {
-	activeChannelState(h.m).composer.text = text
+	state := activeChannelState(h.m)
+	state.composer.text = text
+	state.composer.cursorFromEnd = 0
 }
 
 func (h *shellHarness) reply() *composerReplyContext {

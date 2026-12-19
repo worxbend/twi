@@ -172,28 +172,33 @@ func handleEscapeKey(m *shellModel) {
 	activeChannelState(*m).composer.replyTo = nil
 }
 
-func handleComposerKey(m *shellModel, key string) (tea.Cmd, bool) {
-	switch key {
-	case "backspace", "ctrl+h":
-		if m.focus == focusComposer {
-			activeChannelState(*m).composer.backspaceDraft()
-			resetMentionSelection(m)
-		}
-	case "ctrl+u":
-		if m.focus == focusComposer {
-			activeChannelState(*m).composer.clearDraft()
-		}
-	case "enter":
-		if m.focus == focusComposer {
-			return queueComposerSend(m), true
-		}
-	case "space":
-		if m.focus == focusComposer {
-			insertComposerText(m, " ")
-		}
-	default:
+func handleComposerKey(m *shellModel, msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	if m.focus != focusComposer {
 		return nil, false
 	}
+	switch msg.String() {
+	case "enter":
+		return queueComposerSend(m), true
+	case "up":
+		if activeChannelState(*m).composer.historyPrev() {
+			resetMentionSelection(m)
+		}
+		return nil, true
+	case "down":
+		if activeChannelState(*m).composer.historyNext() {
+			resetMentionSelection(m)
+		}
+		return nil, true
+	}
+	state := activeChannelState(*m)
+	handled, capped := state.composer.handleKey(msg)
+	if !handled {
+		return nil, false
+	}
+	if capped {
+		state.composer.notice = draftCappedNotice(m.frames.lastFrameAt)
+	}
+	resetMentionSelection(m)
 	return nil, true
 }
 
@@ -218,13 +223,15 @@ func handleChatNavigationKey(m *shellModel, key string) (tea.Cmd, bool) {
 	case "esc":
 		handleEscapeKey(m)
 	case "up":
-		if m.focus == focusChat {
-			selectReplyMessage(m, -1)
+		if m.focus != focusChat {
+			return nil, false
 		}
+		selectReplyMessage(m, -1)
 	case "down":
-		if m.focus == focusChat {
-			selectReplyMessage(m, 1)
+		if m.focus != focusChat {
+			return nil, false
 		}
+		selectReplyMessage(m, 1)
 	default:
 		return nil, false
 	}
@@ -263,7 +270,7 @@ func handleKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	if cmd, handled := handleChatNavigationKey(m, key); handled {
 		return cmd
 	}
-	if cmd, handled := handleComposerKey(m, key); handled {
+	if cmd, handled := handleComposerKey(m, msg); handled {
 		return cmd
 	}
 	if msg.Text == "" {
@@ -273,10 +280,6 @@ func handleKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 		if cmd, handled := handleRuneShortcut(m, r); handled {
 			return cmd
 		}
-	}
-	if m.focus == focusComposer {
-		insertComposerText(m, msg.Text)
-		resetMentionSelection(m)
 	}
 	return nil
 }

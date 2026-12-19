@@ -35,14 +35,14 @@ func splashViewAt(m shellModel, now time.Time) string {
 	fraction := splashFraction(m, now)
 	canvas := canvasBackground(m)
 
-	contentWidth := widget.SplashContentWidth(width)
-	logo := widget.SplashLogoForSize(width, height)
-	logoWidth := widget.WidestLine(logo)
+	contentWidth := chrome.SplashContentWidth(width)
+	logo := chrome.SplashLogoForSize(width, height)
+	logoWidth := chrome.WidestLine(logo)
 	phase := gradientPhase(m, max(logoWidth, 1))
 
 	logoLines := make([]string, 0, len(logo))
 	for row, line := range logo {
-		centered := widget.CenteredFittedLine(line, contentWidth)
+		centered := chrome.CenteredFittedLine(line, contentWidth)
 		logoLines = append(logoLines, chrome.GradientText(centered, chrome.Gradient{
 			Start: m.theme.Accent, End: chrome.GradientEndFor(m.theme.Palette), Background: canvas,
 			Phase: phase + row*2, Bold: true,
@@ -52,25 +52,28 @@ func splashViewAt(m shellModel, now time.Time) string {
 	elapsed := splashElapsed(m, now)
 	taglineLine := splashTaglineLine(m, contentWidth, elapsed, canvas)
 	decorativeLine := splashDecorativeLine(m, contentWidth, elapsed, canvas)
-	blankLine := widget.StyledText(widget.CenteredFittedLine("", contentWidth), m.theme.Muted, canvas, false)
-	progressWidth := min(widget.SplashProgressWidth, max(contentWidth-2, 0))
+	blankLine := widget.StyledText(chrome.CenteredFittedLine("", contentWidth), m.theme.Muted, canvas, false)
+	progressWidth := min(chrome.SplashProgressWidth, max(contentWidth-2, 0))
 	// The boot meter is the design system's sub-cell progress bar: a gradient
 	// fill in eighth-cell steps over a dim track, bracketed in mute if it fits.
-	meter := progressBar(m, progressWidth, fraction, canvas, phase)
+	meter := chrome.ProgressBar(chrome.ProgressBarSpec{
+		Palette: m.theme.Palette, Tokens: tokens(m), Width: progressWidth,
+		Fraction: fraction, Background: canvas, Phase: phase,
+	})
 	if contentWidth >= progressWidth+2 {
 		meter = widget.StyledText("[", m.theme.Muted, canvas, false) + meter + widget.StyledText("]", m.theme.Muted, canvas, false)
 	}
 	progressLine := centeredEffectLine(meter, contentWidth, canvas)
-	phaseLine := widget.SplashPhaseLine(fraction, activeChannelName(m), contentWidth, m.theme.Muted, canvas)
+	phaseLine := chrome.SplashPhaseLine(fraction, activeChannelName(m), contentWidth, m.theme.Muted, canvas)
 	// The chat gets whatever vertical room is left after everything else has
 	// been placed, so it never pushes the logo or the progress bar off a
 	// short terminal.
-	chatRows := widget.SplashChatRows(m.theme.Palette, canvas, fraction, contentWidth, widget.SplashChatBudget(height, len(logo)))
-	lines := widget.SplashLinesForHeight(height, widget.SplashParts{
+	chatRows := chrome.SplashChatRows(m.theme.Palette, canvas, fraction, contentWidth, chrome.SplashChatBudget(height, len(logo)))
+	lines := chrome.SplashLinesForHeight(height, chrome.SplashParts{
 		Logo: logoLines, Tagline: taglineLine, Decorative: decorativeLine,
 		Blank: blankLine, Progress: progressLine, Phase: phaseLine, Chat: chatRows,
 	})
-	return widget.RenderSplashCanvas(width, height, canvas, lines)
+	return chrome.RenderSplashCanvas(width, height, canvas, lines)
 }
 
 // splashTaglineLine types the tagline in behind a caret. The label is
@@ -78,14 +81,14 @@ func splashViewAt(m shellModel, now time.Time) string {
 // their final position instead of sliding left as characters land.
 //
 // The step is set explicitly rather than taken from the effect default
-// because the tagline has to finish inside widget.SplashDuration in every
+// because the tagline has to finish inside chrome.SplashDuration in every
 // animation mode; a reduced-motion default would still be typing when the
 // splash lifts.
 func splashTaglineLine(m shellModel, contentWidth int, elapsed time.Duration, canvas string) string {
 	cfg := textEffectConfig(m, animation.EffectTypewriter)
 	cfg.Bold = true
-	cfg.Step = widget.SplashTaglineStep(m.motion.mode())
-	frame := animatedText(termtext.Take(widget.SplashTaglineText, contentWidth), cfg, elapsed-widget.SplashTaglineDelay, canvas)
+	cfg.Step = chrome.SplashTaglineStep(m.motion.mode())
+	frame := animatedText(termtext.Take(chrome.SplashTaglineText, contentWidth), cfg, elapsed-chrome.SplashTaglineDelay, canvas)
 	return centeredEffectLine(frame, contentWidth, canvas)
 }
 
@@ -95,7 +98,7 @@ func splashTaglineLine(m shellModel, contentWidth int, elapsed time.Duration, ca
 func splashDecorativeLine(m shellModel, contentWidth int, elapsed time.Duration, canvas string) string {
 	cfg := textEffectConfig(m, animation.EffectShimmer)
 	cfg.Base = m.theme.Muted
-	frame := animatedText(termtext.Take(widget.SplashDecorativeText, contentWidth), cfg, elapsed, canvas)
+	frame := animatedText(termtext.Take(chrome.SplashDecorativeText, contentWidth), cfg, elapsed, canvas)
 	return centeredEffectLine(frame, contentWidth, canvas)
 }
 
@@ -104,11 +107,11 @@ func splashElapsed(m shellModel, now time.Time) time.Duration {
 	if m.frames.splashUntil.IsZero() {
 		return 0
 	}
-	return widget.SplashDuration - m.frames.splashUntil.Sub(now)
+	return chrome.SplashDuration - m.frames.splashUntil.Sub(now)
 }
 
 func splashFraction(m shellModel, now time.Time) float64 {
-	return widget.ClampFraction(float64(splashElapsed(m, now)) / float64(widget.SplashDuration))
+	return chrome.ClampFraction(float64(splashElapsed(m, now)) / float64(chrome.SplashDuration))
 }
 
 // splashDeadline returns when the startup splash should end, or the zero
@@ -118,5 +121,5 @@ func splashDeadline(mode display.MotionMode) time.Time {
 	if mode == display.MotionOff {
 		return time.Time{}
 	}
-	return time.Now().Add(widget.SplashDuration)
+	return time.Now().Add(chrome.SplashDuration)
 }

@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/worxbend/twi/internal/app/widget"
+	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -143,4 +144,121 @@ func ReplyChip(author, excerpt string, room int, tokens theme.Tokens) []widget.R
 		chip = cutRuns(chip, max(cells, 2), true)
 	}
 	return append(chip, hint...)
+}
+
+// ComposerInput describes the editable text line drawn inside a composer card
+// or narrow plain fallback. Before and After split the line at the cursor.
+type ComposerInput struct {
+	Before        string
+	After         string
+	Placeholder   string
+	Focused       bool
+	CursorVisible bool
+	Foreground    string
+	Muted         string
+	Surface       string
+}
+
+// ComposerInputRuns lays out an input line width cells wide, keeping the
+// cursor visible and highlighting the exact grapheme cluster under the cursor
+// (1 cell for ASCII, 2 cells for wide CJK/emoji/ZWJ) when the cursor is inside
+// the text, or drawing a trailing block cursor at the end.
+func ComposerInputRuns(in ComposerInput, width int) []widget.Run {
+	if width <= 0 {
+		return nil
+	}
+	if !in.Focused {
+		text, fg := in.Before+in.After, in.Foreground
+		if text == "" && in.Placeholder != "" {
+			text, fg = in.Placeholder, in.Muted
+		}
+		return []widget.Run{{Text: termtext.Take(text, width), Foreground: fg}}
+	}
+	visBefore, cursor, visTail, atEnd := composerWindow(in.Before, in.After, width)
+	if cursor == "" {
+		return []widget.Run{{Text: termtext.Take(in.Before+in.After, width), Foreground: in.Foreground}}
+	}
+	runs := make([]widget.Run, 0, 3)
+	if visBefore != "" {
+		runs = append(runs, widget.Run{Text: visBefore, Foreground: in.Foreground})
+	}
+	runs = append(runs, composerCursorRun(in, cursor, atEnd))
+	if visTail != "" {
+		runs = append(runs, widget.Run{Text: visTail, Foreground: in.Foreground})
+	}
+	return runs
+}
+
+// PlainComposerInput renders the single-line plain fallback used when the
+// terminal is too narrow for the framed composer card.
+func PlainComposerInput(in ComposerInput, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	if !in.Focused {
+		text := in.Before + in.After
+		if text == "" {
+			text = in.Placeholder
+		}
+		return termtext.Take(text, width)
+	}
+	if width < 2 {
+		return termtext.TakeTail(in.Before, width)
+	}
+	visBefore, cursor, visTail, atEnd := composerWindow(in.Before, in.After, width)
+	if cursor == "" {
+		return termtext.Take(in.Before+in.After, width)
+	}
+	if atEnd {
+		if !in.CursorVisible {
+			cursor = " "
+		}
+		return visBefore + cursor
+	}
+	if in.CursorVisible {
+		cursor = widget.StyledText(cursor, in.Surface, in.Foreground, true)
+	}
+	return visBefore + cursor + visTail
+}
+
+func composerCursorRun(in ComposerInput, cursor string, atEnd bool) widget.Run {
+	if atEnd {
+		if !in.CursorVisible {
+			cursor = " "
+		}
+		return widget.Run{Text: cursor, Foreground: in.Foreground, Bold: true}
+	}
+	if in.CursorVisible {
+		return widget.Run{Text: cursor, Foreground: in.Surface, Background: in.Foreground, Bold: true}
+	}
+	return widget.Run{Text: cursor, Foreground: in.Foreground}
+}
+
+// composerWindow fits Before, the grapheme cluster under the cursor, and a
+// lookahead of After into at most width cells without splitting a cluster.
+func composerWindow(before, after string, width int) (visBefore, cursor, visTail string, atEnd bool) {
+	if after == "" {
+		return termtext.TakeTail(before, max(width-1, 0)), "█", "", true
+	}
+	cursorWidth := 0
+	for cluster, cw := range termtext.Clusters(after) {
+		cursor, cursorWidth = cluster, cw
+		break
+	}
+	if cursorWidth > width {
+		return "", "", "", false
+	}
+	tail := after[len(cursor):]
+	remaining := width - cursorWidth
+	beforeWidth := termtext.Width(before)
+	if beforeWidth <= remaining {
+		return before, cursor, termtext.Take(tail, remaining-beforeWidth), false
+	}
+	tailBudget := 0
+	if tail != "" && remaining >= 4 {
+		tailBudget = min(termtext.Width(tail), max(remaining/4, 2))
+		tailBudget = min(tailBudget, remaining)
+	}
+	visTail, usedTail := termtext.TakeWithWidth(tail, tailBudget)
+	return termtext.TakeTail(before, remaining-usedTail), cursor, visTail, false
 }

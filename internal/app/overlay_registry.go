@@ -2,6 +2,7 @@ package app
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 )
 
@@ -115,7 +116,7 @@ func overlayPanelFor(kind overlayKind) (overlayPanel, bool) {
 			rows: func(m *shellModel) overlayList {
 				picker := &m.overlays.channelPicker
 				return overlayList{FilterList: &picker.FilterList, count: len(channelPickerEntries(*m)),
-					headerRows: widget.FilterListHeaderRows(picker.status(m.followedChannels))}
+					headerRows: chrome.FilterListHeaderRows(picker.status(m.followedChannels))}
 			},
 			handlePaste: pasteIntoChannelPicker, view: channelPickerView}, true
 	case overlayCategory:

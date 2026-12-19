@@ -121,7 +121,7 @@ func handleChannelPickerKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 	// them here: display names can contain spaces even though logins cannot,
 	// so it types rather than acting as the leader key.
 	picker := &m.overlays.channelPicker
-	page := widget.FilterListPage(m.layout().overlay.contentHeight, widget.FilterListHeaderRows(picker.status(m.followedChannels)))
+	page := chrome.FilterListPage(m.layout().overlay.contentHeight, chrome.FilterListHeaderRows(picker.status(m.followedChannels)))
 	widget.HandleFilterListKey(msg, &picker.FilterList, func() int { return len(channelPickerEntries(*m)) }, page)
 	return nil
 }
@@ -153,12 +153,13 @@ func commitChannelPickerSelection(m *shellModel) tea.Cmd {
 	return openChannel(m, login)
 }
 
-// channelPickerEntries builds the filtered, ordered row list: open channels
-// first (they are the switch targets), then followed channels, then the
-// literal typed name when it matches nothing already listed.
+// channelPickerEntries builds the filtered, ranked row list: open channels,
+// then followed channels, then configured defaults, ranked by exact > prefix >
+// word start > substring (preserving open > followed > default on ties), with
+// the literal typed name last when it matches nothing already listed.
 func channelPickerEntries(m shellModel) []channelPickerEntry {
-	query := strings.ToLower(strings.TrimSpace(m.overlays.channelPicker.Query))
-	query = strings.TrimPrefix(query, "#")
+	query := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(m.overlays.channelPicker.Query)), "#")
+	q := widget.NewMatchQuery(query)
 
 	open := m.channels.channelNames()
 	follows := m.followedChannels.Channels
@@ -167,10 +168,6 @@ func channelPickerEntries(m shellModel) []channelPickerEntry {
 	add := func(entry channelPickerEntry) {
 		key := twitch.ChannelKey(entry.login)
 		if key == "" || seen[key] {
-			return
-		}
-		if query != "" && !strings.Contains(strings.ToLower(entry.login), query) &&
-			!strings.Contains(strings.ToLower(entry.display), query) {
 			return
 		}
 		seen[key] = true
@@ -195,6 +192,11 @@ func channelPickerEntries(m shellModel) []channelPickerEntry {
 	// they are the channels this install is set up for.
 	for _, name := range m.settings.identity.Channels {
 		add(channelPickerEntry{login: name, display: name})
+	}
+	if !q.Empty() {
+		entries = widget.RankBy(entries, func(entry channelPickerEntry) widget.MatchTier {
+			return q.MatchAny(entry.login, entry.display)
+		})
 	}
 
 	// The literal row goes last and only when the typed name is not already
@@ -228,15 +230,15 @@ func channelPickerView(m shellModel, layout shellLayout) string {
 		accent: m.frameAccent(),
 		pane:   layout.overlay,
 		lines: func(width, height int) []string {
-			return widget.StylePickerLines(tokens(m), channelPickerRows(m, width, height), width)
+			return chrome.StylePickerLines(tokens(m), channelPickerRows(m, width, height), width)
 		},
 	})
 }
 
-func channelPickerRows(m shellModel, width, height int) widget.FilterListRows {
+func channelPickerRows(m shellModel, width, height int) chrome.FilterListRows {
 	picker := m.overlays.channelPicker
 	entries := channelPickerEntries(m)
-	view := widget.FilterListView{
+	view := chrome.FilterListView{
 		Query:       picker.Query,
 		Placeholder: "channel name",
 		Count:       widget.Count(len(entries), "channel", "channels"),

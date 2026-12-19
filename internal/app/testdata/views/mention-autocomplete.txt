@@ -27,4 +27,4 @@
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 ┃ great point @nov█                                                                                                                │
 ╰─ @  ⚔nova_dev    tab  ───────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  ctrl+p palette  i/o compose  j/k select  r reply  space e channels  [/] switch  ? help  q quit           mock source: no network  
+  enter send  esc chat  home/ctrl+a start  end/alt+e end  alt+b/alt+f word  ctrl+w del word  delete del  up/down history            

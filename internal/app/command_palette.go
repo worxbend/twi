@@ -108,7 +108,7 @@ func handleCommandPaletteKey(m *shellModel, msg tea.KeyPressMsg) tea.Cmd {
 		visible = filterCommandPaletteCommands(commands, list.Query)
 		return len(visible)
 	}
-	page := widget.FilterListPage(m.layout().overlay.contentHeight, widget.FilterListHeaderRows(""))
+	page := chrome.FilterListPage(m.layout().overlay.contentHeight, chrome.FilterListHeaderRows(""))
 	widget.HandleFilterListKey(msg, list, countVisible, page)
 	refreshPaletteReveal(m, visible, m.now())
 	return nil
@@ -141,36 +141,14 @@ func visibleCommandPaletteCommands(m shellModel) []commandPaletteCommand {
 }
 
 func filterCommandPaletteCommands(commands []commandPaletteCommand, query string) []commandPaletteCommand {
-	query = strings.TrimSpace(strings.ToLower(query))
-	if query == "" {
+	if widget.NewMatchQuery(query).Empty() {
 		return commands
 	}
-	tokens := strings.Fields(query)
-	filtered := make([]commandPaletteCommand, 0, len(commands))
-	for _, command := range commands {
-		if commandPaletteCommandMatches(command, tokens) {
-			filtered = append(filtered, command)
-		}
-	}
-	return filtered
-}
-
-func commandPaletteCommandMatches(command commandPaletteCommand, tokens []string) bool {
-	fields := []string{
-		string(command.action),
-		command.title,
-		command.shortcut,
-		command.note,
-		command.channel,
-		strings.Join(command.keywords, " "),
-	}
-	haystack := strings.ToLower(strings.Join(fields, " "))
-	for _, token := range tokens {
-		if !strings.Contains(haystack, token) {
-			return false
-		}
-	}
-	return true
+	return widget.RankBy(commands, func(command commandPaletteCommand) widget.MatchTier {
+		primary := []string{command.title, command.channel}
+		secondary := append([]string{string(command.action), command.shortcut, command.note}, command.keywords...)
+		return widget.MatchFields(query, primary, secondary)
+	})
 }
 
 func commandPaletteView(m shellModel, layout shellLayout) string {
@@ -182,22 +160,22 @@ func commandPaletteView(m shellModel, layout shellLayout) string {
 		lines: func(width, height int) []string {
 			rows := commandPaletteRows(m, width, height)
 			rows.Lines = paletteRevealedLines(m, rows.Lines, width)
-			return widget.StylePickerLines(tokens(m), rows, width)
+			return chrome.StylePickerLines(tokens(m), rows, width)
 		},
 	})
 }
 
-func commandPaletteRows(m shellModel, width, height int) widget.FilterListRows {
+func commandPaletteRows(m shellModel, width, height int) chrome.FilterListRows {
 	return paletteRows(visibleCommandPaletteCommands(m), m.overlays.palette.FilterList, width, height)
 }
 
 // paletteRows lays out commands, the palette's visible rows, under a prompt
 // that shows list's query and the match count, with list's selection marked
 // and each command's note and key flush right.
-func paletteRows(commands []commandPaletteCommand, list widget.FilterList, width, height int) widget.FilterListRows {
+func paletteRows(commands []commandPaletteCommand, list widget.FilterList, width, height int) chrome.FilterListRows {
 	n := len(commands)
-	view := widget.FilterListView{Query: list.Query, Placeholder: "search commands", Count: widget.Count(n, "command", "commands"),
-		Labels: make([]string, n), Keys: make([]string, n), Tags: make([]string, n), Selected: list.Selected, Empty: widget.FilterListEmptyRow}
+	view := chrome.FilterListView{Query: list.Query, Placeholder: "search commands", Count: widget.Count(n, "command", "commands"),
+		Labels: make([]string, n), Keys: make([]string, n), Tags: make([]string, n), Selected: list.Selected, Empty: chrome.FilterListEmptyRow}
 	for i, command := range commands {
 		view.Labels[i], view.Keys[i], view.Tags[i] = command.title, command.shortcut, command.note
 	}

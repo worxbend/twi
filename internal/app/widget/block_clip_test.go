@@ -60,12 +60,3 @@ func TestFitStyledLinesMatchesPadPaneLinesOnPlainText(t *testing.T) {
 		}
 	}
 }
-
-// TestExactSizeFallbacksClipRatherThanWrap gives each Lip Gloss fallback a
-// line two cells too wide and one line too many: the result keeps its exact
-// size, losing right-edge cells and the extra row instead of gaining rows.
-func TestExactSizeFallbacksClipRatherThanWrap(t *testing.T) {
-	width, height := 10, 3
-	lines := []string{strings.Repeat("s", width+2), "a", "b", "past the height"}
-	assertBlockShape(t, "RenderSplashCanvas", RenderSplashCanvas(width, height, "#0B0910", lines), width, height)
-}

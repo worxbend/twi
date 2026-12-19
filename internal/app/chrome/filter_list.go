@@ -1,6 +1,9 @@
-package widget
+package chrome
 
-import "github.com/worxbend/twi/internal/termtext"
+import (
+	"github.com/worxbend/twi/internal/app/widget"
+	"github.com/worxbend/twi/internal/termtext"
+)
 
 // FilterListEmptyRow is what a searchable overlay draws under its header
 // when its query matches nothing.
@@ -123,7 +126,7 @@ func (v FilterListView) Rows(width, height int) FilterListRows {
 	case len(v.Labels) > 0:
 		rows.SelectedRow = len(lines) - 1 + PickerSelectedLine(v.Selected, len(v.Labels), listPane)
 		start, end := v.LabelWindow(len(v.Labels), height)
-		selected := DrawnSelection(v.Selected, len(v.Labels))
+		selected := widget.DrawnSelection(v.Selected, len(v.Labels))
 		for i := start; i < end; i++ {
 			line, aside := v.entryLine(i, i == selected, width)
 			rows.Asides[len(lines)] = aside
@@ -133,7 +136,7 @@ func (v FilterListView) Rows(width, height int) FilterListRows {
 		rows.EmptyRow = len(lines)
 		lines = append(lines, "  "+v.Empty)
 	}
-	rows.Lines = PadPaneLines(lines, width, height)
+	rows.Lines = widget.PadPaneLines(lines, width, height)
 	return rows
 }
 
@@ -148,7 +151,7 @@ func (v FilterListView) promptLine(rows *FilterListRows, width int) string {
 	text = FilterListPrompt + text
 	countCells := termtext.Width(v.Count)
 	if v.Count == "" || termtext.Width(text)+2+countCells > width {
-		return Cut(text, width)
+		return widget.Cut(text, width)
 	}
 	rows.Count = v.Count
 	return termtext.Fit(text, width-countCells) + v.Count
@@ -160,7 +163,7 @@ func (v FilterListView) promptLine(rows *FilterListRows, width int) string {
 func (v FilterListView) entryLine(i int, selected bool, width int) (string, FilterListAside) {
 	prefix := "  "
 	if selected {
-		prefix = PickerSelectedPrefix
+		prefix = widget.PickerSelectedPrefix
 	}
 	label := v.Labels[i]
 	aside := FilterListAside{Tag: entryAt(v.Tags, i), Key: entryAt(v.Keys, i)}
@@ -176,7 +179,7 @@ func (v FilterListView) entryLine(i int, selected bool, width int) (string, Filt
 	if aside.Cells() > 0 {
 		room -= aside.Cells() + 1
 	}
-	text := termtext.Fit(prefix+Cut(label, room), width-aside.Cells()) + aside.Tag
+	text := termtext.Fit(prefix+widget.Cut(label, room), width-aside.Cells()) + aside.Tag
 	if aside.Tag != "" && aside.Key != "" {
 		text += " "
 	}
@@ -209,25 +212,16 @@ func (v FilterListView) LabelWindow(total, height int) (start, end int) {
 	return start, min(total, start+height-headerRows)
 }
 
-// DrawnSelection is the entry a list draws highlighted, and so the one enter
-// and a click act on: selected, clamped into the count entries (0 when there
-// are none). The rows behind these panes can change under the highlight - a
-// search returns fewer results, a channel closes - so a selection can outlive
-// the entry it pointed at.
-func DrawnSelection(selected, count int) int {
-	return max(0, min(selected, count-1))
-}
-
 // pickerWindow decides which slice of a selectable list a pane should draw and
 // which entry in it is highlighted.
 //
 // It returns the index to start drawing from and the selection to highlight,
-// with an out-of-range selection clamped (see DrawnSelection). One row of the
-// pane goes to the filter line above the list, which is why the window is one
-// shorter than the pane.
+// with an out-of-range selection clamped (see widget.DrawnSelection). One row
+// of the pane goes to the filter line above the list, which is why the window
+// is one shorter than the pane.
 func pickerWindow(selected, total, paneHeight int) (start, active int) {
-	selected = DrawnSelection(selected, total)
-	return ListWindowStart(selected, total, paneHeight-1), selected
+	selected = widget.DrawnSelection(selected, total)
+	return widget.ListWindowStart(selected, total, paneHeight-1), selected
 }
 
 // PickerSelectedLine computes which row index of a picker's drawn lines
@@ -239,20 +233,4 @@ func PickerSelectedLine(selected, total, height int) int {
 	}
 	start, active := pickerWindow(selected, total, height)
 	return 1 + active - start
-}
-
-// ListWindowStart is the first entry a list height rows tall draws so that
-// selected sits as near the middle as the list's ends allow.
-func ListWindowStart(selected, total, height int) int {
-	if height <= 0 || total <= height {
-		return 0
-	}
-	start := selected - height/2
-	if start < 0 {
-		return 0
-	}
-	if start+height > total {
-		return total - height
-	}
-	return start
 }

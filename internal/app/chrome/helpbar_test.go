@@ -19,10 +19,11 @@ import (
 func TestHelpBarDropsWholeEntriesAtEveryWidth(t *testing.T) {
 	tokens := theme.For(theme.DefaultPalette())
 	bars := map[string]HelpRow{
-		"compact": {Entries: widget.CompactFooter, Badge: "mock source: no network", BadgePriority: widget.SourceBadgePriority},
-		"session": {Entries: widget.HelpGroupEntries(widget.KeyGroupSession), Badge: "live IRC"},
-		"picker":  {Entries: widget.ContextHelpEntries(widget.KeyContextPicker)},
-		"inspect": {Entries: widget.ContextHelpEntries(widget.KeyContextInspect)},
+		"compact":  {Entries: widget.CompactFooter, Badge: "mock source: no network", BadgePriority: widget.SourceBadgePriority},
+		"session":  {Entries: widget.HelpGroupEntries(widget.KeyGroupSession), Badge: "live IRC"},
+		"picker":   {Entries: widget.ContextHelpEntries(widget.KeyContextPicker)},
+		"inspect":  {Entries: widget.ContextHelpEntries(widget.KeyContextInspect)},
+		"composer": {Entries: widget.ContextHelpEntries(widget.KeyContextComposer)},
 	}
 	for name, row := range bars {
 		for width := 0; width <= 200; width++ {

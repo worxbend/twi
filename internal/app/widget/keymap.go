@@ -31,6 +31,7 @@ const (
 	KeyContextStreamInfo
 	KeyContextPicker
 	KeyContextInspect
+	KeyContextComposer
 )
 
 const (
@@ -103,6 +104,16 @@ var KeyBindings = []KeyBinding{
 	{Keys: "u", Description: "copy link", Context: KeyContextInspect},
 	{Keys: "j/k", Description: "select", Context: KeyContextInspect},
 	{Keys: "K/esc", Description: "close", Context: KeyContextInspect},
+
+	{Keys: "enter", Description: "send", Context: KeyContextComposer},
+	{Keys: "esc", Description: "chat", Context: KeyContextComposer},
+	{Keys: "home/ctrl+a", Description: "start", Context: KeyContextComposer},
+	{Keys: "end/alt+e", Description: "end", Context: KeyContextComposer},
+	{Keys: "alt+b/alt+f", Description: "word", Context: KeyContextComposer},
+	{Keys: "ctrl+w", Description: "del word", Context: KeyContextComposer},
+	{Keys: "delete", Description: "del", Context: KeyContextComposer},
+	{Keys: "up/down", Description: "history", Context: KeyContextComposer},
+	{Keys: "ctrl+u", Description: "clear", Context: KeyContextComposer},
 }
 
 // KeyBindingFor returns the first binding whose Keys is keys, so a surface

@@ -1,7 +1,6 @@
 package widget
 
 import (
-	"fmt"
 	"testing"
 	"unsafe"
 
@@ -49,27 +48,5 @@ func TestStyledLineStopsAtWidth(t *testing.T) {
 	want := StyledText("ab", "#FFFFFF", "#16121E", false) + StyledText("日 ", "#FFFFFF", "#16121E", true) + "!"
 	if got := line.String(); got != want {
 		t.Fatalf("StyledLine = %q, want %q", got, want)
-	}
-}
-
-func TestLabelWindowMatchesDrawnRows(t *testing.T) {
-	labels := make([]string, 40)
-	for i := range labels {
-		labels[i] = fmt.Sprintf("entry-%02d", i)
-	}
-	for _, status := range []string{"", "loading"} {
-		for height := 0; height <= 8; height++ {
-			for _, selected := range []int{-1, 0, 7, 39, 60} {
-				view := FilterListView{Query: "h", Status: status, Labels: labels, Selected: selected}
-				start, end := view.LabelWindow(len(labels), height)
-				sparse := FilterListView{Query: "h", Status: status, Labels: make([]string, len(labels)), Selected: selected}
-				copy(sparse.Labels[start:end], labels[start:end])
-				got, want := sparse.Rows(30, height), view.Rows(30, height)
-				if fmt.Sprint(got) != fmt.Sprint(want) {
-					t.Fatalf("status %q height %d selected %d: window [%d,%d) rows %q, want %q",
-						status, height, selected, start, end, got.Lines, want.Lines)
-				}
-			}
-		}
 	}
 }

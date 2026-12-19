@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/config"
@@ -54,47 +55,10 @@ func TestRenderRunsLeavesBlankForegroundUnstyled(t *testing.T) {
 	}
 }
 
-func TestProgressBarWidthAndFillStates(t *testing.T) {
-	h := newMockHarness(t, "alpha", config.Default(), nil)
-	for _, fraction := range []float64{0, 0.37, 0.5, 1} {
-		bar := progressBar(h.m, 16, fraction, canvasBackground(h.m), 0)
-		if got := lipgloss.Width(bar); got != 16 {
-			t.Fatalf("progressBar(%v) width = %d, want 16: %q", fraction, got, bar)
-		}
-	}
-	empty := progressBar(h.m, 16, 0, canvasBackground(h.m), 0)
-	full := progressBar(h.m, 16, 1, canvasBackground(h.m), 0)
-	if strings.Contains(empty, progressFullGlyph) {
-		t.Fatalf("empty progress bar drew a fill cell: %q", empty)
-	}
-	if count := strings.Count(full, progressFullGlyph); count != 16 {
-		t.Fatalf("full progress bar fill cells = %d, want 16: %q", count, full)
-	}
-}
-
-func TestProgressBarAdvancesInSubCellSteps(t *testing.T) {
-	h := newMockHarness(t, "alpha", config.Default(), nil)
-	// 1/32 of a 16-cell bar is half a cell: no full glyph, one partial.
-	bar := progressBar(h.m, 16, 1.0/32, canvasBackground(h.m), 0)
-	if strings.Contains(bar, progressFullGlyph) {
-		t.Fatalf("sub-cell progress drew a full cell: %q", bar)
-	}
-	partial := false
-	for _, glyph := range progressBarGlyphs {
-		if strings.Contains(bar, glyph) {
-			partial = true
-			break
-		}
-	}
-	if !partial {
-		t.Fatalf("sub-cell progress drew no partial glyph: %q", bar)
-	}
-}
-
 func TestStyledPickerLinesKeepTextContiguous(t *testing.T) {
 	h := newMockHarness(t, "alpha", config.Default(), nil)
 	lines := []string{" Command: quit", "> Quit  q / ctrl+c", "  Focus composer  tab"}
-	styled := widget.StylePickerLines(tokens(h.m), widget.FilterListRows{Lines: lines, SelectedRow: 1, EmptyRow: -1}, 30)
+	styled := chrome.StylePickerLines(tokens(h.m), chrome.FilterListRows{Lines: lines, SelectedRow: 1, EmptyRow: -1}, 30)
 	if len(styled) != len(lines) {
 		t.Fatalf("stylePickerLines returned %d lines, want %d", len(styled), len(lines))
 	}

@@ -15,6 +15,8 @@ func keyContextFor(overlay overlayKind, tab shellTab, focus shellFocus) widget.K
 		return tabSpec.keyContext
 	case focus == focusSidebar:
 		return widget.KeyContextSidebar
+	case focus == focusComposer:
+		return widget.KeyContextComposer
 	}
 	return widget.KeyContextGlobal
 }

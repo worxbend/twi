@@ -56,6 +56,7 @@ func queueComposerSend(m *shellModel) tea.Cmd {
 		Action:           action,
 		Reply:            cloneComposerReply(state.composer.replyTo),
 	})
+	state.composer.history.Record(draft)
 	state.composer.clearDraft()
 	state.composer.replyTo = nil
 	state.sending.report(composerSendQueued, fmt.Sprintf("queued for #%s", channel))
