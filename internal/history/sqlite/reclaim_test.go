@@ -126,7 +126,7 @@ func TestReclaimSpace(t *testing.T) {
 		if _, err := s.db.ExecContext(ctx, "CREATE TRIGGER fail_prune BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT,'injected prune failure'); END"); err != nil {
 			t.Fatal(err)
 		}
-		_, err := reclaimSpace(ctx, s, 1, history.PruneReport{})
+		_, err := reclaimSpace(ctx, s, 1, history.PruneReport{}, false)
 		if err == nil || !strings.Contains(err.Error(), "injected prune failure") {
 			t.Errorf("reclaimSpace = %v, want the injected failure", err)
 		}
@@ -140,7 +140,7 @@ func TestReclaimSpace(t *testing.T) {
 	t.Run("a cancelled context deletes nothing", func(t *testing.T) {
 		cancelled, cancel := context.WithCancel(ctx)
 		cancel()
-		if _, err := reclaimSpace(cancelled, s, 1, history.PruneReport{}); !errors.Is(err, context.Canceled) {
+		if _, err := reclaimSpace(cancelled, s, 1, history.PruneReport{}, false); !errors.Is(err, context.Canceled) {
 			t.Fatalf("reclaimSpace = %v, want context.Canceled", err)
 		}
 		if err := pruneThroughTx(cancelled, s.db, 1); !errors.Is(err, context.Canceled) {
@@ -148,7 +148,7 @@ func TestReclaimSpace(t *testing.T) {
 		}
 	})
 	t.Run("oldest pages go until the files fit", func(t *testing.T) {
-		out, err := reclaimSpace(ctx, s, 1, history.PruneReport{})
+		out, err := reclaimSpace(ctx, s, 1, history.PruneReport{}, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -188,11 +188,8 @@ func assertReclaimIgnoresPinnedWAL(t *testing.T, s *Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The writer's one connection gives up on the blocked checkpoints at
-	// once instead of after the 3 s busy timeout.
-	if _, err := s.db.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
-		t.Fatal(err)
-	}
+	// Keep the default 3 s busy_timeout so a blocked checkpoint would visibly
+	// stall if reclaimSpace or Prune waited on it.
 	var held int64
 	if err := snapshot.QueryRowContext(ctx, "SELECT count(*) FROM events").Scan(&held); err != nil || held == 0 {
 		t.Fatalf("reader snapshot holds %d events, %v", held, err)
@@ -210,7 +207,8 @@ func assertReclaimIgnoresPinnedWAL(t *testing.T, s *Store) {
 	if total, wal, err := storeBytesSplit(s.path); err != nil || wal == 0 || total-1 <= history.MaintenanceReserveBytes {
 		t.Fatalf("pinned WAL setup total=%d wal=%d err=%v; want wal>0 and total > reserve", total, wal, err)
 	}
-	out, err := reclaimSpace(ctx, s, 1, history.PruneReport{})
+	start := time.Now()
+	out, err := reclaimSpace(ctx, s, 1, history.PruneReport{}, false)
 	if err != nil || out.Records != 0 {
 		t.Fatalf("reclaimSpace with pinned WAL = %+v, %v; want 0 extra deletes and nil error", out, err)
 	}
@@ -222,11 +220,14 @@ func assertReclaimIgnoresPinnedWAL(t *testing.T, s *Store) {
 	if err != nil || rep.Records != 0 {
 		t.Fatalf("Prune with pinned WAL = %+v, %v; want 0 records and nil error", rep, err)
 	}
+	if elapsed := time.Since(start); elapsed >= 2*time.Second {
+		t.Fatalf("pinned-WAL reclaimSpace+Prune took %v, want <2s (must not stall on busy_timeout)", elapsed)
+	}
 	if err := snapshot.Rollback(); err != nil {
 		t.Fatal(err)
 	}
 	// Once the reader closes its snapshot, checkpointing truncates the WAL.
-	if _, err := reclaimSpace(ctx, s, 1, history.PruneReport{}); err != nil {
+	if _, err := reclaimSpace(ctx, s, 1, history.PruneReport{}, false); err != nil {
 		t.Fatalf("reclaimSpace after reader release = %v", err)
 	}
 	if _, wal, err := storeBytesSplit(s.path); err != nil || wal != 0 {
@@ -296,5 +297,73 @@ func TestPruneLargeStoreModerateBudgetDoesNotOverDelete(t *testing.T) {
 	}
 	if free := freelistCount(t, s); free != 0 {
 		t.Fatalf("freelist_count = %d, want 0", free)
+	}
+}
+
+func openPinnedSnapshot(t *testing.T, s *Store, wantEvents int64) *sql.Tx {
+	t.Helper()
+	ctx := context.Background()
+	reader, err := OpenContext(ctx, s.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = reader.Close() })
+	snapshot, err := reader.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = snapshot.Rollback() })
+	var held int64
+	if err := snapshot.QueryRowContext(ctx, "SELECT count(*) FROM events").Scan(&held); err != nil || held != wantEvents {
+		t.Fatalf("reader snapshot holds %d events, %v; want %d", held, err, wantEvents)
+	}
+	return snapshot
+}
+
+// TestPruneUnderPinnedReaderDefaultBusyTimeout verifies that with the default
+// 3 s SQLite busy_timeout, neither an idle prune nor a multi-chunk (>8 MiB)
+// prune under a pinned reader multiplies the 3 s busy-timeout across chunks.
+func TestPruneUnderPinnedReaderDefaultBusyTimeout(t *testing.T) {
+	if testing.Short() {
+		t.Skip("seeds past 8 MiB")
+	}
+	if raceEnabled {
+		t.Skip("seeds past 8 MiB, which race instrumentation makes slow")
+	}
+	t.Parallel()
+	s := openPerfStore(t)
+	ctx := context.Background()
+	at := time.Now().UTC().Add(-time.Hour)
+	seeded := seedPastReserve(t, s, 5<<20, at) // > 9 MiB (>2048 pages => multiple 1024-page vacuum chunks)
+	snapshot := openPinnedSnapshot(t, s, int64(seeded))
+
+	// Write one more event so the WAL is non-empty while the reader pins the
+	// pre-write snapshot (typical of a live recorder with a concurrent query).
+	seedPerfMessages(t, s, seeded, seeded+1, at)
+	seeded++
+
+	idleStart := time.Now()
+	idleRep, err := s.Prune(ctx, history.Retention{Age: history.DefaultRetentionAge, MaxBytes: history.DefaultMaxBytes, Now: at.Add(time.Hour)}, false)
+	if err != nil || idleRep.Records != 0 || time.Since(idleStart) >= 2*time.Second {
+		t.Fatalf("idle Prune = %+v, %v in %v; want 0 records, nil error, <2s", idleRep, err, time.Since(idleStart))
+	}
+
+	pruneStart := time.Now()
+	rep, err := s.Prune(ctx, history.Retention{Age: history.DefaultRetentionAge, MaxBytes: 1, Now: at.Add(time.Hour)}, false)
+	if err != nil || time.Since(pruneStart) >= 2*time.Second {
+		t.Fatalf("multi-chunk Prune = %v in %v; want nil error and <2s", err, time.Since(pruneStart))
+	}
+	if rep.Records != int64(seeded) || rep.Through != int64(seeded) || freelistCount(t, s) != 0 {
+		t.Fatalf("report = %+v, freelist = %d; want %d records through %d and 0 freelist", rep, freelistCount(t, s), seeded, seeded)
+	}
+
+	if err := snapshot.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Prune(ctx, history.Retention{Age: history.DefaultRetentionAge, MaxBytes: 1, Now: at.Add(time.Hour)}, false); err != nil {
+		t.Fatalf("follow-up Prune after reader release = %v", err)
+	}
+	if _, wal, err := storeBytesSplit(s.path); err != nil || wal != 0 {
+		t.Fatalf("wal bytes after reader release = %d, %v; want 0", wal, err)
 	}
 }

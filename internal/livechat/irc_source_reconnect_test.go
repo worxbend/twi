@@ -190,3 +190,116 @@ func TestIRCSourceReconnectsAfterALongOutage(t *testing.T) {
 		}
 	})
 }
+
+// failingJoinTransport fails Join when fail is true, and optionally invokes
+// onJoin to let tests inspect recorder state before Join returns.
+type failingJoinTransport struct {
+	*fakeTwitchTransport
+	fail   bool
+	onJoin func(channel string)
+}
+
+func (t *failingJoinTransport) Join(ctx context.Context, channels ...string) error {
+	for _, ch := range channels {
+		if t.onJoin != nil {
+			t.onJoin(ch)
+		}
+	}
+	if t.fail {
+		return errors.New("join refused")
+	}
+	return t.fakeTwitchTransport.Join(ctx, channels...)
+}
+
+func assertRecorderDelta(t *testing.T, recorder *callRecorder, before int, want ...string) {
+	t.Helper()
+	if got := recorder.recorded()[before:]; !slices.Equal(got, want) {
+		t.Fatalf("recorder calls = %v, want %v", got, want)
+	}
+}
+
+func TestIRCSourceJoinNotifiesBeforeWireAndRollsBackOnlyNewFailures(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		recorder := &callRecorder{}
+		var sawJoinBeforeWire bool
+		transport := &failingJoinTransport{
+			fakeTwitchTransport: newFakeTwitchTransport(4),
+			fail:                true,
+			onJoin: func(channel string) {
+				if slices.Contains(recorder.recorded(), "join:"+channel) {
+					sawJoinBeforeWire = true
+				}
+			},
+		}
+		client := startServiceIRCClient(t, recorder, transport)
+		defer client.Close()
+
+		// Failed join of a new channel notifies before wire and rolls back.
+		if err := client.JoinChannel(context.Background(), "beta"); err == nil {
+			t.Fatal("JoinChannel(beta) = nil, want error")
+		}
+		if !sawJoinBeforeWire {
+			t.Fatal("recorder was not notified of join:beta before wire Join")
+		}
+		assertRecorderDelta(t, recorder, 0, "join:beta", "part:beta")
+
+		// Failed join of an already-joined startup channel does NOT roll back.
+		before := len(recorder.recorded())
+		if err := client.JoinChannel(context.Background(), "alpha"); err == nil {
+			t.Fatal("JoinChannel(alpha) = nil, want error")
+		}
+		assertRecorderDelta(t, recorder, before, "join:alpha")
+
+		// Failed join of an already-joined runtime channel does NOT roll back.
+		transport.fail = false
+		if err := client.JoinChannel(context.Background(), "gamma"); err != nil {
+			t.Fatalf("JoinChannel(gamma) = %v", err)
+		}
+		transport.fail = true
+		before = len(recorder.recorded())
+		if err := client.JoinChannel(context.Background(), "gamma"); err == nil {
+			t.Fatal("second JoinChannel(gamma) = nil, want error")
+		}
+		assertRecorderDelta(t, recorder, before, "join:gamma")
+
+		// Parting a startup channel and then failing to re-join DOES roll back.
+		if err := client.PartChannel(context.Background(), "alpha"); err != nil {
+			t.Fatalf("PartChannel(alpha) = %v", err)
+		}
+		before = len(recorder.recorded())
+		if err := client.JoinChannel(context.Background(), "alpha"); err == nil {
+			t.Fatal("re-JoinChannel(alpha) = nil, want error")
+		}
+		assertRecorderDelta(t, recorder, before, "join:alpha", "part:alpha")
+	})
+}
+
+func TestIRCSourceReconnectWindowJoinNotifiesBeforeReplay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		recorder := &callRecorder{}
+		first := newFakeTwitchTransport(4)
+		sawJoinBeforeReplay := false
+		second := &failingJoinTransport{
+			fakeTwitchTransport: newFakeTwitchTransport(4),
+			onJoin: func(channel string) {
+				if channel == "beta" && slices.Contains(recorder.recorded(), "join:beta") {
+					sawJoinBeforeReplay = true
+				}
+			},
+		}
+		client := startServiceIRCClient(t, recorder, first, second)
+		defer client.Close()
+		first.emit(twitch.Event{Kind: twitch.EventRoomState, RoomState: twitch.RoomState{Channel: "alpha"}})
+		synctest.Wait()
+
+		openReconnectWindow(first)
+		if err := client.JoinChannel(context.Background(), "beta"); err != nil {
+			t.Fatalf("JoinChannel(beta) = %v", err)
+		}
+		closeReconnectWindow()
+
+		if !sawJoinBeforeReplay {
+			t.Fatal("recorder did not see join:beta before replay Join")
+		}
+	})
+}

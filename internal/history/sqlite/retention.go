@@ -41,19 +41,17 @@ func (s *Store) Prune(ctx context.Context, r history.Retention, dry bool) (histo
 	if r.Now.IsZero() {
 		r.Now = storeNow(s)
 	}
-	var bytes int64
-	var err error
-	if dry {
-		if bytes, err = storeBytes(s.path); err != nil {
-			return out, err
-		}
-		out.Bytes = bytes
-	} else {
-		var busy bool
+	total, err := storeBytes(s.path)
+	if err != nil {
+		return out, err
+	}
+	bytes := total
+	out.Bytes = total
+	var busy bool
+	if !dry && total > r.MaxBytes {
 		if busy, err = checkpointWAL(ctx, db); err != nil {
 			return out, err
 		}
-		var total int64
 		if total, bytes, err = reclaimableBytes(ctx, s, busy); err != nil {
 			return out, err
 		}
@@ -65,7 +63,7 @@ func (s *Store) Prune(ctx context.Context, r history.Retention, dry bool) (histo
 	if err = applyRetention(ctx, db, r, out.Through); err != nil {
 		return out, err
 	}
-	return reclaimSpace(ctx, s, r.MaxBytes, out)
+	return reclaimSpace(ctx, s, r.MaxBytes, out, busy)
 }
 
 // pruneCutoffSQL is the newest sequence received before the cutoff, or 0. A
@@ -160,14 +158,15 @@ func setPolicy(ctx context.Context, tx *sql.Tx, r history.Retention) error {
 
 // reclaimSpace checkpoints and drains freelist pages until the files fit the
 // byte budget, deleting the oldest ReclaimPageRows events per pass while they
-// do not. When a reader blocks a WAL checkpoint, reclaimSpace ignores WAL bytes
-// it cannot checkpoint instead of over-deleting live rows or falsely failing.
-// It is a function, not a method, to keep Store within its method budget.
-func reclaimSpace(ctx context.Context, s *Store, maxBytes int64, out history.PruneReport) (history.PruneReport, error) {
+// do not. When a reader blocks a WAL checkpoint (busy), reclaimSpace ignores
+// WAL bytes it cannot checkpoint instead of over-deleting live rows or falsely
+// failing. It is a function, not a method, to keep Store within its method
+// budget.
+func reclaimSpace(ctx context.Context, s *Store, maxBytes int64, out history.PruneReport, busy bool) (history.PruneReport, error) {
 	// Bounded maintenance headroom includes the configured 4 MiB WAL allowance.
 	for range history.ReclaimPassLimit {
-		busy, err := checkpointAndVacuum(ctx, s.db)
-		if err != nil {
+		var err error
+		if busy, err = checkpointAndVacuum(ctx, s.db, busy); err != nil {
 			return out, err
 		}
 		total, effective, err := reclaimableBytes(ctx, s, busy)
@@ -194,10 +193,18 @@ func reclaimSpace(ctx context.Context, s *Store, maxBytes int64, out history.Pru
 	return out, fmt.Errorf("%w: retention maintenance exhausted bounded work; retry prune or increase budget", history.ErrStorageFull)
 }
 
-// checkpointWAL runs a truncating WAL checkpoint and reports whether another
-// connection (such as a reader snapshot) blocked it from completing.
+// checkpointWAL runs a WAL checkpoint and truncates the WAL when no reader
+// holds a snapshot. It probes with non-blocking PASSIVE first: when a reader
+// pins an older WAL frame, PASSIVE returns checkpointed < logFrames immediately
+// without sleeping for SQLite's busy_timeout.
 func checkpointWAL(ctx context.Context, db *sql.DB) (busy bool, err error) {
 	var busyFlag, logFrames, checkpointed int
+	if err = db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(PASSIVE)").Scan(&busyFlag, &logFrames, &checkpointed); err != nil {
+		return false, storageError(err)
+	}
+	if busyFlag != 0 || checkpointed < logFrames {
+		return true, nil
+	}
 	if err = db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busyFlag, &logFrames, &checkpointed); err != nil {
 		return false, storageError(err)
 	}
@@ -208,10 +215,15 @@ func checkpointWAL(ctx context.Context, db *sql.DB) (busy bool, err error) {
 // 1024-page chunks (4 MiB per pass) until no freelist pages remain or vacuuming
 // stops making progress. Draining the whole freelist before measuring prevents
 // over-deleting events or reporting a false ErrStorageFull on stores over 8 MiB.
-func checkpointAndVacuum(ctx context.Context, db *sql.DB) (busy bool, err error) {
-	busy, err = checkpointWAL(ctx, db)
-	if err != nil {
-		return false, err
+// Once a reader blocks checkpointing (busy == true), subsequent chunks skip
+// blocking TRUNCATE checkpoints so SQLite's busy_timeout is never multiplied
+// per chunk.
+func checkpointAndVacuum(ctx context.Context, db *sql.DB, busy bool) (bool, error) {
+	var err error
+	if !busy {
+		if busy, err = checkpointWAL(ctx, db); err != nil {
+			return false, err
+		}
 	}
 	for {
 		var before int64
@@ -224,9 +236,10 @@ func checkpointAndVacuum(ctx context.Context, db *sql.DB) (busy bool, err error)
 		if _, err = db.ExecContext(ctx, "PRAGMA incremental_vacuum(1024)"); err != nil {
 			return false, storageError(err)
 		}
-		busy, err = checkpointWAL(ctx, db)
-		if err != nil {
-			return false, err
+		if !busy {
+			if busy, err = checkpointWAL(ctx, db); err != nil {
+				return false, err
+			}
 		}
 		var after int64
 		if err = db.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&after); err != nil {

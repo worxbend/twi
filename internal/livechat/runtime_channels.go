@@ -22,6 +22,17 @@ func (r runtimeReplay) empty() bool { return len(r.joined) == 0 && len(r.parted)
 func (r *runtimeChannels) recordJoin(channel string) { r.record(channel, true) }
 func (r *runtimeChannels) recordPart(channel string) { r.record(channel, false) }
 
+// isJoined reports whether channel is currently joined, falling back to
+// startup when no runtime join or part has overridden it.
+func (r *runtimeChannels) isJoined(channel string, startup map[string]bool) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if joined, ok := r.latest[channel]; ok {
+		return joined
+	}
+	return startup[channel]
+}
+
 func (r *runtimeChannels) record(channel string, joined bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

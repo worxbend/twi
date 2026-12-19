@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -38,6 +39,7 @@ type IRCSource struct {
 	// lifetime is the source's parent context; Close ends it.
 	lifetime    context.Context
 	endLifetime context.CancelFunc
+	startup     map[string]bool
 	channels    runtimeChannels
 	rejoins     sync.WaitGroup
 	// ircMu guards ircTransport and stopRejoin. Close ends lifetime under it,
@@ -75,14 +77,18 @@ func NewIRCSource(ctx context.Context, factory ChatTransportFactory, channels []
 	if logger == nil {
 		logger = noDebugLog{}
 	}
+	selected, err := twitch.ParseChannels(channels)
+	if err != nil {
+		return nil, err
+	}
+	startup := make(map[string]bool, len(selected))
+	for _, ch := range selected {
+		startup[ch.String()] = true
+	}
 	lifetime, endLifetime := context.WithCancel(ctx)
-	client := &IRCSource{logger: logger, lifetime: lifetime, endLifetime: endLifetime, stopRejoin: func() {}}
+	client := &IRCSource{logger: logger, lifetime: lifetime, endLifetime: endLifetime, startup: startup, stopRejoin: func() {}}
 	source, err := NewServiceSource(lifetime, func(context.Context) (*chatservice.Service, error) {
-		selected, err := twitch.ParseChannels(channels)
-		if err != nil {
-			return nil, err
-		}
-		return chatservice.New(chatservice.Config{Channels: selected, AllowEmptySelection: true, AllowPartial: true, MaxReconnects: math.MaxInt, Factory: func(ctx context.Context) (chatservice.Reader, error) { return factory(ctx) }, ReaderChanged: client.readerChanged})
+		return chatservice.New(chatservice.Config{Channels: slices.Clone(selected), AllowEmptySelection: true, AllowPartial: true, MaxReconnects: math.MaxInt, Factory: func(ctx context.Context) (chatservice.Reader, error) { return factory(ctx) }, ReaderChanged: client.readerChanged})
 	}, automation.TransportIRC, recorder)
 	if err != nil {
 		endLifetime()
@@ -200,23 +206,39 @@ func (c *IRCSource) Send(ctx context.Context, request SendRequest) (SendResult, 
 // reconnect joins it again. Between transports it records the join for the
 // next transport to replay. Once the source is closed it is ErrDisconnected.
 func (c *IRCSource) JoinChannel(ctx context.Context, value string) error {
-	return c.changeMembership(ctx, value, membershipOp{name: "join", wire: joinOne, record: c.channels.recordJoin, report: c.source.channelJoined})
+	return c.changeMembership(ctx, value, membershipOp{
+		name:         "join",
+		wire:         joinOne,
+		record:       c.channels.recordJoin,
+		reportBefore: c.source.channelJoined,
+		rollback:     c.source.channelParted,
+	})
 }
 
 // PartChannel leaves value and records it, so a reconnect stays out.
 // Between transports it records the part for the next transport to replay.
 // Once the source is closed it is ErrDisconnected.
 func (c *IRCSource) PartChannel(ctx context.Context, value string) error {
-	return c.changeMembership(ctx, value, membershipOp{name: "part", wire: twitch.ChannelJoiner.Part, record: c.channels.recordPart, report: c.source.channelParted})
+	return c.changeMembership(ctx, value, membershipOp{
+		name:        "part",
+		wire:        twitch.ChannelJoiner.Part,
+		record:      c.channels.recordPart,
+		reportAfter: c.source.channelParted,
+	})
 }
 
 // membershipOp is what a runtime join and a part differ in: the wire call,
-// how the channel is recorded for replay and reported to the source, and the
-// name a transport that cannot join or part is refused with.
+// how the channel is recorded for replay and reported to the source (joins
+// before the wire call or replay so an early ROOMSTATE is never dropped, with
+// rollback on a failed new join; parts after), and the name a transport that
+// cannot join or part is refused with.
 type membershipOp struct {
-	name           string
-	wire           func(twitch.ChannelJoiner, context.Context, string) error
-	record, report func(string)
+	name         string
+	wire         func(twitch.ChannelJoiner, context.Context, string) error
+	record       func(string)
+	reportBefore func(string)
+	reportAfter  func(string)
+	rollback     func(string)
 }
 
 // joinOne joins channel alone, so a join has the same wire call shape as
@@ -226,17 +248,20 @@ func joinOne(joiner twitch.ChannelJoiner, ctx context.Context, channel string) e
 }
 
 // changeMembership parses value and applies op to it on the current transport,
-// then records and reports it. Between transports it goes through
-// recordWithoutTransport. A transport adopted while the wire call ran replays
-// the recorded channel set at once.
+// then records it. Joins notify the recorder before the wire call so a fast
+// ROOMSTATE cannot arrive before the channel is selected (rolling back on wire
+// error when the channel was not previously joined); parts notify after.
+// Between transports it goes through recordWithoutTransport. A transport
+// adopted while the wire call ran replays the recorded channel set at once.
 func (c *IRCSource) changeMembership(ctx context.Context, value string, op membershipOp) error {
 	channel, err := twitch.ParseChannel(value)
 	if err != nil {
 		return err
 	}
+	name := channel.String()
 	transport, err := c.current()
 	if errors.Is(err, ErrDisconnected) {
-		return c.recordWithoutTransport(channel.String(), op.record, op.report)
+		return c.recordWithoutTransport(name, op)
 	}
 	if err != nil {
 		return err
@@ -245,34 +270,49 @@ func (c *IRCSource) changeMembership(ctx context.Context, value string, op membe
 	if !ok {
 		return errors.New("channel " + op.name + " unavailable")
 	}
-	if err := op.wire(joiner, ctx, channel.String()); err != nil {
+	if op.reportBefore != nil {
+		op.reportBefore(name)
+	}
+	if err := op.wire(joiner, ctx, name); err != nil {
+		if op.rollback != nil && !c.channels.isJoined(name, c.startup) {
+			op.rollback(name)
+		}
 		return err
 	}
 	c.ircMu.Lock()
-	op.record(channel.String())
+	op.record(name)
 	if c.ircTransport != transport && c.ircTransport != nil && c.lifetime.Err() == nil {
 		c.startReplayLocked()
 	}
 	c.ircMu.Unlock()
-	op.report(channel.String())
+	if op.reportAfter != nil {
+		op.reportAfter(name)
+	}
 	return nil
 }
 
 // recordWithoutTransport records a join or part made while no transport is
-// current, as during a reconnect, so the next transport replays it, then
-// reports it to the source. A transport adopted since current() returned
-// replays it at once. Once the lifetime has ended it is ErrDisconnected.
-func (c *IRCSource) recordWithoutTransport(channel string, record, report func(string)) error {
+// current, as during a reconnect, so the next transport replays it. Joins
+// notify the recorder before recording or starting replay so a replayed
+// ROOMSTATE cannot race ahead of selection. A transport adopted since
+// current() returned replays it at once. Once the lifetime has ended it is
+// ErrDisconnected.
+func (c *IRCSource) recordWithoutTransport(channel string, op membershipOp) error {
 	c.ircMu.Lock()
 	if c.lifetime.Err() != nil {
 		c.ircMu.Unlock()
 		return ErrDisconnected
 	}
-	record(channel)
+	if op.reportBefore != nil {
+		op.reportBefore(channel)
+	}
+	op.record(channel)
 	if c.ircTransport != nil {
 		c.startReplayLocked()
 	}
 	c.ircMu.Unlock()
-	report(channel)
+	if op.reportAfter != nil {
+		op.reportAfter(channel)
+	}
 	return nil
 }
