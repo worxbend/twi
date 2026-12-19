@@ -932,6 +932,18 @@ report their build revision and `development` unless an explicit version is supp
   channel-lease lock file now fails as an insecure lock, as one in place of
   a journal already did, instead of with `too many levels of symbolic links`.
 
+## [0.19.1] — 2026-12-19
+
+### Security
+
+- Release binaries are built with Go 1.27.5 instead of 1.27.2. A binary-mode
+  `govulncheck` of the 0.19.0 binaries reports eight reachable Go
+  standard-library vulnerabilities, all fixed by Go 1.27.5: GO-2026-7052
+  (`net/http/httputil`), GO-2026-7051, GO-2026-7049, GO-2026-7037 and
+  GO-2026-6859 (`net/http`), GO-2026-7039 (`mime/multipart`), GO-2026-7038
+  (`encoding/json`) and GO-2026-6809 (`crypto/x509`). There are no other
+  changes: upgrade by replacing the binary.
+
 ## [0.19.0] — 2026-10-12
 
 ### Added
@@ -1574,6 +1586,7 @@ Releases before `0.8.0` predate this changelog; see the
 [releases page](https://github.com/worxbend/twi/releases).
 
 [Unreleased]: https://github.com/worxbend/twi/compare/v0.19.0...HEAD
+[0.19.1]: https://github.com/worxbend/twi/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/worxbend/twi/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/worxbend/twi/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/worxbend/twi/compare/v0.16.0...v0.17.0
