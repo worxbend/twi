@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/worxbend/twi/internal/automation"
@@ -90,6 +91,27 @@ func Diagnostic(w io.Writer, o Options, code string, err error) {
 	} else {
 		_, _ = fmt.Fprintf(w, "%s: %s\n", code, message)
 	}
+}
+
+// ParseAuthor validates and canonicalises a Twitch author login: surrounding
+// whitespace and an optional leading @ are stripped, case is folded, and the
+// login must match Twitch's login syntax.
+func ParseAuthor(value string) (string, error) {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" || strings.HasPrefix(trimmed, "#") {
+		return "", errors.New("invalid author login")
+	}
+	if rest, ok := strings.CutPrefix(trimmed, "@"); ok {
+		if rest == "" || strings.TrimSpace(rest) != rest || strings.HasPrefix(rest, "#") {
+			return "", errors.New("invalid author login")
+		}
+		trimmed = rest
+	}
+	channel, err := twitch.ParseChannel(trimmed)
+	if err != nil {
+		return "", errors.New("invalid author login")
+	}
+	return channel.String(), nil
 }
 
 // ParseTime reads a --since or --until value: now, a positive duration

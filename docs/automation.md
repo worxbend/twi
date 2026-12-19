@@ -254,11 +254,30 @@ Shared by `produce`, `consume` and `record`:
 | `--cursor-file PATH` | Resume from and checkpoint to PATH; the first use needs a start selector, and a file written for another store or selection fails. | 2; 6; 7 when it cannot be read or written |
 | `--allow-partial` | Accept known capture gaps with stderr warnings instead of failing. | 0 instead of 6 |
 
+`twi history search`:
+
+| Flag | Rule | Exit |
+| --- | --- | --- |
+| `--query TEXT` | Required, non-empty (not blank-only), up to 4,096 bytes, no NUL bytes. Quoted as one literal FTS5 phrase so operators (`OR`, `NEAR`, `-`, `:`, `*`, quotes) stay literal. | 2 |
+| `--prefix` | Appends a single `*` outside the quoted phrase (`"TEXT"*`) for prefix matching; no other FTS5 operators become reachable. | 2 on invalid query |
+| `--author LOGIN` | Optional author login filter; leading `@` is optional and case is folded. Rejects `#` and invalid Twitch logins. | 2 |
+| `--since TIME` | Inclusive received-time lower bound (`received_at >= TIME`): RFC 3339, `now`, or a positive duration before now. | 2 |
+| `--until TIME` | Exclusive received-time upper bound (`received_at < TIME`), in the same forms as `--since`. Valid with or without `--since`; fails when earlier than `--since`. | 2 |
+| `--order newest\|relevance` | Default `newest` (newest sequence first). `relevance` ranks matches by FTS5 BM25 score and breaks ties newest first. | 2 for another value |
+| `--limit N` | Default 100, range 1 to 1,000. | 2 |
+| `-J` | Kept alongside `--format` (`jsonl` or `text`); conflicts with `--format text`. Live/config/quiet flags (`--account`, `--config`, `--connect-timeout`, `--quiet`/`-q`) are not part of `history search` and exit 2. | 2 |
+
 ## Additional CLI features
 
-`history search --query PHRASE --history PATH [-t CHANNEL]` searches a literal
-phrase through private captured message bodies. Results are bounded and respect
-moderation and retention; it never searches a remote provider.
+`history search --query PHRASE --history PATH [-t CHANNEL]` searches captured
+message bodies in the local private store. By default it matches a literal
+phrase newest first; `--prefix` turns the quoted phrase into a prefix query,
+`--author` filters by author login, `--since`/`--until` bound received time
+(`[since, until)`), and `--order relevance` ranks matches by FTS5 BM25 with
+newest-first tie-breaking. Results are bounded (1 to 1,000), keep user text out
+of FTS5 operator syntax, and respect moderation and retention; it never
+searches a remote provider or accepts live-connection/config flags
+(`--account`, `--config`, `--connect-timeout`, `--quiet`/`-q`).
 
 `login --account NAME` stores a separate private account. `account list`,
 `account show NAME`, and `account remove NAME` inspect/manage those records

@@ -347,23 +347,17 @@ stdout format: jsonl or text, whatever the terminal (default: jsonl)
 history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi
 .SS "twi history search"
 .nf
-twi history search \-\-query TEXT [\-\-channel name] [\-\-limit N] [\-\-history PATH]
+twi history search \-\-query TEXT [\-\-prefix] [\-\-channel name] [\-\-author login] [\-\-since TIME] [\-\-until TIME] [\-\-order newest|relevance] [\-\-limit N] [\-\-history PATH]
 .fi
 .TP
-.B \-\-account \fIname\fR
-credential account name; never falls back to the default account
+.B \-\-author \fIlogin\fR
+only messages from this author login, @ optional
 .TP
 .B \-\-channel, \-t \fIlogin\fR
 channel login, # optional; repeatable, duplicates dropped
 .TP
 .B \-\-channels \fIlogins\fR
 comma-separated channel logins; adds to \-\-channel
-.TP
-.B \-\-config \fIpath\fR
-config file path
-.TP
-.B \-\-connect\-timeout \fIduration\fR
-time allowed to connect and join every channel before exit 4; not the command lifetime (default: 30s)
 .TP
 .B \-\-diagnostic\-format \fIstring\fR
 stderr diagnostic format: text or jsonl (default: text)
@@ -380,11 +374,20 @@ same as \-\-format jsonl; conflicts with \-\-format text
 .B \-\-limit \fIN\fR
 maximum results N, 1 to 1000 (default: 100)
 .TP
+.B \-\-order \fIstring\fR
+result order: newest or relevance (default: newest)
+.TP
+.B \-\-prefix
+match the quoted phrase as a prefix (phrase followed by *)
+.TP
 .B \-\-query \fItext\fR
 literal phrase text to find in captured message bodies
 .TP
-.B \-\-quiet, \-q
-suppress informational diagnostics, never records or errors
+.B \-\-since \fItime\fR
+inclusive received start time: RFC3339, now, or a duration before now
+.TP
+.B \-\-until \fItime\fR
+exclusive received end time: RFC3339, now, or a duration before now
 .SS "twi history sessions"
 .nf
 twi history sessions [\-\-channel name] [\-\-since TIME] [\-\-limit N] [\-\-history PATH]

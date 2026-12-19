@@ -266,25 +266,31 @@ func BenchmarkRefreshPage(b *testing.B) {
 // searchRows is how many messages BenchmarkSearch seeds.
 const searchRows = 200_000
 
-// BenchmarkSearch times `twi history search` for "body", which every seeded
-// message contains, over 200k messages: the newest 100 matches, in every
-// channel and in a channel list. A search that sorts its matches pays for
-// all 200k; one that reads the index newest first stops at 100.
+// BenchmarkSearch times `twi history search` over 200k messages: newest and
+// relevance order, with and without prefix, channel, time and author filters.
 func BenchmarkSearch(b *testing.B) {
 	s := openPerfStore(b)
-	seedPerfMessages(b, s, 0, searchRows, time.Now().UTC().Add(-time.Hour))
+	at := time.Now().UTC().Add(-time.Hour)
+	seedPerfMessages(b, s, 0, searchRows, at)
+	since := at.Add(time.Duration(searchRows/2) * time.Millisecond)
+	until := at.Add(time.Duration(searchRows) * time.Millisecond)
 	for _, bench := range []struct {
-		name     string
-		channels []string
+		name  string
+		query history.SearchQuery
 	}{
-		{"all-channels", nil},
-		{"channel-list", []string{perfChannel, "other"}},
+		{"all-channels", history.SearchQuery{Query: "body", Limit: 100}},
+		{"channel-list", history.SearchQuery{Query: "body", Channels: []string{perfChannel, "other"}, Limit: 100}},
+		{"prefix", history.SearchQuery{Query: "bod", Prefix: true, Limit: 100}},
+		{"time-bounded", history.SearchQuery{Query: "body", Channels: []string{perfChannel}, Since: since, Until: until, Limit: 100}},
+		{"author-bounded", history.SearchQuery{Query: "body", Channels: []string{perfChannel}, Author: "viewer0", Limit: 100}},
+		{"relevance", history.SearchQuery{Query: "body", Order: history.SearchRelevance, Limit: 100}},
+		{"relevance-filtered", history.SearchQuery{Query: "body", Channels: []string{perfChannel}, Author: "viewer0", Since: since, Until: until, Order: history.SearchRelevance, Limit: 100}},
 	} {
 		b.Run(bench.name, func(b *testing.B) {
 			ctx := b.Context()
 			b.ReportAllocs()
 			for b.Loop() {
-				records, err := s.Search(ctx, "body", bench.channels, 100)
+				records, err := s.Search(ctx, bench.query)
 				if err != nil || len(records) != 100 {
 					b.Fatalf("search: %d records, %v", len(records), err)
 				}

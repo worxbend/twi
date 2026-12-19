@@ -22,9 +22,7 @@ const historySessionsSynopsis = "history sessions [--channel name] [--since TIME
 func (h Hooks) runHistorySessions(ctx context.Context, args []string, stdout, stderr io.Writer) exitCode {
 	var o dataflags.Options
 	fs := historyFlags("sessions", historySessionsSynopsis, &o)
-	fs.Var(&o.Channels, "channel", "channel `login`, # optional; repeatable, duplicates dropped")
-	fs.Var(&o.Channels, "t", "channel `login`, # optional; repeatable, duplicates dropped")
-	fs.Var(parse.CSV(&o.Channels), "channels", "comma-separated channel `logins`; adds to --channel")
+	addChannelFlags(fs, &o)
 	since := fs.String("since", "", "only sessions capturing at or after this `time`: RFC3339, now, or a duration before now")
 	limit := fs.Int("limit", 100, "maximum sessions `N`, newest first, 1 to 1000")
 	if err := parse.Flags(fs, args, stdout, stderr); err != nil {

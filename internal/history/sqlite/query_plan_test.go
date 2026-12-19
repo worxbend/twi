@@ -99,33 +99,81 @@ func TestErasedLookupIsIndexed(t *testing.T) {
 	}
 }
 
-// TestSearchReadsMatchesNewestFirst pins RUN-1: Search walks the FTS5
-// doclist newest first and reads events by primary key, so it stops at its
-// limit. Ordering by e.seq instead made SQLite sort every match of a common
-// phrase in a temporary B-tree. The plan is checked without statistics and
-// after ANALYZE, each with and without a channel list.
+// TestSearchReadsMatchesNewestFirst pins RUN-1 and every search filter
+// combination class: newest-first queries walk the FTS5 doclist newest first
+// and read events by primary key with no temporary B-tree, and relevance
+// queries drive from FTS5 and look up events by primary key (never scanning
+// events or running per-row FTS5 probes). Every plan is checked without
+// statistics and after ANALYZE.
 func TestSearchReadsMatchesNewestFirst(t *testing.T) {
 	s := openPerfStore(t)
-	assertSearchPlans(t, s)
-	seedPerfMessages(t, s, 0, 200, time.Now().UTC().Add(-time.Hour))
+	now := time.Now().UTC()
+	assertSearchPlans(t, s, now)
+	seedPerfMessages(t, s, 0, 200, now.Add(-time.Hour))
 	if _, err := s.db.ExecContext(context.Background(), "ANALYZE"); err != nil {
 		t.Fatal(err)
 	}
-	assertSearchPlans(t, s)
+	assertSearchPlans(t, s, now)
 }
 
-func assertSearchPlans(t *testing.T, s *Store) {
+func assertSearchPlans(t *testing.T, s *Store, now time.Time) {
 	t.Helper()
-	for _, channels := range [][]string{nil, {perfChannel, "other"}} {
-		query, args := searchQuery(s.schema, "hello", channels, 100)
+	since := now.Add(-30 * time.Minute)
+	until := now.Add(-5 * time.Minute)
+	newestCases := []struct {
+		name  string
+		query history.SearchQuery
+	}{
+		{"all channels", history.SearchQuery{Query: "hello", Limit: 100}},
+		{"single channel", history.SearchQuery{Query: "hello", Channels: []string{perfChannel}, Limit: 100}},
+		{"channel list", history.SearchQuery{Query: "hello", Channels: []string{perfChannel, "other"}, Limit: 100}},
+		{"prefix", history.SearchQuery{Query: "hel", Prefix: true, Limit: 100}},
+		{"time-bounded all channels", history.SearchQuery{Query: "hello", Since: since, Until: until, Limit: 100}},
+		{"time-bounded single channel", history.SearchQuery{Query: "hello", Channels: []string{perfChannel}, Since: since, Until: until, Limit: 100}},
+		{"time-bounded channel list", history.SearchQuery{Query: "hello", Channels: []string{perfChannel, "other"}, Since: since, Until: until, Limit: 100}},
+		{"since only", history.SearchQuery{Query: "hello", Channels: []string{perfChannel}, Since: since, Limit: 100}},
+		{"until only", history.SearchQuery{Query: "hello", Channels: []string{perfChannel}, Until: until, Limit: 100}},
+		{"author-bounded all channels", history.SearchQuery{Query: "hello", Author: "viewer0", Limit: 100}},
+		{"author-bounded single channel", history.SearchQuery{Query: "hello", Channels: []string{perfChannel}, Author: "viewer0", Limit: 100}},
+		{"author-bounded channel list", history.SearchQuery{Query: "hello", Channels: []string{perfChannel, "other"}, Author: "viewer0", Limit: 100}},
+		{"author and time bounded", history.SearchQuery{Query: "hello", Channels: []string{perfChannel}, Author: "viewer0", Since: since, Until: until, Prefix: true, Limit: 100}},
+	}
+	for _, tc := range newestCases {
+		query, args := searchQuery(s.schema, tc.query)
 		plan := explainPlan(t, s.db, query, args...)
-		t.Logf("search plan, channels %v:\n%s", channels, plan)
+		t.Logf("search newest (%s):\n%s", tc.name, plan)
 		lines := strings.Split(plan, "\n")
-		if !strings.HasPrefix(lines[0], "SCAN f VIRTUAL TABLE INDEX ") || strings.Contains(plan, "USE TEMP B-TREE") {
-			t.Fatalf("search with channels %v does not read the FTS index in order:\n%s", channels, plan)
+		if !strings.HasPrefix(lines[0], "SCAN f VIRTUAL TABLE INDEX ") || strings.Contains(lines[0], ":=") || strings.Contains(plan, "USE TEMP B-TREE") {
+			t.Fatalf("search newest (%s) does not read the FTS index in order without a temp B-tree:\n%s", tc.name, plan)
 		}
 		if !strings.Contains(plan, "SEARCH e USING INTEGER PRIMARY KEY") {
-			t.Fatalf("search with channels %v does not read events by primary key:\n%s", channels, plan)
+			t.Fatalf("search newest (%s) does not read events by primary key:\n%s", tc.name, plan)
+		}
+	}
+
+	relevanceCases := []struct {
+		name  string
+		query history.SearchQuery
+	}{
+		{"all channels", history.SearchQuery{Query: "hello", Order: history.SearchRelevance, Limit: 100}},
+		{"prefix", history.SearchQuery{Query: "hel", Prefix: true, Order: history.SearchRelevance, Limit: 100}},
+		{"time-bounded single channel", history.SearchQuery{Query: "hello", Channels: []string{perfChannel}, Since: since, Until: until, Order: history.SearchRelevance, Limit: 100}},
+		{"author-bounded single channel", history.SearchQuery{Query: "hello", Channels: []string{perfChannel}, Author: "viewer0", Order: history.SearchRelevance, Limit: 100}},
+		{"author and time bounded", history.SearchQuery{Query: "hello", Channels: []string{perfChannel}, Author: "viewer0", Since: since, Until: until, Prefix: true, Order: history.SearchRelevance, Limit: 100}},
+	}
+	for _, tc := range relevanceCases {
+		query, args := searchQuery(s.schema, tc.query)
+		plan := explainPlan(t, s.db, query, args...)
+		t.Logf("search relevance (%s):\n%s", tc.name, plan)
+		lines := strings.Split(plan, "\n")
+		if !strings.HasPrefix(lines[0], "SCAN f VIRTUAL TABLE INDEX ") || strings.Contains(lines[0], ":=") {
+			t.Fatalf("search relevance (%s) does not drive from the FTS index:\n%s", tc.name, plan)
+		}
+		if !strings.Contains(plan, "SEARCH e USING INTEGER PRIMARY KEY") {
+			t.Fatalf("search relevance (%s) does not read events by primary key:\n%s", tc.name, plan)
+		}
+		if strings.Contains(plan, "SCAN e") {
+			t.Fatalf("search relevance (%s) scans events:\n%s", tc.name, plan)
 		}
 	}
 }
@@ -152,11 +200,12 @@ func TestSearchMatchesLegacyOrder(t *testing.T) {
 	})
 	for _, channels := range [][]string{nil, {"chan1"}, {"chan0", "chan2"}} {
 		for _, limit := range []int{5, 100} {
-			got, err := s.Search(ctx, "body", channels, limit)
+			q := history.SearchQuery{Query: "body", Channels: channels, Limit: limit}
+			got, err := s.Search(ctx, q)
 			if err != nil {
 				t.Fatal(err)
 			}
-			query, args := searchQuery(s.schema, "body", channels, limit)
+			query, args := searchQuery(s.schema, q)
 			if strings.Count(query, " ORDER BY f.rowid DESC ") != 1 {
 				t.Fatalf("search query no longer orders by f.rowid:\n%s", query)
 			}

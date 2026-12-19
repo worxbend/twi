@@ -11,8 +11,25 @@ report their build revision and `development` unless an explicit version is supp
 
 ## [Unreleased]
 
+### Added
+
+- **History search:** `twi history search` adds `--prefix` (turns the quoted
+  phrase into an FTS5 prefix query while keeping user text out of FTS5 operator
+  syntax), `--since` / `--until` (half-open `[since, until)` filter on received
+  time, accepting RFC 3339, `now`, or a positive duration before now),
+  `--author LOGIN` (canonical author login filter, optional leading `@`), and
+  `--order newest|relevance` (default `newest`; `relevance` ranks by FTS5 BM25
+  with newest-first tie-breaking). All filters compose and keep driving from
+  the FTS5 index with primary-key `events` lookups
+  ([automation](docs/automation.md), [history performance](docs/history-performance.md#search-on-a-115-gib-store)).
+
 ### Changed
 
+- **History search:** removed the four unused flags that `twi history search`
+  previously inherited from the live data commands without honouring
+  (`--account`, `--config`, `--connect-timeout`, and `--quiet`/`-q`). Passing
+  any of them now fails with exit 2 (unknown flag). `-J` (which `history search`
+  already honoured alongside `--format`) stays supported.
 - **Exit statuses:** SIGHUP, which a closing terminal sends, now stops twi
   the way SIGTERM does, and twi exits 129. Before, it killed twi outright:
   `twi record` and `twi consume` stopped without closing what they had

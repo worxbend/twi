@@ -67,14 +67,19 @@ Failure acceptance exercises the actual SQLite engine and processes:
 Schema 6 adds an FTS5 Unicode phrase index for `message` event bodies.
 User notifications and moderation controls remain available through historical
 consumption with `--events all`; they are outside this search index.
-Search accepts a literal phrase,
-returns newest retained messages first, and caps results at 1,000. SQL and FTS
-operators in the input remain literal. Transactional triggers remove moderated
-or pruned bodies from the searchable index. Existing stores migrate atomically
-when explicitly opened by a recorder or prune command.
+Search accepts a literal phrase (or a quoted prefix query with `--prefix`,
+appending a single `*` outside the quotes), optionally filters by channel,
+author login (`--author`), and received-time window (`--since` / `--until`),
+orders results newest first (`--order newest`, default) or by FTS5 BM25 score
+with newest-first tie-breaking (`--order relevance`), and caps results at
+1,000. SQL and FTS operators in the input remain literal. Transactional
+triggers remove moderated or pruned bodies from the searchable index. Existing
+stores migrate atomically when explicitly opened by a recorder or prune
+command.
 
 ```sh
 twi history search --history /path/to/history.sqlite3 --query 'hello chat' --limit 100
+twi history search --history /path/to/history.sqlite3 --query speedrun --prefix --author @alice --since 24h --order relevance
 ```
 
 Search only inspects locally captured records and does not assert complete
@@ -82,18 +87,29 @@ historical coverage. Stores older than schema 6 require an explicit writer upgra
 use. `twi history upgrade --history PATH` performs that offline upgrade without
 starting a recorder or changing retention policy. Read-only schema-6 stores apply
 logical privacy protection immediately; an explicit writer persists repairs as
-schema 7. The schema-6 FTS index remains message-event-only.
+schema 7. The schema-6 FTS index remains message-event-only; `--author` uses
+the schema-8 `author_login` column when present and falls back to
+`json_extract(e.payload, '$.author.login')` on read-only schema 6 and 7 stores.
 
 Search reads the FTS5 index newest first and stops once it has `--limit`
 visible matches. Until 2026-12-18 it ordered by `e.seq`: SQLite then
 collected every match and sorted them in a temporary B-tree before applying
 the limit, so a common word cost time in proportion to the messages that
-contain it. It now orders by the FTS rowid, which the join makes the same
-sequence number, so FTS5 walks the phrase's doclist backwards.
-`TestSearchReadsMatchesNewestFirst` pins the plan, `SCAN f VIRTUAL TABLE
-INDEX 192:M2` with no `USE TEMP B-TREE`, without statistics and after
-`ANALYZE`, with and without a channel list. `TestSearchMatchesLegacyOrder`
-checks that results and their order match the old query's.
+contain it. It now joins `event_search f CROSS JOIN events e ON e.seq=f.rowid`
+and orders by `f.rowid DESC` (`--order newest`) or `bm25(event_search), f.rowid
+DESC` (`--order relevance`). Pinning the join order with `CROSS JOIN` keeps
+SQLite driving from `event_search` and looking up `events` by primary key even
+without `ANALYZE` statistics: with a plain `JOIN` and a single channel plus
+`--since`/`--until`, SQLite otherwise chose `event_channel_received` as the
+outer loop and ran per-row FTS5 probes (`:=M2`) plus a temporary B-tree.
+`TestSearchReadsMatchesNewestFirst` pins the plan for every filter combination
+class (unfiltered, channel, prefix, time-bounded, author-bounded, and combined)
+without statistics and after `ANALYZE`: `SCAN f VIRTUAL TABLE INDEX 192:M2`
+and `SEARCH e USING INTEGER PRIMARY KEY` with no `USE TEMP B-TREE` for newest
+order, and `SCAN f VIRTUAL TABLE INDEX 0:M2` with `SEARCH e USING INTEGER
+PRIMARY KEY` (no `events` scan or per-row FTS5 probes) for relevance order.
+`TestSearchMatchesLegacyOrder` checks that results and their order match the
+old query's.
 
 ```sh
 go test -run '^$' -bench 'BenchmarkSearch$' -benchmem -count=6 ./internal/history/sqlite
@@ -101,7 +117,8 @@ go test -run '^$' -bench 'BenchmarkSearch$' -benchmem -count=6 ./internal/histor
 
 `BenchmarkSearch` seeds 200,000 messages that all contain "body" and searches
 for it with the default limit of 100, in every channel and in a two-channel
-list, under the benchmark's cancellable context. Before and after binaries
+list (plus prefix, time-bounded, author-bounded, and relevance sub-benchmarks),
+under the benchmark's cancellable context. Before and after binaries
 were interleaved, six samples each, compared with `benchstat` (2026-12-18,
 same CPU, Go 1.27.5, all 16 threads, load average 2-4):
 
@@ -111,6 +128,38 @@ same CPU, Go 1.27.5, all 16 threads, load average 2-4):
 | `BenchmarkSearch/channel-list`, 200k matches | 360.6 ms, 1,348 allocs | 0.563 ms (-99.8%, p=0.002), 1,294 allocs |
 
 The slowest of the twelve samples after the change took 0.74 ms.
+
+### Search on a 1.15 GiB store
+
+Measured 2026-12-19 on AMD Ryzen 7 5700X (16 threads), Go 1.27.5, Linux amd64
+ext4, against a seeded schema-8 store of 1,500,000 messages (1,235,922,944
+bytes / 1.15 GiB, 5 channels, 1,000 authors, 30-day received-time span,
+`--limit 100`, 1 warmup + 5 measured runs per query):
+
+| Order | Query class | Filters | Median | Min–Max |
+| --- | --- | --- | ---: | ---: |
+| `newest` | Common (`"hello"`, ~300k hits) | none | 0.54 ms | 0.50–0.59 ms |
+| `newest` | Prefix (`"speedrun"*`, ~18.8k hits) | none | 1.64 ms | 1.49–2.08 ms |
+| `newest` | Rare (`"golden ticket"`, 600 hits) | none | 0.53 ms | 0.53–0.56 ms |
+| `newest` | Common (`"hello"`) | `--channel alpha --since 7d` | 0.52 ms | 0.51–0.54 ms |
+| `newest` | Common (`"hello"`) | `--channel alpha` + 24h window 15d ago | 171.5 ms | 171.1–174.5 ms |
+| `newest` | Common (`"hello"`) | `--author viewer0` (all channels) | 62.0 ms | 61.9–62.1 ms |
+| `newest` | Rare (`"golden ticket"`) | `--channel alpha --author viewer0` | 0.81 ms | 0.72–0.98 ms |
+| `newest` | Prefix (`"speedrun"*`) | `--channel alpha --author viewer0` + 18d window | 6.76 ms | 6.33–7.00 ms |
+| `relevance` | Rare (`"golden ticket"`, 600 hits) | none | 5.16 ms | 4.42–5.52 ms |
+| `relevance` | Prefix (`"speedrun"*`, ~18.8k hits) | none | 68.6 ms | 68.4–69.2 ms |
+| `relevance` | Medium (`"good game"`, ~45.4k hits) | none | 236.8 ms | 236.3–237.5 ms |
+| `relevance` | Common (`"hello"`, ~300k hits) | none | 878.2 ms | 876.0–881.9 ms |
+| `relevance` | Common (`"hello"`) | `--channel alpha --since 7d` | 490.6 ms | 487.5–493.2 ms |
+| `relevance` | Common (`"hello"`) | `--channel alpha --author viewer0` | 376.0 ms | 374.0–378.0 ms |
+| `relevance` | Prefix (`"speedrun"*`) | `--channel alpha --author viewer0` + 18d window | 36.5 ms | 36.4–37.3 ms |
+
+Newest-first queries stop as soon as 100 matching rows pass the filters
+(sub-millisecond when recent matches exist; ~171 ms when walking past half of a
+300k-hit doclist to reach a 15-day-old window). Relevance queries score every
+matching row that survives the `events` filters with `bm25(event_search)`, so
+their cost scales with the surviving match count (5 ms for a rare phrase,
+36–69 ms for a prefix family, 376–878 ms for a 300k-hit common word).
 
 `capture.Open` starts the recorder that `twi record` and
 `twi chat --record-history` share. A ready event starts capture only after

@@ -31,14 +31,14 @@ func TestBatchRollbackAndSearchPrivacy(t *testing.T) {
 	if _, err := s.AppendBatch(ctx, []automation.Record{first, first, message("alpha", "2", at)}); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := s.Search(ctx, "literal OR phrase", []string{"alpha"}, 10)
+	rows, err := s.Search(ctx, history.SearchQuery{Query: "literal OR phrase", Channels: []string{"alpha"}, Limit: 10})
 	if err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}
 	if _, _, err = s.Append(ctx, automation.Record{Type: "message_deleted", Channel: first.Channel, TargetMessageID: "1", ReceivedAt: at}); err != nil {
 		t.Fatal(err)
 	}
-	rows, err = s.Search(ctx, "literal", nil, 10)
+	rows, err = s.Search(ctx, history.SearchQuery{Query: "literal", Limit: 10})
 	if err != nil || len(rows) != 0 {
 		t.Fatal("moderated text searchable", rows, err)
 	}
@@ -212,11 +212,11 @@ func TestSearchMigrationAndPrune(t *testing.T) {
 	if migrated.UUID() != uuid {
 		t.Fatal("search migration changed store identity")
 	}
-	rows, err := migrated.Search(ctx, "legacy phrase", nil, 100)
+	rows, err := migrated.Search(ctx, history.SearchQuery{Query: "legacy phrase", Limit: 100})
 	if err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}
-	rows, err = migrated.Search(ctx, `" OR *`, nil, 100)
+	rows, err = migrated.Search(ctx, history.SearchQuery{Query: `" OR *`, Limit: 100})
 	if err != nil || len(rows) != 0 {
 		t.Fatal("FTS input was executable", rows, err)
 	}

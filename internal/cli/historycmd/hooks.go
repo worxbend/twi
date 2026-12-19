@@ -23,8 +23,8 @@ type historyMaintainer interface {
 type ReadStore interface {
 	history.Reader
 	history.CoverageReader
+	history.Searcher
 	historyMaintainer
-	Search(ctx context.Context, phrase string, channels []string, limit int) ([]history.StoredRecord, error)
 }
 
 // WriteStore is what capture and maintenance use of the store's one writer:

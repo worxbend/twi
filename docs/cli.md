@@ -204,23 +204,24 @@ twi history upgrade [--history PATH]
 ## twi history search
 
 ```text
-twi history search --query TEXT [--channel name] [--limit N] [--history PATH]
+twi history search --query TEXT [--prefix] [--channel name] [--author login] [--since TIME] [--until TIME] [--order newest|relevance] [--limit N] [--history PATH]
 ```
 
 | Flag | Value | Default | Description |
 | --- | --- | --- | --- |
-| `--account` | name |  | credential account name; never falls back to the default account |
+| `--author` | login |  | only messages from this author login, @ optional |
 | `--channel`, `-t` | login |  | channel login, # optional; repeatable, duplicates dropped |
 | `--channels` | logins |  | comma-separated channel logins; adds to --channel |
-| `--config` | path |  | config file path |
-| `--connect-timeout` | duration | `30s` | time allowed to connect and join every channel before exit 4; not the command lifetime |
 | `--diagnostic-format` | string | `text` | stderr diagnostic format: text or jsonl |
 | `--format` | string | `jsonl` | stdout format: jsonl or text, whatever the terminal |
 | `--history` | path |  | history database path; defaults to history.sqlite3 in $XDG_STATE_HOME/twi or ~/.local/state/twi |
 | `-J` |  |  | same as --format jsonl; conflicts with --format text |
 | `--limit` | N | `100` | maximum results N, 1 to 1000 |
+| `--order` | string | `newest` | result order: newest or relevance |
+| `--prefix` |  |  | match the quoted phrase as a prefix (phrase followed by *) |
 | `--query` | text |  | literal phrase text to find in captured message bodies |
-| `--quiet`, `-q` |  |  | suppress informational diagnostics, never records or errors |
+| `--since` | time |  | inclusive received start time: RFC3339, now, or a duration before now |
+| `--until` | time |  | exclusive received end time: RFC3339, now, or a duration before now |
 
 ## twi history sessions
 

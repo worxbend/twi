@@ -23,6 +23,9 @@ const (
 	// schemaRedactionPersisted is the first schema whose events rows already
 	// hold redacted payloads and deleted flags, so reads need not derive them.
 	schemaRedactionPersisted = 7
+	// schemaModerationColumns is the first schema whose events rows hold
+	// indexed author_id, author_login and reply_parent_id columns.
+	schemaModerationColumns = 8
 )
 
 // migration upgrades a store to schema `to` from the version just below it.

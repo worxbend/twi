@@ -130,7 +130,7 @@ func TestReadonlySchema6ProtectsLegacyPrivacyWithoutMigration(t *testing.T) {
 			if err != nil || !r.Record.Deleted || r.Record.SystemText != "" || r.Record.Text != "" {
 				t.Fatal("read-only refresh leaked", r, err)
 			}
-			search, err := s.Search(ctx, "body", nil, 10)
+			search, err := s.Search(ctx, history.SearchQuery{Query: "body", Limit: 10})
 			if err != nil {
 				t.Fatal(err)
 			}

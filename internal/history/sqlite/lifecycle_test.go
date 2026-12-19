@@ -60,7 +60,7 @@ func assertAllStoreCallsError(t *testing.T, s *Store, cursor string) {
 		{"Refresh", func() error { _, _, err := s.Refresh(ctx, history.StoredRecord{Seq: 1}, false); return err }},
 		{"TailBoundary", func() error { _, err := s.TailBoundary(ctx, q); return err }},
 		{"Status", func() error { _, err := s.Status(ctx); return err }},
-		{"Search", func() error { _, err := s.Search(ctx, "hello", nil, 10); return err }},
+		{"Search", func() error { _, err := s.Search(ctx, history.SearchQuery{Query: "hello", Limit: 10}); return err }},
 		{"Healthy", func() error { return s.Healthy(ctx, []string{"alpha"}, at) }},
 		{"CheckCoverage", func() error { return s.CheckCoverage(ctx, []string{"alpha"}, at, at) }},
 		{"CoverageStarts", func() error { _, err := s.CoverageStarts(ctx, []string{"alpha"}, 0); return err }},

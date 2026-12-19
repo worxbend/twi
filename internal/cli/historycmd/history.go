@@ -54,7 +54,7 @@ type historyMaintenanceRequest struct {
 }
 
 // historyFlags is the flag set of `twi history name`, with the flags every
-// history subcommand but search shares bound to o and o's defaults set.
+// history subcommand shares bound to o and o's defaults set.
 func historyFlags(name, synopsis string, o *dataflags.Options) *flag.FlagSet {
 	*o = dataflags.Options{Format: "jsonl", DiagnosticFormat: "text", ConnectTimeout: dataflags.DefaultConnectTimeout}
 	fs := flag.NewFlagSet("history "+name, flag.ContinueOnError)
@@ -63,6 +63,12 @@ func historyFlags(name, synopsis string, o *dataflags.Options) *flag.FlagSet {
 	fs.StringVar(&o.DiagnosticFormat, "diagnostic-format", "text", "stderr diagnostic format: text or jsonl")
 	parse.SetUsage(fs, synopsis)
 	return fs
+}
+
+func addChannelFlags(fs *flag.FlagSet, o *dataflags.Options) {
+	fs.Var(&o.Channels, "channel", "channel `login`, # optional; repeatable, duplicates dropped")
+	fs.Var(&o.Channels, "t", "channel `login`, # optional; repeatable, duplicates dropped")
+	fs.Var(parse.CSV(&o.Channels), "channels", "comma-separated channel `logins`; adds to --channel")
 }
 
 func parseHistoryMaintenance(subcmd string, args []string, stdout, stderr io.Writer) (historyMaintenanceRequest, exitCode, bool) {
