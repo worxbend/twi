@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -225,16 +226,51 @@ func TestCopyKeysAreInKeymapHelpAndInspectFooter(t *testing.T) {
 	}
 }
 
+var (
+	forbiddenClipboardReadSymbols = []string{
+		"ReadClipboard",
+		"ReadPrimaryClipboard",
+		"RequestClipboard",
+		"RequestSystemClipboard",
+		"RequestPrimaryClipboard",
+	}
+	osc52ReadPattern = regexp.MustCompile(`\]52;[^;\x07\x1b\r\n]*;\?`)
+)
+
+func findClipboardReadRequest(content string) (string, bool) {
+	for _, symbol := range forbiddenClipboardReadSymbols {
+		if strings.Contains(content, symbol) {
+			return symbol, true
+		}
+	}
+	if match := osc52ReadPattern.FindString(content); match != "" {
+		return match, true
+	}
+	return "", false
+}
+
 // TestNoClipboardReadRequestsInProductionCode enforces ADR 0012's write-only
 // clipboard rule across the repository: production code may emit OSC 52
 // writes via tea.SetClipboard, and must never request clipboard reads.
 func TestNoClipboardReadRequestsInProductionCode(t *testing.T) {
-	forbidden := []string{
-		"ReadClipboard",
-		"ReadPrimaryClipboard",
-		"RequestSystemClipboard",
-		"RequestPrimaryClipboard",
+	for _, sample := range []string{
+		`ansi.RequestClipboard(ansi.SystemClipboard)`,
+		`"\x1b]52;c;?\x07"`,
+		`"\x1b]52;;?\x1b\\"`,
+	} {
+		if _, found := findClipboardReadRequest(sample); !found {
+			t.Fatalf("clipboard read guard missed %s", sample)
+		}
 	}
+	for _, allowed := range []string{
+		`tea.SetClipboard("hello")`,
+		`"\x1b]52;c;aGVsbG8=\x07"`,
+	} {
+		if match, found := findClipboardReadRequest(allowed); found {
+			t.Fatalf("clipboard read guard falsely flagged %s via %q", allowed, match)
+		}
+	}
+
 	root := filepath.Join("..", "..")
 	for _, dir := range []string{"cmd", "internal"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, d fs.DirEntry, err error) error {
@@ -248,11 +284,8 @@ func TestNoClipboardReadRequestsInProductionCode(t *testing.T) {
 			if readErr != nil {
 				return readErr
 			}
-			content := string(raw)
-			for _, symbol := range forbidden {
-				if strings.Contains(content, symbol) {
-					t.Errorf("%s references %s; clipboard must stay write-only (ADR 0012)", path, symbol)
-				}
+			if match, found := findClipboardReadRequest(string(raw)); found {
+				t.Errorf("%s references %q; clipboard must stay write-only (ADR 0012)", path, match)
 			}
 			return nil
 		})

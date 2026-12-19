@@ -9,7 +9,7 @@ func keyContextFor(overlay overlayKind, tab shellTab, focus shellFocus) widget.K
 	panel, open := overlayPanelFor(overlay)
 	tabSpec, hasTab := tabSpecFor(tab)
 	switch {
-	case open && panel.keys != widget.KeyContextGlobal && (overlay != overlayInspect || focus != focusComposer):
+	case open && panel.keys != widget.KeyContextGlobal && (panel.handleKey != nil || (tab == tabChat && focus == focusChat)):
 		return panel.keys
 	case hasTab && tabSpec.keyContext != widget.KeyContextGlobal:
 		return tabSpec.keyContext

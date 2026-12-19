@@ -203,16 +203,71 @@ func TestFooterFollowsTheFocusedSurface(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg := config.Default()
-			cfg.UI.AnimationMode = "off"
-			cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
-			h := newMockHarness(t, "alpha", cfg, nil)
+			h := keymapHarness(t)
 			h.resize(140, 26)
 			tt.setup(h)
 
 			rows := strings.Split(h.view(), "\n")
 			if footer := rows[len(rows)-1]; !strings.Contains(footer, tt.want) {
 				t.Fatalf("footer = %q, want it to name %q", footer, tt.want)
+			}
+		})
+	}
+}
+
+func TestFooterIgnoresInspectOutsideChatFocus(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, h *shellHarness)
+		want  string
+	}{
+		{
+			name: "focused sidebar",
+			setup: func(t *testing.T, h *shellHarness) {
+				h.press(tea.KeyPressMsg{Text: "K"})
+				focusSidebarByKey(h)
+				if !h.overlayOpen(overlayInspect) || h.focus() != focusSidebar {
+					t.Fatalf("inspect=%v focus=%v, want open+sidebar", h.overlayOpen(overlayInspect), h.focus())
+				}
+			},
+			want: "x/d/delete close",
+		},
+		{
+			name: "stream info tab",
+			setup: func(t *testing.T, h *shellHarness) {
+				h.press(tea.KeyPressMsg{Code: '2', Mod: tea.ModAlt})
+				executePaletteQuery(h, "toggle inspect panel")
+				if !h.overlayOpen(overlayInspect) {
+					t.Fatal("inspect overlay did not open on stream info tab")
+				}
+			},
+			want: "ctrl+s save",
+		},
+		{
+			name: "focused composer",
+			setup: func(t *testing.T, h *shellHarness) {
+				h.press(tea.KeyPressMsg{Text: "K"})
+				focusComposerByKey(h)
+				if !h.overlayOpen(overlayInspect) || h.focus() != focusComposer {
+					t.Fatalf("inspect=%v focus=%v, want open+composer", h.overlayOpen(overlayInspect), h.focus())
+				}
+			},
+			want: "home/ctrl+a start",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := keymapHarness(t)
+			h.resize(140, 26)
+			tt.setup(t, h)
+
+			rows := strings.Split(h.view(), "\n")
+			footer := rows[len(rows)-1]
+			if !strings.Contains(footer, tt.want) {
+				t.Fatalf("footer = %q, want it to name %q", footer, tt.want)
+			}
+			if strings.Contains(footer, "y copy text") {
+				t.Fatalf("footer = %q, must not advertise inspect copy keys", footer)
 			}
 		})
 	}

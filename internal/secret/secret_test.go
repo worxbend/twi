@@ -395,6 +395,11 @@ func TestRedactorRedactsEmbeddedURLUserinfo(t *testing.T) {
 		{"wss", "dial wss://user:secretpass@eventsub.example/ws", "dial wss://%3Credacted%3E@eventsub.example/ws"},
 		{"irc", "dial irc://user:secretpass@irc.chat.twitch.tv:6667", "dial irc://%3Credacted%3E@irc.chat.twitch.tv:6667"},
 		{"ircs punctuation", "dial (ircs://user:secretpass@irc.example:6697).", "dial (ircs://%3Credacted%3E@irc.example:6697)."},
+		{"ipv6 bare", "connect https://alice:supersecret@[::1]", "connect https://%3Credacted%3E@[::1]"},
+		{"ipv6 bracketed", "[https://alice:supersecret@[::1]]", "[https://%3Credacted%3E@[::1]]"},
+		{"ipv6 punctuated", "(https://alice:supersecret@[::1]).", "(https://%3Credacted%3E@[::1])."},
+		{"ipv6 bang", "connect https://alice:supersecret@[::1]!", "connect https://%3Credacted%3E@[::1]!"},
+		{"ipv6 port and path", "connect https://alice:supersecret@[::1]:8080/path", "connect https://%3Credacted%3E@[::1]:8080/path"},
 		{"userinfo and query", "https://user:secretpass@example.com/cb?access_token=tok123", "https://%3Credacted%3E@example.com/cb?access_token=" + RedactedSecret},
 		{"clean url", "https://example.com/path", "https://example.com/path"},
 	} {

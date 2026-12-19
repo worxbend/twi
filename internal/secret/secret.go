@@ -196,8 +196,7 @@ func redactURLsInText(value, marker string) string {
 }
 
 func redactURLToken(value, marker string) string {
-	trimmed := strings.TrimRight(value, ".,);]")
-	suffix := strings.TrimPrefix(value, trimmed)
+	trimmed, suffix := trimURLSuffix(value)
 	parsed, err := url.Parse(trimmed)
 	if err != nil || parsed == nil || !parsed.IsAbs() || parsed.User == nil {
 		return value
@@ -205,6 +204,37 @@ func redactURLToken(value, marker string) string {
 	clone := *parsed
 	clone.User = url.User(marker)
 	return clone.String() + suffix
+}
+
+// trimURLSuffix splits trailing prose punctuation and unbalanced closing
+// delimiters off a URL token while preserving balanced brackets such as IPv6
+// literal hosts (e.g. https://user:pass@[::1]).
+func trimURLSuffix(value string) (trimmed, suffix string) {
+	end := len(value)
+	for end > 0 {
+		switch value[end-1] {
+		case '.', ',', ';', ':', '!', '?':
+			end--
+		case ')':
+			if strings.Count(value[:end], ")") <= strings.Count(value[:end], "(") {
+				return value[:end], value[end:]
+			}
+			end--
+		case ']':
+			if strings.Count(value[:end], "]") <= strings.Count(value[:end], "[") {
+				return value[:end], value[end:]
+			}
+			end--
+		case '}':
+			if strings.Count(value[:end], "}") <= strings.Count(value[:end], "{") {
+				return value[:end], value[end:]
+			}
+			end--
+		default:
+			return value[:end], value[end:]
+		}
+	}
+	return "", value
 }
 
 // RedactDisplay makes text that may hold remote input safe to print on a

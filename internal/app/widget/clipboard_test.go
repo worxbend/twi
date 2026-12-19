@@ -172,3 +172,62 @@ func TestInspectFieldsIncludesRedactedLinkOnlyWhenPresent(t *testing.T) {
 		t.Fatalf("InspectFields omitted link field: %+v", fields)
 	}
 }
+
+func TestCopyAndInspectRedactIPv6URLCredentials(t *testing.T) {
+	cases := []struct {
+		name string
+		text string
+	}{
+		{name: "bare ipv6 host", text: "connect https://alice:supersecret@[::1]"},
+		{name: "bracketed ipv6 host", text: "connect [https://alice:supersecret@[::1]]"},
+		{name: "punctuated ipv6 host", text: "connect https://alice:supersecret@[::1]!"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			msg := twitch.ChatMessage{
+				ID:          "m-ipv6",
+				Channel:     "alpha",
+				AuthorLogin: "alice",
+				Text:        tc.text,
+			}
+
+			link, ok := FirstMessageURL(msg)
+			if !ok {
+				t.Fatalf("FirstMessageURL(%q) = false, want true", tc.text)
+			}
+			if strings.Contains(link, "supersecret") || strings.Contains(link, "alice:") {
+				t.Fatalf("FirstMessageURL leaked credentials: %q", link)
+			}
+			if !strings.Contains(link, "@[::1]") {
+				t.Fatalf("FirstMessageURL = %q, want IPv6 host preserved", link)
+			}
+
+			for _, target := range []CopyTarget{CopyTargetText, CopyTargetLink} {
+				payload, _, ok := CopyPayload(msg, target)
+				if !ok {
+					t.Fatalf("CopyPayload(target=%d) = false, want true", target)
+				}
+				if strings.Contains(payload, "supersecret") || strings.Contains(payload, "alice:") {
+					t.Fatalf("CopyPayload(target=%d) leaked credentials: %q", target, payload)
+				}
+				if !strings.Contains(payload, "@[::1]") {
+					t.Fatalf("CopyPayload(target=%d) = %q, want IPv6 host preserved", target, payload)
+				}
+			}
+
+			var inspectLink string
+			for _, f := range InspectFields(msg, nil, 99) {
+				if f.Key == "link" {
+					inspectLink = f.Value
+				}
+			}
+			if inspectLink == "" {
+				t.Fatal("InspectFields omitted link row for IPv6 URL")
+			}
+			if strings.Contains(inspectLink, "supersecret") || strings.Contains(inspectLink, "alice:") {
+				t.Fatalf("InspectFields link leaked credentials: %q", inspectLink)
+			}
+		})
+	}
+}
