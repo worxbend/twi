@@ -11,6 +11,15 @@ report their build revision and `development` unless an explicit version is supp
 
 ## [Unreleased]
 
+## [0.20.0] — 2026-12-19
+
+The first minor release since 0.19.0. Highlights: a redesigned terminal UI;
+`twi history sessions` and `twi history backup` for locally stored chat
+sessions; an installer that supports macOS, installs the `twi(1)` man page and
+can check the binary's signed build provenance (`TWI_INSTALL_VERIFY=attestation`);
+and refreshed dependencies (Go 1.27.5, Bubble Tea 2.4, Lip Gloss 2.1, SQLite
+3.54). It includes the Go 1.27.5 security rebuild shipped as 0.19.1.
+
 ### Changed
 
 - The tab bar is a row of pills (`1 Chat`, `2 Stream Info`, `3 Misc`) with
@@ -1585,7 +1594,8 @@ Releases before `0.8.0` predate this changelog; see the
 [commit history](https://github.com/worxbend/twi/commits/main) and the
 [releases page](https://github.com/worxbend/twi/releases).
 
-[Unreleased]: https://github.com/worxbend/twi/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/worxbend/twi/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/worxbend/twi/compare/v0.19.0...v0.20.0
 [0.19.1]: https://github.com/worxbend/twi/compare/v0.19.0...v0.19.1
 [0.19.0]: https://github.com/worxbend/twi/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/worxbend/twi/compare/v0.17.0...v0.18.0

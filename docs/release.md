@@ -101,10 +101,9 @@ downloaded binary, with `--repo worxbend/twi` and the release workflow as
 signer, after the checksum and before installing anything. It needs an
 authenticated GitHub CLI (`gh auth login`) and stops when `gh` is missing or
 the check fails, which it does for releases without attestations. The check,
-macOS installs and the man page need the `install.sh` of the first release
-after v0.19.0: v0.19.0's script, which `releases/latest` serves until then,
-installs on Linux only and ignores `TWI_INSTALL_VERIFY`, so it installs
-without any provenance check.
+macOS installs and the man page need v0.20.0's `install.sh` or later: the
+v0.19.x scripts install on Linux only and ignore `TWI_INSTALL_VERIFY`, so
+they install without any provenance check.
 
 ```sh
 curl --proto '=https' --tlsv1.2 -sSf \

@@ -192,11 +192,10 @@ To pin a release, end the pipe with `sh -s -- --version vX.Y.Z` instead of
 end it with `TWI_INSTALL_VERIFY=attestation sh`; that needs an authenticated
 GitHub CLI. More detail: [Release Packaging](docs/release.md).
 
-macOS support, the man page and `TWI_INSTALL_VERIFY` start with the
-`install.sh` of the first release after v0.19.0. v0.19.0's script, which
-`releases/latest` serves until then, installs on Linux only, adds the `PATH`
-line to both `~/.bashrc` and `~/.zshrc`, and ignores `TWI_INSTALL_VERIFY`:
-it installs without any provenance check (v0.19.0 has no attestations).
+macOS support, the man page and `TWI_INSTALL_VERIFY` start with v0.20.0's
+`install.sh`. The v0.19.x scripts install on Linux only, add the `PATH` line
+to both `~/.bashrc` and `~/.zshrc`, and ignore `TWI_INSTALL_VERIFY`: they
+install without any provenance check (v0.19.x releases have no attestations).
 
 With a Go toolchain you can also build and install from source:
 
@@ -205,7 +204,7 @@ go install github.com/worxbend/twi/cmd/twi@latest
 ```
 
 A binary built this way reports its module version, but `twi version` shows
-the revision as `unknown` (for example `twi v0.19.0 (unknown)`), because a
+the revision as `unknown` (for example `twi v0.20.0 (unknown)`), because a
 module download carries no Git metadata.
 
 Pick the artifact that matches your OS and CPU. Release binaries come with
