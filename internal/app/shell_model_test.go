@@ -28,6 +28,7 @@ func TestLiveModelReadsEveryFeatureSetting(t *testing.T) {
 	cfg.UI.HighlightEmotes = false
 	cfg.UI.FullUsername = true
 	cfg.UI.Hyperlinks = false
+	cfg.UI.NotificationBackend = config.NotificationBackendTerminal
 	cfg.UI.EnableMouse = false
 	cfg.UI.AvatarMode = "off"
 	cfg.UI.AnimationMode = "off"
@@ -47,6 +48,7 @@ func TestLiveModelReadsEveryFeatureSetting(t *testing.T) {
 		{"HighlightEmotes", live.display.highlightEmotes, false},
 		{"FullUsername", live.display.fullUsername, true},
 		{"Hyperlinks", renderOptions(live, 60).DisableHyperlinks, true},
+		{"NotificationBackend", live.settings.prefs.NotificationBackend, config.NotificationBackendTerminal},
 		{"EnableMouse", live.mouseEnabled, false},
 		{"AvatarMode", live.showAvatars, false},
 		{"ScrollbackLimit", live.channels.scrollbackLimit, 321},
@@ -65,15 +67,16 @@ func TestLiveModelReadsEveryFeatureSetting(t *testing.T) {
 // quietly fall behind the struct it is guarding.
 func TestUIPreferencesFieldsAreAllCovered(t *testing.T) {
 	covered := map[string]bool{
-		"MessageLayout":   true,
-		"BadgeMode":       true,
-		"HighlightEmotes": true,
-		"FullUsername":    true,
-		"Hyperlinks":      true,
-		"EnableMouse":     true,
-		"AvatarMode":      true,
-		"SidebarWidth":    true,
-		"ActivityWidth":   true,
+		"MessageLayout":       true,
+		"BadgeMode":           true,
+		"HighlightEmotes":     true,
+		"FullUsername":        true,
+		"Hyperlinks":          true,
+		"NotificationBackend": true,
+		"EnableMouse":         true,
+		"AvatarMode":          true,
+		"SidebarWidth":        true,
+		"ActivityWidth":       true,
 		// Resolved into the model's palette rather than stored as a name.
 		"ThemeName":   true,
 		"ThemeCustom": true,
@@ -102,6 +105,7 @@ func TestMockAndLiveModelsAgreeOnConfigDerivedState(t *testing.T) {
 	cfg.UI.HighlightEmotes = false
 	cfg.UI.FullUsername = true
 	cfg.UI.Hyperlinks = false
+	cfg.UI.NotificationBackend = config.NotificationBackendAuto
 	cfg.UI.AnimationMode = "off"
 
 	mock := newMockModelWithClock("example", cfg.Shell(), nil)
@@ -121,6 +125,9 @@ func TestMockAndLiveModelsAgreeOnConfigDerivedState(t *testing.T) {
 	}
 	if renderOptions(mock, 60).DisableHyperlinks != renderOptions(live, 60).DisableHyperlinks {
 		t.Errorf("DisableHyperlinks: mock %v, live %v", renderOptions(mock, 60).DisableHyperlinks, renderOptions(live, 60).DisableHyperlinks)
+	}
+	if mock.settings.prefs.NotificationBackend != live.settings.prefs.NotificationBackend {
+		t.Errorf("NotificationBackend: mock %q, live %q", mock.settings.prefs.NotificationBackend, live.settings.prefs.NotificationBackend)
 	}
 	if mock.activity.MembershipBurstIndex != live.activity.MembershipBurstIndex {
 		t.Errorf("membershipBurstIndex: mock %d, live %d; want matching initial burst index",

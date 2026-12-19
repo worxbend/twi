@@ -70,6 +70,48 @@ func EmoteAutocompleteModes() []string {
 // Off reports whether m turns emote autocomplete off. See isOff.
 func (m EmoteAutocompleteMode) Off() bool { return isOff(string(m)) }
 
+// NotificationBackend selects how focus-aware system-event notifications leave
+// the process: through the host OS notifier, through terminal escape sequences,
+// or automatically falling back to terminal escapes when no OS notifier is
+// available.
+type NotificationBackend string
+
+const (
+	// NotificationBackendDesktop delivers notifications through the host
+	// platform's OS notifier (notify-send, osascript, or PowerShell) and falls
+	// back to a terminal bell on failure.
+	NotificationBackendDesktop NotificationBackend = "desktop"
+	// NotificationBackendTerminal delivers notifications through terminal
+	// escape sequences (OSC 99 / 777 / 9), useful over SSH, inside tmux, or in
+	// containers without a desktop notification daemon.
+	NotificationBackendTerminal NotificationBackend = "terminal"
+	// NotificationBackendAuto uses the OS desktop notifier when its platform
+	// command is available, and terminal escape notifications otherwise.
+	NotificationBackendAuto NotificationBackend = "auto"
+)
+
+// NotificationBackends lists every notification backend a config file may name.
+func NotificationBackends() []string {
+	return []string{
+		string(NotificationBackendDesktop),
+		string(NotificationBackendTerminal),
+		string(NotificationBackendAuto),
+	}
+}
+
+// NormalizeNotificationBackend returns raw normalized to a valid backend,
+// falling back to NotificationBackendDesktop for blank or unknown values.
+func NormalizeNotificationBackend(raw string) NotificationBackend {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case string(NotificationBackendTerminal):
+		return NotificationBackendTerminal
+	case string(NotificationBackendAuto):
+		return NotificationBackendAuto
+	default:
+		return NotificationBackendDesktop
+	}
+}
+
 // isOff reads an on/off mode the way its consumers do: "off" in any case and
 // with surrounding space turns the feature off, and any other value, unknown
 // ones included, leaves it on.
@@ -124,6 +166,9 @@ type UIPreferences struct {
 	// Hyperlinks wraps matched http/https URLs in OSC 8 terminal hyperlinks.
 	// Defaults on; disable for terminals or recorders that mishandle OSC 8.
 	Hyperlinks bool
+	// NotificationBackend selects how system-event notifications are delivered:
+	// "desktop" (default), "terminal", or "auto".
+	NotificationBackend NotificationBackend
 	// SidebarWidth and ActivityWidth override the responsive default width
 	// of the channel sidebar and the activity column, in terminal cells.
 	// Zero means "size automatically from the terminal width", which is the

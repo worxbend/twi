@@ -108,6 +108,8 @@ var settings = []setting{
 	boolSetting("highlight_emotes", func(c *Config) *bool { return &c.UI.HighlightEmotes }, persisted(), uiPreference()),
 	boolSetting("full_username", func(c *Config) *bool { return &c.UI.FullUsername }, persisted(), uiPreference()),
 	boolSetting("hyperlinks", func(c *Config) *bool { return &c.UI.Hyperlinks }, persisted(), uiPreference()),
+	modeSetting("notification_backend", func(c *Config) *NotificationBackend { return &c.UI.NotificationBackend },
+		choices{allowed: fixedChoices(NotificationBackends)}, uiPreference()),
 	intSetting("sidebar_width", func(c *Config) *int { return &c.UI.SidebarWidth }, asWritten),
 	intSetting("activity_width", func(c *Config) *int { return &c.UI.ActivityWidth }, asWritten),
 	intSetting("scrollback_limit", func(c *Config) *int { return &c.Chat.ScrollbackLimit }, scrollbackOrDefault),

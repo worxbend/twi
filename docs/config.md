@@ -63,7 +63,7 @@ It then writes every non-secret persisted setting of the effective config,
 environment overrides included, as `twi login --write-default-config` does:
 the keys above plus `twitch_redirect_url`, `theme_name` and the custom theme
 colors, `stream_status_mode`, `emote_autocomplete_mode`, `message_layout`,
-`badge_mode`, `highlight_emotes`, `full_username`, and `hyperlinks`. A value that came from
+`badge_mode`, `highlight_emotes`, `full_username`, `hyperlinks`, and `notification_backend`. A value that came from
 an environment variable is written to `config.toml` too. Setup does not write
 the pane widths, `scrollback_limit`, the history recording settings
 (`record_history`, `history_path`), or the debug settings; lines for them
@@ -171,6 +171,7 @@ Supported variables:
 | `TWI_HIGHLIGHT_EMOTES` | No | Draw emotes on a tinted chip background. Emoji never get a chip. Defaults to `true`. |
 | `TWI_FULL_USERNAME` | No | Append the login when it differs from the display name (`アリス (alice_l)`). Defaults to `false`. |
 | `TWI_HYPERLINKS` | No | Wrap matched `http`/`https` URLs in OSC 8 clickable hyperlinks (config key `hyperlinks`). Defaults to `true`. Set `false` for terminals or session recorders that mishandle OSC 8. |
+| `TWI_NOTIFICATION_BACKEND` | No | Focus-aware system-event notification backend (config key `notification_backend`): `desktop` (default: OS notifier `notify-send`/`osascript`/PowerShell with bell fallback), `terminal` (terminal escape sequences via OSC 99/777/9, useful over SSH, in `tmux`, or in containers), or `auto` (OS notifier when installed and working, else terminal escapes). |
 | `TWI_SIDEBAR_WIDTH` | No | Channel sidebar width in columns. `0` (default) sizes it from the terminal width. Clamped to 12-40, and further reduced if the terminal cannot spare it. |
 | `TWI_ACTIVITY_WIDTH` | No | Activity column width in columns. `0` (default) sizes it from the terminal width. Clamped to 16-60, and further reduced if the terminal cannot spare it. |
 | `TWI_SCROLLBACK_LIMIT` | No | Messages retained per channel. Older messages are dropped once the limit is passed. Defaults to `2000`; `0` keeps everything, at the cost of a repaint that slows down as the buffer grows. |
@@ -224,6 +225,22 @@ Stream status mode (`stream_status_mode`) and emote autocomplete mode
 
 - `auto` (default): enabled when Twitch API credentials are present
 - `off`: disabled regardless of credentials
+
+Notification backend (`notification_backend`):
+
+- `desktop` (default): deliver focus-aware system-event notifications through
+  the host OS notifier (`notify-send`, `osascript`, or PowerShell) and fall
+  back to a terminal bell on failure.
+- `terminal`: emit terminal-escape notifications through Bubble Tea (OSC 99,
+  OSC 777, or OSC 9 depending on terminal detection, wrapped in tmux/screen
+  passthrough when running inside a multiplexer) with every payload sanitised,
+  secret-redacted, and prefixed with `twi: `. Best suited for SSH, `tmux`, and
+  containers without a desktop notification daemon. Note that terminal support
+  is best-effort: `tmux` needs `set -g allow-passthrough on`, and terminals
+  whose heuristics report OSC 777 support without enabling it (such as stock
+  VTE or Windows Terminal without `allowOSC777`) drop notifications silently.
+- `auto`: use the OS desktop notifier when its platform command is installed
+  and succeeds, and fall back to terminal-escape notifications otherwise.
 
 The current parser accepts mode values as strings. Animation mode currently supports `off`, `reduced`, and `fast`; `twi setup` rejects other animation modes, and `twi doctor` warns when a config file contains one. `avatar_mode` only accepts `off` or `initials`; `twi setup` rejects other values, and `twi doctor` warns when a config file contains one. Unknown `avatar_mode`, `theme_name`, `stream_status_mode`, or `emote_autocomplete_mode` values fall back to their defaults and are reported by `twi doctor`'s feature-modes check.
 
@@ -304,6 +321,7 @@ badge_mode = "glyph"
 highlight_emotes = true
 full_username = false
 hyperlinks = true
+notification_backend = "desktop"
 sidebar_width = 0
 activity_width = 0
 scrollback_limit = 2000

@@ -3,6 +3,8 @@ package bootstrap
 import (
 	"reflect"
 	"testing"
+
+	"github.com/worxbend/twi/internal/app"
 )
 
 // Every dependency is wired: cli calls each one without a nil check.
@@ -18,7 +20,11 @@ func TestDependenciesWireEveryAdapter(t *testing.T) {
 
 func TestDependenciesNotifyOnTheDesktop(t *testing.T) {
 	t.Parallel()
-	if notifier, ok := Dependencies(nil).Notifier.(desktopSystemNotifier); !ok {
-		t.Fatalf("Notifier = %T, want desktopSystemNotifier", notifier)
+	notifier, ok := Dependencies(nil).Notifier.(desktopSystemNotifier)
+	if !ok {
+		t.Fatalf("Notifier = %T, want desktopSystemNotifier", Dependencies(nil).Notifier)
+	}
+	if _, ok := any(notifier).(app.SystemNotifierAvailability); !ok {
+		t.Fatalf("Notifier %T does not implement app.SystemNotifierAvailability", notifier)
 	}
 }

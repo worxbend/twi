@@ -104,8 +104,7 @@ func route(m *shellModel, msg tea.Msg) tea.Cmd {
 		cmd = tea.Batch(resolveChannelMetricsCommand(*m), scheduleChannelMetricsTick(m))
 	case widget.SystemNotificationFlushMsg:
 		if summary, ok := m.notifications.Release(msg); ok {
-			env := m.shellEnv
-			cmd = systemNotificationCommand(env.lifetime, env.services.systemNotifier, env.debugLogger, summary)
+			cmd = systemNotificationCommand(m.shellEnv, summary)
 		}
 	case revealTickMsg:
 		cmd = onRevealTick(m)

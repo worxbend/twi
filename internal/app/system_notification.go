@@ -5,31 +5,19 @@ import (
 	"log/slog"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/widget"
 )
 
-const terminalBell = "\a"
-
-// systemNotificationCommand delivers notification off the update loop. A
-// nil notifier delivers nothing. When the notifier fails while the shell is
-// still running, the command rings the terminal bell instead.
-func systemNotificationCommand(lifetime context.Context, notifier SystemNotifier, logger DebugLogger, notification SystemNotification) tea.Cmd {
-	if notifier == nil {
-		return nil
-	}
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(lifetime, twitchRequestTimeout)
-		defer cancel()
-
-		err := notifier.Notify(ctx, notification)
-		if err == nil {
-			return nil
-		}
-		logger.Log(ctx, debugEventNotifyFailed, slog.Any(debugKeyError, err))
-		if ctx.Err() != nil {
-			return nil
-		}
-		// The bell goes out as raw output so the runtime writes it between
-		// frames, never inside one of the renderer's escape sequences.
-		return tea.RawMsg{Msg: terminalBell}
-	}
+// systemNotificationCommand delivers notification off the update loop through
+// the configured notification_backend.
+func systemNotificationCommand(env shellEnv, notification SystemNotification) tea.Cmd {
+	return widget.DeliverSystemNotification(widget.NotificationDelivery{
+		Lifetime: env.lifetime,
+		Timeout:  twitchRequestTimeout,
+		Backend:  env.settings.prefs.NotificationBackend,
+		Notifier: env.services.systemNotifier,
+		OnError: func(ctx context.Context, err error) {
+			env.debugLogger.Log(ctx, debugEventNotifyFailed, slog.Any(debugKeyError, err))
+		},
+	}, notification)
 }

@@ -274,3 +274,38 @@ hyperlinks are enabled (default on; disabled via `hyperlinks = false` or
 - **Opt-out switch:** `hyperlinks` (env `TWI_HYPERLINKS`, default `true`)
   turns OSC 8 emission off for terminals or session recorders that mishandle
   hyperlinks.
+
+## Amendment 2026-12-19: terminal-escape desktop notifications (OSC 9 / 777 / 99)
+
+**Shared L0 notification sanitisation and fixed `twi: ` prefix.** The
+notification sanitise-and-redact step previously private to
+`internal/notify` moved to the L0 `internal/secret` kernel
+(`secret.SanitizeNotificationText`, `secret.SanitizeNotification`, and
+`secret.TerminalNotificationPayload`), keeping `internal/app` and
+`internal/app/widget` free of an extra L3 delivery dependency while ensuring
+both OS desktop notifications and terminal-escape notifications emit the same
+cleaned text:
+
+- **One sanitise+redact boundary:** both `internal/notify.Desktop` and
+  `internal/app/widget.TerminalNotificationCommand` pass title and body
+  through `secret.SanitizeNotification(..., termtext.Truncate)`, which runs
+  `textsafe.Display` first (dropping C0/C1 controls including ESC/BEL/ST, DEL,
+  invalid UTF-8 bytes, bidi overrides/isolates, and U+2028/U+2029), redacts
+  credential-shaped values with `secret.Redactor`, collapses whitespace runs
+  to single spaces, and truncates to `NotificationTitleCells` (96) and
+  `NotificationBodyCells` (320) without splitting grapheme clusters.
+- **Fixed `twi: ` prefix against OSC 9 overloading:** ConEmu and Windows
+  Terminal overload OSC 9 payloads starting with `<digit>;` for terminal
+  actions (such as progress bars or CWD changes). Every terminal notification
+  built by `secret.TerminalNotificationPayload` always begins with the fixed
+  `twi: ` prefix (even when the raw title is empty or consists solely of
+  stripped control/bidi bytes), making `<digit>;` prefix injection and escape
+  breakout impossible across OSC 9, OSC 777, OSC 99, and tmux/screen DCS
+  passthrough.
+- **Opt-in backend and pure `View()`:** `notification_backend` (env
+  `TWI_NOTIFICATION_BACKEND`) defaults to `desktop` so existing behavior is
+  unchanged and terminals whose environment heuristics report OSC 777 without
+  enabling it (such as stock VTE or Windows Terminal without `allowOSC777`)
+  do not silently drop notifications by default. Opt-in `terminal` and `auto`
+  modes emit through Bubble Tea's `tea.Notify` command from `Update`, keeping
+  `View()` pure.

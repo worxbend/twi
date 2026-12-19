@@ -16,3 +16,7 @@ type desktopSystemNotifier struct {
 func (n desktopSystemNotifier) Notify(ctx context.Context, notification app.SystemNotification) error {
 	return n.desktop.Notify(ctx, notify.Notification{Title: notification.Title, Body: notification.Body})
 }
+
+func (n desktopSystemNotifier) Available() bool {
+	return n.desktop.Available()
+}

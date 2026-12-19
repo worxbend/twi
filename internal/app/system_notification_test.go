@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -11,6 +12,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
+	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/termtext"
+	"github.com/worxbend/twi/internal/textsafe"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -139,7 +143,7 @@ func TestLiveShellRingsBellThroughProgramWhenNotifierFails(t *testing.T) {
 	if got, want := len(notifier.notifications), 1; got != want {
 		t.Fatalf("notifications = %d, want %d", got, want)
 	}
-	if !slices.Contains(h.delivered, tea.Msg(tea.RawMsg{Msg: terminalBell})) {
+	if !slices.Contains(h.delivered, tea.Msg(tea.RawMsg{Msg: widget.TerminalBell})) {
 		t.Fatalf("delivered = %#v, want a raw terminal bell", h.delivered)
 	}
 }
@@ -156,7 +160,7 @@ func TestLiveShellDoesNotRingBellWhenNotifierSucceeds(t *testing.T) {
 	if got, want := len(notifier.notifications), 1; got != want {
 		t.Fatalf("notifications = %d, want %d", got, want)
 	}
-	if slices.Contains(h.delivered, tea.Msg(tea.RawMsg{Msg: terminalBell})) {
+	if slices.Contains(h.delivered, tea.Msg(tea.RawMsg{Msg: widget.TerminalBell})) {
 		t.Fatalf("delivered = %#v, want no bell after a desktop notification", h.delivered)
 	}
 }
@@ -230,4 +234,134 @@ func TestLiveShellDoesNotThrottleDifferentEventKinds(t *testing.T) {
 	if got, want := len(notifier.notifications), 3; got != want {
 		t.Fatalf("notifications = %d, want %d (one per kind and channel)", got, want)
 	}
+}
+
+type appAvailabilitySystemNotifier struct {
+	*appFakeSystemNotifier
+	available bool
+}
+
+func (n appAvailabilitySystemNotifier) Available() bool { return n.available }
+
+func extractDeliveredTerminalNotification(t *testing.T, delivered []tea.Msg) (tea.Notification, bool) {
+	t.Helper()
+	wantType := reflect.TypeOf(tea.Notify("", "")())
+	for _, msg := range delivered {
+		if msg != nil && reflect.TypeOf(msg) == wantType {
+			return reflect.ValueOf(msg).Convert(reflect.TypeFor[tea.Notification]()).Interface().(tea.Notification), true
+		}
+	}
+	return tea.Notification{}, false
+}
+
+func TestLiveShellTerminalBackendEmitsPrefixedSanitizedNotification(t *testing.T) {
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "off"
+	cfg.UI.NotificationBackend = config.NotificationBackendTerminal
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
+	notifier := &appFakeSystemNotifier{}
+	h := newLiveHarnessWithOptions(t, "alpha", cfg, nil, ClientOptions{SystemNotifier: notifier})
+
+	hostile := twitch.ChatMessage{
+		ID:            "raid-hostile",
+		Channel:       "beta",
+		Text:          "9;4;3;50 \x1b]9;evil\x07\u202eoa\x1buth:fake-secret-1\u202c",
+		Type:          twitch.MessageTypeNotice,
+		SystemEventID: "9;raid\x1b[31m",
+	}
+	h.run(h.send(chatArrived(hostile)))
+
+	if len(notifier.notifications) != 0 {
+		t.Fatalf("terminal backend invoked OS notifier %d times, want 0", len(notifier.notifications))
+	}
+	got, ok := extractDeliveredTerminalNotification(t, h.delivered)
+	if !ok {
+		t.Fatalf("delivered = %#v, want Bubble Tea terminal notification", h.delivered)
+	}
+	if !strings.HasPrefix(got.Title, secret.TerminalNotificationPrefix) {
+		t.Fatalf("terminal title = %q, want prefix %q", got.Title, secret.TerminalNotificationPrefix)
+	}
+	if textsafe.NeedsSanitizing(got.Title) || textsafe.NeedsSanitizing(got.Body) {
+		t.Fatalf("terminal payload needs sanitizing: %#v", got)
+	}
+	if strings.Contains(got.Body, "fake-secret-1") || !strings.Contains(got.Body, secret.RedactedSecret) {
+		t.Fatalf("terminal body not redacted: %q", got.Body)
+	}
+	// Parity with the shared L0 helper used by notify.Desktop.
+	base, _ := widget.SystemNotificationFromMessage(hostile)
+	wantTitle, wantBody := secret.SanitizeNotification(base.Title, base.Body, termtext.Truncate)
+	if strings.TrimPrefix(got.Title, secret.TerminalNotificationPrefix) != wantTitle || got.Body != wantBody {
+		t.Fatalf("terminal payload = (%q, %q), want (%q, %q)", got.Title, got.Body, secret.TerminalNotificationPrefix+wantTitle, wantBody)
+	}
+	// View stays pure: no OSC 9/777/99 escape sequences in rendered view output.
+	view := h.view()
+	for _, osc := range []string{"\x1b]9;", "\x1b]777;", "\x1b]99;"} {
+		if strings.Contains(view, osc) {
+			t.Fatalf("View() emitted terminal notification sequence %q", osc)
+		}
+	}
+}
+
+func TestLiveShellTerminalBackendDeliversWithoutOSNotifierAndOnFlush(t *testing.T) {
+	clock := &appFakeClock{now: time.Date(2026, 11, 29, 20, 0, 0, 0, time.UTC)}
+	cfg := config.Default()
+	cfg.UI.AnimationMode = "off"
+	cfg.UI.NotificationBackend = config.NotificationBackendTerminal
+	cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
+	h := newLiveHarnessWithOptions(t, "alpha", cfg, clock, ClientOptions{})
+
+	h.run(h.send(chatArrived(giftSystemEventMessage("beta", 1))))
+	for n := 2; n <= 4; n++ {
+		h.send(chatArrived(giftSystemEventMessage("beta", n)))
+	}
+	h.delivered = nil
+	clock.Add(widget.SystemNotificationWindow)
+	held, _ := widget.SystemNotificationFromMessage(giftSystemEventMessage("beta", 2))
+	h.run(h.send(widget.SystemNotificationFlushMsg{Held: held}))
+
+	got, ok := extractDeliveredTerminalNotification(t, h.delivered)
+	if !ok || got.Title != "twi: Gift subscription x3 in #beta" || got.Body != "" {
+		t.Fatalf("flush terminal notification = %#v (ok=%v), want prefixed summary", got, ok)
+	}
+}
+
+func TestLiveShellAutoBackendSelectsDesktopOrTerminal(t *testing.T) {
+	t.Run("unavailable OS notifier routes to terminal", func(t *testing.T) {
+		cfg := config.Default()
+		cfg.UI.AnimationMode = "off"
+		cfg.UI.NotificationBackend = config.NotificationBackendAuto
+		cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
+		base := &appFakeSystemNotifier{}
+		h := newLiveHarnessWithOptions(t, "alpha", cfg, nil, ClientOptions{
+			SystemNotifier: appAvailabilitySystemNotifier{appFakeSystemNotifier: base, available: false},
+		})
+
+		h.run(h.send(chatArrived(raidSystemEventMessage("beta"))))
+		if len(base.notifications) != 0 {
+			t.Fatalf("unavailable desktop notifier called %d times, want 0", len(base.notifications))
+		}
+		got, ok := extractDeliveredTerminalNotification(t, h.delivered)
+		if !ok || got.Title != "twi: Raid in #beta" {
+			t.Fatalf("auto unavailable delivered = %#v (ok=%v), want terminal raid", got, ok)
+		}
+	})
+
+	t.Run("available OS notifier stays on desktop", func(t *testing.T) {
+		cfg := config.Default()
+		cfg.UI.AnimationMode = "off"
+		cfg.UI.NotificationBackend = config.NotificationBackendAuto
+		cfg.Chat.DefaultChannels = []string{"alpha", "beta"}
+		base := &appFakeSystemNotifier{}
+		h := newLiveHarnessWithOptions(t, "alpha", cfg, nil, ClientOptions{
+			SystemNotifier: appAvailabilitySystemNotifier{appFakeSystemNotifier: base, available: true},
+		})
+
+		h.run(h.send(chatArrived(raidSystemEventMessage("beta"))))
+		if len(base.notifications) != 1 {
+			t.Fatalf("available desktop notifier calls = %d, want 1", len(base.notifications))
+		}
+		if _, ok := extractDeliveredTerminalNotification(t, h.delivered); ok {
+			t.Fatalf("available desktop success also emitted terminal notification: %#v", h.delivered)
+		}
+	})
 }

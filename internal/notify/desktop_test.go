@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 	"unicode/utf16"
+
+	"github.com/worxbend/twi/internal/secret"
+	"github.com/worxbend/twi/internal/termtext"
 )
 
 func TestDesktopNotificationCommandByPlatform(t *testing.T) {
@@ -196,8 +199,8 @@ func TestSanitizeSystemNotificationTextCutsWholeGraphemeClusters(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := sanitizeSystemNotificationText(tt.value, tt.cells); got != tt.want {
-				t.Fatalf("sanitizeSystemNotificationText(%q, %d) = %q, want %q", tt.value, tt.cells, got, tt.want)
+			if got := secret.SanitizeNotificationText(tt.value, tt.cells, termtext.Truncate); got != tt.want {
+				t.Fatalf("SanitizeNotificationText(%q, %d) = %q, want %q", tt.value, tt.cells, got, tt.want)
 			}
 		})
 	}
@@ -257,15 +260,88 @@ func TestSanitizeSystemNotificationTextStripsControlsAndBidiBeforeRedacting(t *t
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := sanitizeSystemNotificationText(tt.input, bodyCells)
+			got := secret.SanitizeNotificationText(tt.input, secret.NotificationBodyCells, termtext.Truncate)
 			for _, bad := range tt.forbidden {
 				if strings.Contains(got, bad) {
-					t.Errorf("sanitizeSystemNotificationText(%q) = %q, contains forbidden %q", tt.input, got, bad)
+					t.Errorf("SanitizeNotificationText(%q) = %q, contains forbidden %q", tt.input, got, bad)
 				}
 			}
 			if !strings.Contains(got, tt.wantSub) {
-				t.Errorf("sanitizeSystemNotificationText(%q) = %q, want substring %q", tt.input, got, tt.wantSub)
+				t.Errorf("SanitizeNotificationText(%q) = %q, want substring %q", tt.input, got, tt.wantSub)
 			}
 		})
+	}
+}
+
+func TestDesktopNotifierAvailable(t *testing.T) {
+	found := Desktop{
+		goos: "linux",
+		lookPath: func(name string) (string, error) {
+			if name != "notify-send" {
+				t.Fatalf("lookPath name = %q, want notify-send", name)
+			}
+			return "/usr/bin/notify-send", nil
+		},
+	}
+	if !found.Available() {
+		t.Fatal("Available() = false when notify-send is on PATH, want true")
+	}
+
+	missing := Desktop{
+		goos: "linux",
+		lookPath: func(string) (string, error) {
+			return "", errors.New("not found")
+		},
+	}
+	if missing.Available() {
+		t.Fatal("Available() = true when notify-send is missing, want false")
+	}
+
+	unsupported := Desktop{goos: "plan9"}
+	if unsupported.Available() {
+		t.Fatal("Available() = true on unsupported platform, want false")
+	}
+}
+
+func TestDesktopAndTerminalShareSanitizedHostilePayload(t *testing.T) {
+	var gotArgs []string
+	notifier := Desktop{
+		goos: "linux",
+		lookPath: func(string) (string, error) {
+			return "/usr/bin/notify-send", nil
+		},
+		runCommand: func(_ context.Context, _ string, args ...string) error {
+			gotArgs = append([]string(nil), args...)
+			return nil
+		},
+	}
+
+	rawTitle := "9;4;3;50\x1b]9;evil\x07 \u202eRaid\u202c in #example"
+	rawBody := "oa\x1buth:fake-secret-token \x9b31m\u20669;2;inject\u2029\x00"
+	if err := notifier.Notify(context.Background(), Notification{Title: rawTitle, Body: rawBody}); err != nil {
+		t.Fatalf("Notify returned error: %v", err)
+	}
+	if len(gotArgs) < 3 {
+		t.Fatalf("args too short: %#v", gotArgs)
+	}
+	deskTitle, deskBody := gotArgs[len(gotArgs)-2], gotArgs[len(gotArgs)-1]
+	termTitle, termBody := secret.TerminalNotificationPayload(rawTitle, rawBody, termtext.Truncate)
+
+	if !strings.HasPrefix(termTitle, secret.TerminalNotificationPrefix) {
+		t.Fatalf("termTitle = %q, want prefix %q", termTitle, secret.TerminalNotificationPrefix)
+	}
+	if got := strings.TrimPrefix(termTitle, secret.TerminalNotificationPrefix); got != deskTitle {
+		t.Errorf("terminal title without prefix = %q, want desktop title %q", got, deskTitle)
+	}
+	if termBody != deskBody {
+		t.Errorf("terminal body = %q, want desktop body %q", termBody, deskBody)
+	}
+	for _, bad := range []string{"\x1b", "\x07", "\x00", "\x9b", "\u202e", "\u2066", "\u2029", "fake-secret-token"} {
+		if strings.Contains(deskTitle, bad) || strings.Contains(deskBody, bad) {
+			t.Errorf("sanitised desktop payload contains forbidden %q: title=%q body=%q", bad, deskTitle, deskBody)
+		}
+	}
+	if !strings.Contains(deskBody, secret.RedactedSecret) {
+		t.Errorf("deskBody = %q, want %q", deskBody, secret.RedactedSecret)
 	}
 }

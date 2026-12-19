@@ -100,6 +100,7 @@ func Default() Config {
 			HighlightEmotes:       true,
 			FullUsername:          false,
 			Hyperlinks:            true,
+			NotificationBackend:   NotificationBackendDesktop,
 		},
 	}
 }

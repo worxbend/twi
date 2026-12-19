@@ -15,20 +15,9 @@ import (
 	"github.com/worxbend/twi/internal/termtext"
 )
 
-const (
-	desktopNotificationTimeout = 3 * time.Second
-	// titleCells and bodyCells bound the notification text, measured in
-	// terminal cells as the rest of twi measures text.
-	titleCells = 96
-	bodyCells  = 320
-)
+const desktopNotificationTimeout = 3 * time.Second
 
-var (
-	errDesktopNotificationUnsupported = errors.New("desktop notifications unsupported")
-	// credentialRedactor hides credential-shaped text: notification text is
-	// remote chat content, and it leaves the process for the OS notifier.
-	credentialRedactor = secret.NewRedactor()
-)
+var errDesktopNotificationUnsupported = errors.New("desktop notifications unsupported")
 
 // Desktop raises an OS desktop notification through the platform's notifier
 // command: notify-send, osascript or PowerShell. Its zero value uses the
@@ -40,9 +29,27 @@ type Desktop struct {
 	runCommand func(context.Context, string, ...string) error
 }
 
+// Available reports whether this platform has a supported desktop notifier
+// command installed on PATH.
+func (n Desktop) Available() bool {
+	goos := n.goos
+	if goos == "" {
+		goos = runtime.GOOS
+	}
+	name, _, ok := desktopNotificationCommand(goos, "twi", "")
+	if !ok {
+		return false
+	}
+	lookPath := n.lookPath
+	if lookPath == nil {
+		lookPath = exec.LookPath
+	}
+	_, err := lookPath(name)
+	return err == nil
+}
+
 func (n Desktop) Notify(ctx context.Context, notification Notification) error {
-	title := sanitizeSystemNotificationText(notification.Title, titleCells)
-	body := sanitizeSystemNotificationText(notification.Body, bodyCells)
+	title, body := secret.SanitizeNotification(notification.Title, notification.Body, termtext.Truncate)
 	if title == "" {
 		title = "twi"
 	}
@@ -161,13 +168,4 @@ func escapeNotificationXML(value string) string {
 		}
 	}
 	return builder.String()
-}
-
-// sanitizeSystemNotificationText strips terminal controls and bidi overrides,
-// redacts credentials, collapses whitespace runs to single spaces, and
-// shortens value to cells terminal cells without splitting a grapheme cluster.
-func sanitizeSystemNotificationText(value string, cells int) string {
-	value = credentialRedactor.RedactDisplay(value)
-	value = strings.Join(strings.Fields(value), " ")
-	return termtext.Truncate(value, cells)
 }

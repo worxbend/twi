@@ -187,4 +187,18 @@ func TestModeReadersKeepTheirConsumersMatchingRule(t *testing.T) {
 			t.Errorf("AvatarMode(%q).ShowsAvatars() = %t, want %t", value, got, wantShown)
 		}
 	}
+	for raw, want := range map[string]NotificationBackend{
+		"desktop":    NotificationBackendDesktop,
+		" DESKTOP ":  NotificationBackendDesktop,
+		"terminal":   NotificationBackendTerminal,
+		" TERMINAL ": NotificationBackendTerminal,
+		"auto":       NotificationBackendAuto,
+		" Auto ":     NotificationBackendAuto,
+		"":           NotificationBackendDesktop,
+		"bogus":      NotificationBackendDesktop,
+	} {
+		if got := NormalizeNotificationBackend(raw); got != want {
+			t.Errorf("NormalizeNotificationBackend(%q) = %q, want %q", raw, got, want)
+		}
+	}
 }

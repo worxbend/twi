@@ -24,6 +24,7 @@ func TestValidateReportsEveryUnknownMode(t *testing.T) {
 	cfg.UI.EmoteAutocompleteMode = "nonsense-emote"
 	cfg.UI.MessageLayout = "nonsense-layout"
 	cfg.UI.BadgeMode = "nonsense-badge"
+	cfg.UI.NotificationBackend = "nonsense-backend"
 
 	want := []Diagnostic{
 		{Key: "avatar_mode", Value: "nonsense-avatar", Problem: unknownValue},
@@ -33,6 +34,7 @@ func TestValidateReportsEveryUnknownMode(t *testing.T) {
 		{Key: "emote_autocomplete_mode", Value: "nonsense-emote", Problem: unknownValue},
 		{Key: "message_layout", Value: "nonsense-layout", Problem: unknownValue},
 		{Key: "badge_mode", Value: "nonsense-badge", Problem: unknownValue},
+		{Key: "notification_backend", Value: "nonsense-backend", Problem: unknownValue},
 	}
 	if got := cfg.Validate(theme.Names()); !slices.Equal(got, want) {
 		t.Fatalf("Validate() = %+v, want %+v", got, want)

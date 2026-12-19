@@ -13,6 +13,18 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Added
 
+- **Terminal-escape desktop notifications (SSH, tmux, containers):** opt in to
+  terminal-escape notifications (OSC 99, OSC 777, or OSC 9 via Bubble Tea,
+  with tmux/screen passthrough) using `notification_backend` (env
+  `TWI_NOTIFICATION_BACKEND`): `desktop` (default, unchanged: OS notifier
+  with bell fallback), `terminal` (always emit terminal escapes), or `auto`
+  (use the OS notifier when available and working, else fall back to terminal
+  escapes). Both the OS notifier and the terminal path share the L0
+  sanitisation and secret-redaction helper in `internal/secret`, and every
+  terminal notification payload starts with the fixed `twi: ` prefix to
+  prevent ConEmu/Windows Terminal OSC 9 `<digit>;` action injection
+  ([config](docs/config.md),
+  [ADR 0012](docs/adr/0012-terminal-text-sanitisation.md)).
 - **Clickable links (OSC 8):** strict `http://` and `https://` URLs in chat
   messages are wrapped in OSC 8 terminal hyperlinks
   (`ESC ]8;;URL ST ... ESC ]8;; ST`) using `mvdan.cc/xurls/v2`, while other

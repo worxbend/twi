@@ -21,7 +21,7 @@ func maybeNotifyForSystemEvent(m *shellModel, message twitch.ChatMessage) tea.Cm
 	if !ok {
 		return flush
 	}
-	return systemNotificationCommand(lifetimeContext(*m), m.services.systemNotifier, m.debugLogger, deliver)
+	return systemNotificationCommand(m.shellEnv, deliver)
 }
 
 func shouldNotifyForSystemEvent(m shellModel, message twitch.ChatMessage) bool {

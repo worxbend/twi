@@ -71,10 +71,11 @@ func TestDoctorNamesEveryUnknownModeWithItsLabel(t *testing.T) {
 	cfg.UI.EmoteAutocompleteMode = "e"
 	cfg.UI.MessageLayout = "f"
 	cfg.UI.BadgeMode = "g"
+	cfg.UI.NotificationBackend = "h"
 
 	check := featureModesCheck(cfg, theme.Names())
 	const want = "; unknown: avatar=a, animation=b, theme=c, stream_status=d, " +
-		"emote_autocomplete=e, message_layout=f, badge_mode=g"
+		"emote_autocomplete=e, message_layout=f, badge_mode=g, notification_backend=h"
 	if check.Status != StatusWarn || !strings.HasSuffix(check.Detail, want) {
 		t.Fatalf("feature modes = %v %q, want a warning ending %q", check.Status, check.Detail, want)
 	}
