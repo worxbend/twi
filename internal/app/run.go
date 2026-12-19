@@ -22,6 +22,7 @@ import (
 type ClientOptions struct {
 	SourceDetail   string
 	Recorder       RecordingFailures
+	StartupNotice  string
 	Context        context.Context
 	SystemNotifier SystemNotifier
 	EmoteIndex     *assets.EmoteIndex

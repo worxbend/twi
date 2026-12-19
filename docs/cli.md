@@ -55,6 +55,7 @@ twi chat [--channel name] [--channels a,b] [--mock] [--debug-log]
 | `--debug-log-path` | path |  | debug log file path; defaults to debug.log in the twi cache directory |
 | `--history` | path |  | attach read-only to the history database at path; does not start a recorder |
 | `--mock` |  |  | run against the built-in mock chat source |
+| `--no-record-history` |  |  | disable automatic history recording configured by record_history or TWI_RECORD_HISTORY for this run |
 | `--record-history` | path |  | record observed TUI chat to the private history database at path |
 | `--transport` | string | `irc` | live reader transport: irc or eventsub |
 

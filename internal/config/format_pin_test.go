@@ -94,6 +94,8 @@ full_username = true
 sidebar_width = 21
 activity_width = 31
 scrollback_limit = 41
+record_history = true
+history_path = "/pin/history.db"
 debug_logging = true
 debug_log_path = "/pin/debug.log"
 `
@@ -153,6 +155,8 @@ full_username = true
 sidebar_width = 22
 activity_width = 32
 scrollback_limit = 42
+record_history = true
+history_path = "/env/history.db"
 debug_logging = true
 debug_log_path = "/env/debug.log"
 `
@@ -190,6 +194,8 @@ full_username = true
 sidebar_width = 21
 activity_width = 31
 scrollback_limit = 41
+record_history = true
+history_path = "/pin/history.db"
 debug_logging = true
 debug_log_path = "/pin/debug.log"
 `
@@ -227,6 +233,8 @@ var pinnedEnviron = []string{
 	"TWI_SIDEBAR_WIDTH=22",
 	"TWI_ACTIVITY_WIDTH=32",
 	"TWI_SCROLLBACK_LIMIT=42",
+	"TWI_RECORD_HISTORY=true",
+	"TWI_HISTORY_PATH=/env/history.db",
 	"TWI_DEBUG_LOG=true",
 	"TWI_DEBUG_LOG_PATH=/env/debug.log",
 }

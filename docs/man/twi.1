@@ -69,6 +69,9 @@ attach read-only to the history database at path; does not start a recorder
 .B \-\-mock
 run against the built-in mock chat source
 .TP
+.B \-\-no\-record\-history
+disable automatic history recording configured by record_history or TWI_RECORD_HISTORY for this run
+.TP
 .B \-\-record\-history \fIpath\fR
 record observed TUI chat to the private history database at path
 .TP
@@ -732,6 +735,8 @@ TWI_FULL_USERNAME
 TWI_SIDEBAR_WIDTH
 TWI_ACTIVITY_WIDTH
 TWI_SCROLLBACK_LIMIT
+TWI_RECORD_HISTORY
+TWI_HISTORY_PATH
 TWI_DEBUG_LOG
 TWI_DEBUG_LOG_PATH
 .fi

@@ -108,3 +108,35 @@ reconnecting, its status line does not say why an attempt failed, so its debug
 log records each failed attempt of the EventSub reader
 (`chat.reader.connect.failed`), as it records the IRC transport's
 (`twitch.irc.connect.failed`).
+
+## Amendment 2026-12-19
+
+Live `twi chat` sessions can opt into automatic history recording through
+`record_history = true` (default `false`) or `TWI_RECORD_HISTORY=true`,
+targeting `history_path` / `TWI_HISTORY_PATH` when set or the default private
+history store otherwise. `twi chat --no-record-history` disables automatic
+recording for one run and conflicts with an explicit `--record-history PATH`.
+When recording is enabled by configuration, `history.ErrWriterBusy` (for
+example, a concurrent `twi record`, another recording TUI, or `twi history
+backup`) degrades the TUI to unrecorded with a sanitised one-line status notice
+instead of aborting startup; non-busy storage errors still fail closed with
+exit 7. `--mock` and `--history PATH` skip automatic recording silently. An
+explicit `--record-history PATH` keeps its existing behaviour and exit codes,
+including exit 7 when the store writer is busy.
+
+While the TUI records (whether enabled by config or `--record-history`), the
+capture recorder runs the same periodic retention/prune maintenance
+(`capture.Maintenance`) that `twi record` runs, applying the store's stored
+policy so automatic recording stays bounded. `reclaimSpace` ignores WAL bytes
+it cannot checkpoint while a reader pins the WAL, drains all freelist pages in
+bounded chunks before deciding to delete more events, and avoids over-deleting
+rows or raising a false `ErrStorageFull` on stores over 8 MiB.
+
+Channels joined at runtime in live IRC `twi chat` (such as through `/channels`)
+are now included in capture, superseding the original rule that excluded
+runtime-added display channels. `capture.Recorder.JoinChannel` adds the channel
+up to the transport's channel limit (100 for IRC, 42 for EventSub) and opens
+coverage at the channel's ready event under the same `tui-` session; parting a
+channel ends its interval and frees its slot, and an IRC TUI with no startup
+channels can start recording and begin capturing as soon as a channel is joined
+and becomes ready.

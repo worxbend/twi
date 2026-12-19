@@ -85,7 +85,7 @@ func Open(ctx context.Context, store history.CaptureWriter, channels []twitch.Ch
 	if store == nil {
 		return nil, errStore
 	}
-	selected, err := selection(channels, transport)
+	selected, err := selection(channels, transport, opts.AllowEmptySelection)
 	if err != nil {
 		return nil, err
 	}
@@ -105,8 +105,15 @@ func Open(ctx context.Context, store history.CaptureWriter, channels []twitch.Ch
 	return r, nil
 }
 
-func selection(channels []twitch.Channel, transport automation.Transport) (map[string]bool, error) {
-	if len(channels) == 0 || len(channels) > twitch.MaxJoinedChannels || !transport.IsReader() {
+func channelLimit(transport automation.Transport) int {
+	if transport == automation.TransportEventSub {
+		return twitch.MaxEventSubReadChannels
+	}
+	return twitch.MaxJoinedChannels
+}
+
+func selection(channels []twitch.Channel, transport automation.Transport, allowEmpty bool) (map[string]bool, error) {
+	if !transport.IsReader() || (!allowEmpty && len(channels) == 0) || len(channels) > channelLimit(transport) {
 		return nil, errChannels
 	}
 	selected := make(map[string]bool, len(channels))
@@ -158,13 +165,14 @@ func (r *Recorder) Observe(ctx context.Context, e chatservice.Event) error {
 // also feeds the UI. A full queue ends capture with ErrOverflow.
 func (r *Recorder) Offer(e chatservice.Event) { r.enqueue(observe(e)) }
 
-// PartChannel ends channel's coverage at at and ignores the channel until
+// PartChannel ends channel's coverage at at and stops capturing it until
 // JoinChannel.
 func (r *Recorder) PartChannel(channel string, at time.Time) {
 	r.enqueue(func(ctx context.Context, w *writer) error { return w.part(ctx, channel, at) })
 }
 
-// JoinChannel captures a parted channel again from its next ready event.
+// JoinChannel adds channel to capture (up to the transport's channel limit)
+// and captures it from its next ready event under the same session.
 func (r *Recorder) JoinChannel(channel string) {
 	r.enqueue(func(_ context.Context, w *writer) error { w.join(channel); return nil })
 }

@@ -96,6 +96,7 @@ type historyDeps struct {
 	openExistingHistoryWriter func(ctx context.Context, path string) (HistoryWriteStore, error)
 	openHistorySessions       func(ctx context.Context, path string) (HistorySessionStore, error)
 	backupHistory             func(ctx context.Context, path, to string) (history.BackupReport, error)
+	maintenanceInterval       time.Duration
 }
 
 // credentialDeps opens and lists the credential stores, and revokes saved

@@ -13,28 +13,6 @@ import (
 	"github.com/worxbend/twi/internal/theme"
 )
 
-func TestPaintCanvasMatchesLipgloss(t *testing.T) {
-	fg, bg := "#F2EDE4", "#16121E"
-	ink := newCanvasInk(fg, bg)
-	content := "abc\ndef"
-	got := paintCanvas(content, 3, 2, ink)
-	want := lipgloss.NewStyle().Width(3).Height(2).Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render(content)
-	if got != want {
-		t.Fatalf("paintCanvas = %q, lipgloss = %q", got, want)
-	}
-	short := paintCanvas("x", 4, 1, ink)
-	wantShort := lipgloss.NewStyle().Width(4).Height(1).Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render("x")
-	if short != wantShort {
-		t.Fatalf("short paintCanvas = %q, lipgloss = %q", short, wantShort)
-	}
-	ansiShort := lipgloss.NewStyle().Foreground(lipgloss.Color("#FF0000")).Render("x")
-	gotANSI := paintCanvas(ansiShort, 4, 1, ink)
-	wantANSI := lipgloss.NewStyle().Width(4).Height(1).Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render(ansiShort)
-	if gotANSI != wantANSI {
-		t.Fatalf("ansi short paintCanvas = %q, lipgloss = %q", gotANSI, wantANSI)
-	}
-}
-
 func TestRenderPaneMatchesLipgloss(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
 	styledLine := widget.StyledText("hello", model.theme.Accent, model.theme.Surface, true) + widget.BackgroundSpaces(5, model.theme.Surface)

@@ -156,3 +156,26 @@ func TestStatusNoticeVisible(t *testing.T) {
 		})
 	}
 }
+
+type fixedAppClock struct{ at time.Time }
+
+func (c fixedAppClock) Now() time.Time { return c.at }
+
+func TestStartupNoticeSanitizedAndVisibleAcrossFrames(t *testing.T) {
+	start := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	h := newLiveHarnessWithOptions(t, "example", config.Default(), fixedAppClock{at: start}, ClientOptions{
+		StartupNotice: "history recording disabled: \x1b[31mstore writer busy\x07\noauth:secret-token",
+	})
+
+	if status := h.statusLine(); !strings.Contains(status, "history recording disabled:") || strings.Contains(status, "secret-token") || strings.ContainsAny(status, "\x1b\x07\n") {
+		t.Fatalf("initial status line = %q, want sanitized startup notice without secret or controls", status)
+	}
+	h.send(frameMsg{At: start.Add(widget.StatusNoticeLifetime - time.Millisecond)})
+	if got := h.notice(); !strings.Contains(got, "store writer busy") || strings.Contains(got, "secret-token") {
+		t.Fatalf("notice before expiry = %q, want startup notice still visible", got)
+	}
+	h.send(frameMsg{At: start.Add(widget.StatusNoticeLifetime)})
+	if got := h.notice(); got != "" {
+		t.Fatalf("notice after expiry = %q, want empty", got)
+	}
+}

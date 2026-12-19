@@ -21,7 +21,6 @@ type writer struct {
 	transport   automation.Transport
 	maintenance *Maintenance
 	selected    map[string]bool
-	paused      map[string]bool // parted at runtime; ignored until joined
 	ready       map[string]bool // channels with an open capture interval
 	pending     []automation.Record
 	// inflight is the batch a commit goroutine stores while pending fills.
@@ -40,7 +39,6 @@ func newWriter(store history.CaptureWriter, transport automation.Transport, sele
 		transport:   transport,
 		maintenance: opts.Maintenance,
 		selected:    selected,
-		paused:      map[string]bool{},
 		ready:       map[string]bool{},
 		pending:     make([]automation.Record, 0, BatchSize),
 		inflight:    make([]automation.Record, 0, BatchSize),
@@ -141,7 +139,7 @@ func (w *writer) received(ctx context.Context, e chatservice.Event) error {
 }
 
 func (w *writer) captures(channel string) bool {
-	return w.selected[channel] && !w.paused[channel]
+	return w.selected[channel]
 }
 
 // markReady opens channel's coverage once the transport has joined it.
@@ -223,7 +221,7 @@ func (w *writer) part(ctx context.Context, channel string, at time.Time) error {
 	if !w.selected[channel] {
 		return nil
 	}
-	w.paused[channel] = true
+	delete(w.selected, channel)
 	if !w.ready[channel] {
 		return nil
 	}
@@ -237,7 +235,17 @@ func (w *writer) part(ctx context.Context, channel string, at time.Time) error {
 	return nil
 }
 
-func (w *writer) join(channel string) { delete(w.paused, twitch.ChannelKey(channel)) }
+func (w *writer) join(channel string) {
+	ch, err := twitch.ParseChannel(channel)
+	if err != nil {
+		return
+	}
+	key := ch.String()
+	if w.selected[key] || len(w.selected) >= channelLimit(w.transport) {
+		return
+	}
+	w.selected[key] = true
+}
 
 // storeHandedOver makes every record handed over before it started durable:
 // it applies the commands already queued, then flushes. It returns when it

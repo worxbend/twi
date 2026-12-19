@@ -48,7 +48,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 	// installs.
 	session := newChatSessionLog(cfg, logger, stderr)
 	account := r.newChatAuth(cfg, status, session)
-	capture, closeRecorder, err := r.openChatRecorder(ctx, opts.recordHistory, channels, automation.TransportIRC)
+	capture, recordNotice, closeRecorder, err := r.openChatRecorder(ctx, resolveChatRecordPlan(cfg, opts), channels, automation.TransportIRC, logger)
 	if err != nil {
 		fmt.Fprintf(stderr, "history recorder: %s\n", redactChatError(cfg, err))
 		return exitLocalIO
@@ -75,7 +75,7 @@ func (r *runner) runLiveChatSessionContext(ctx context.Context, cfg config.Confi
 		sender = acknowledged
 	}
 	options := r.newLiveClientOptions(cfg, account.Token)
-	options.DebugLogger, options.Context, options.Recorder, options.Sender = logger, ctx, capture, sender
+	options.DebugLogger, options.Context, options.Recorder, options.Sender, options.StartupNotice = logger, ctx, capture, sender, recordNotice
 	if err := r.runLiveChat(stdout, cfg, client, options); err != nil {
 		session.shellFailed(ctx, "live chat", err)
 		return exitInternal

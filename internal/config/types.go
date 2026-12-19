@@ -47,7 +47,8 @@ func (c TwitchConfig) TokenCredentials() auth.TokenCredentials {
 }
 
 // ChatSettings are the chat session settings that are not presentation:
-// which channels to open and how much of each to keep.
+// which channels to open, how much of each to keep, and whether TUI chat
+// records observed messages to local history automatically.
 type ChatSettings struct {
 	DefaultChannels []string
 	// ScrollbackLimit caps how many messages each channel retains. Chat is
@@ -56,6 +57,13 @@ type ChatSettings struct {
 	// session until the UI cannot keep up with the animation tick. Nonpositive
 	// values use DefaultScrollbackLimit to keep memory bounded.
 	ScrollbackLimit int
+	// RecordHistory opts in to automatic local history recording on live
+	// `twi chat` runs. Ignored by `--mock`, `--history`, and
+	// `--no-record-history`.
+	RecordHistory bool
+	// HistoryPath overrides the history database path used when RecordHistory
+	// is enabled. Empty uses the default history store in the state directory.
+	HistoryPath string
 }
 
 type DebugConfig struct {

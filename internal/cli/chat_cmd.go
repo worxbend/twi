@@ -15,15 +15,16 @@ import (
 
 // chatOptions is the parsed command line of `twi chat`.
 type chatOptions struct {
-	allowSend     bool
-	account       string
-	recordHistory string
-	historyPath   string
-	transport     automation.Transport
-	channels      []string
-	configPath    string
-	mock          bool
-	debugFlags    parse.DebugFlags
+	allowSend       bool
+	account         string
+	recordHistory   string
+	noRecordHistory bool
+	historyPath     string
+	transport       automation.Transport
+	channels        []string
+	configPath      string
+	mock            bool
+	debugFlags      parse.DebugFlags
 }
 
 // parseChatFlags parses the `twi chat` command line. A non-nil error has
@@ -39,6 +40,7 @@ func parseChatFlags(args []string, stdout, stderr io.Writer) (opts chatOptions, 
 	fs.StringVar((*string)(&opts.transport), "transport", string(automation.TransportIRC), "live reader transport: irc or eventsub")
 	fs.StringVar(&opts.historyPath, "history", "", "attach read-only to the history database at `path`; does not start a recorder")
 	fs.StringVar(&opts.recordHistory, "record-history", "", "record observed TUI chat to the private history database at `path`")
+	fs.BoolVar(&opts.noRecordHistory, "no-record-history", false, "disable automatic history recording configured by record_history or TWI_RECORD_HISTORY for this run")
 	fs.BoolVar(&opts.mock, "mock", false, "run against the built-in mock chat source")
 	parse.AddDebug(fs, &opts.debugFlags)
 
@@ -79,6 +81,10 @@ func (r *runner) runChatContext(ctx context.Context, in invocation) exitCode {
 	}
 	if opts.mock && opts.allowSend {
 		fmt.Fprintln(stderr, "--mock conflicts with --allow-send")
+		return exitUsage
+	}
+	if opts.recordHistory != "" && opts.noRecordHistory {
+		fmt.Fprintln(stderr, "--record-history conflicts with --no-record-history")
 		return exitUsage
 	}
 	if opts.mock && opts.recordHistory != "" {

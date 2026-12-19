@@ -5,7 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 )
 
@@ -35,7 +35,7 @@ func viewContent(m shellModel) string {
 		return panel.view(m, layout)
 	}
 	rows := dashboardRows(m, layout, panel)
-	return paintCanvas(rows, layout.width, max(m.height, 1), m.theme.canvas)
+	return chrome.PaintCanvas(rows, layout.width, max(m.height, 1), m.theme.canvas)
 }
 
 // dashboardRows stacks the regions layout sized, top to bottom, with the
@@ -80,77 +80,8 @@ func paneGutter(m shellModel, layout shellLayout) string {
 	if layout.gutter == 0 {
 		return ""
 	}
-	if ink := m.theme.canvas; ink.ok {
-		return ink.gutter
+	if gutter := m.theme.canvas.GutterCell(); gutter != "" {
+		return gutter
 	}
 	return widget.BackgroundSpaces(layout.gutter, tokens(m).Canvas)
-}
-
-// canvasInk is the frame foreground and background applied to every cell,
-// and the SGR lipgloss wraps one line in them with: prefix and suffix, and
-// gutter, one blank cell in it. ok is false when lipgloss draws none.
-type canvasInk struct {
-	fg, bg                 string
-	prefix, suffix, gutter string
-	ok                     bool
-}
-
-// newCanvasInk formats the SGR once per palette (activeTheme.canvas), so
-// no frame asks lipgloss for it again.
-func newCanvasInk(fg, bg string) canvasInk {
-	ink := canvasInk{fg: fg, bg: bg}
-	if fg == "" || bg == "" {
-		return ink
-	}
-	sentinel := lipgloss.NewStyle().Foreground(lipgloss.Color(fg)).Background(lipgloss.Color(bg)).Render("\x00")
-	if prefix, suffix, ok := strings.Cut(sentinel, "\x00"); ok {
-		ink.prefix, ink.suffix, ink.gutter, ink.ok = prefix, suffix, prefix+" "+suffix, true
-	}
-	return ink
-}
-
-// paintCanvas applies the frame foreground and background. An already-sized
-// frame only needs that SGR around each line, far cheaper than Lip Gloss
-// walking every cell; any other frame is clipped first, never wrapped.
-func paintCanvas(content string, width, height int, ink canvasInk) string {
-	if painted, ok := paintSizedCanvas(content, width, height, ink); ok {
-		return painted
-	}
-	return lipgloss.NewStyle().
-		Width(width).
-		Height(height).
-		Background(lipgloss.Color(ink.bg)).
-		Foreground(lipgloss.Color(ink.fg)).
-		Render(widget.ClipBlock(content, width, height))
-}
-
-func paintSizedCanvas(content string, width, height int, ink canvasInk) (string, bool) {
-	if height <= 0 || width <= 0 || !ink.ok {
-		return "", false
-	}
-	prefix, suffix := ink.prefix, ink.suffix
-	// The fallback pads lines narrower than width and clips wider ones.
-	lines := 0
-	for line := range strings.SplitSeq(content, "\n") {
-		lines++
-		if lines > height || ansi.StringWidth(line) != width {
-			return "", false
-		}
-	}
-	if lines != height {
-		return "", false
-	}
-	var b strings.Builder
-	extra := len(prefix) + len(suffix)
-	b.Grow(len(content) + height*extra + height)
-	for line := range strings.SplitSeq(content, "\n") {
-		// Every line is width > 0 cells, so only the first finds b empty.
-		if b.Len() > 0 {
-			b.WriteByte('\n')
-		}
-		b.WriteString(prefix)
-		b.WriteString(line)
-		b.WriteString(suffix)
-	}
-	return b.String(), true
 }

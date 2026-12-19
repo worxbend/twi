@@ -129,6 +129,9 @@ func newLiveModelWithClockAndOptions(channel string, shell config.ShellSettings,
 	model.emotes.emotePendingID = make(map[string]string)
 	model.debugLogger = debugLog{opts.DebugLogger}
 	model.recorder = opts.Recorder
+	if notice := widget.RedactCredentialText(opts.StartupNotice); notice != "" {
+		model.settings.notice = widget.StatusNotice{Kind: widget.NoticeError, Text: notice, At: model.now()}
+	}
 	model.settings.saving = widget.NewPreferenceSaving(opts.Preferences)
 	return model
 }

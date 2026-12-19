@@ -290,10 +290,20 @@ falls back to a default account's token. `profile` continues to mean a theme.
 
 TUI options: `chat --history PATH` replays/follows an existing local store and is
 read-only by default. `--allow-send` separately enables acknowledged Helix sends.
-`chat --record-history PATH` explicitly records observed startup-channel events
-in the foreground; UI filters/local echoes cannot become history. Runtime-added
-display channels are not automatically recorded. `--transport eventsub` uses the
-same shared reader engine as headless commands; IRC remains the default.
+`chat --record-history PATH` explicitly records observed events in the
+foreground; UI filters and local echoes never enter received history. Setting
+`record_history = true` (or `TWI_RECORD_HISTORY=true`) opts live `twi chat`
+sessions into automatic recording to `history_path` / `TWI_HISTORY_PATH` or the
+default history store, and `--no-record-history` disables it for one run
+(conflicting with `--record-history`). When recording is enabled by config, a
+busy writer (`ErrWriterBusy`) degrades the TUI to unrecorded with a sanitised
+one-line status notice, and `--mock` or `--history` skip recording silently; an
+explicit `--record-history PATH` keeps its fail-closed exit 7 on a busy writer.
+While the TUI records, it runs periodic retention maintenance using the store's
+stored policy, just as `twi record` does. Channels joined at runtime on IRC are
+recorded from their ready event under the same `tui-` session, bounded by the
+transport's channel limit. `--transport eventsub` uses the same shared reader
+engine as headless commands; IRC remains the default.
 
 Normal destinations keep 20 messages/30s and 1 message/s/channel. Proven own
 broadcaster/moderator/VIP roles may use 100 messages/30s, with explicit user pacing
@@ -321,8 +331,9 @@ twi history sessions
 twi history sessions -t alpha --since 24h --limit 10 --format text
 ```
 
-A session is the capture intervals one `twi record` or `twi chat
---record-history` run wrote; `origin` is `record` or `tui`. Sessions are a
+A session is the capture intervals one `twi record` or recording `twi chat`
+run (`--record-history` or `record_history = true`) wrote; `origin` is `record`
+or `tui`. Sessions are a
 read-only view over those intervals, not stored rows. Each channel lists its
 intervals (a part and rejoin adds one), `message_count`, the visible messages
 it received within them, and `partial`, set when retention removed records
@@ -383,7 +394,7 @@ twi history backup --to /path/to/private/backups/history-2026-10-12.sqlite3
 
 The command takes the store's writer lock without opening the store as a
 writer, so nothing migrates or prunes it during the copy. Stop the recorder,
-or the `twi chat --record-history` session, first: while one runs, the backup
+or any recording `twi chat` session, first: while one runs, the backup
 exits 7 with `history_unavailable`. Readers may keep running. A missing store
 exits 6. The destination must not exist and its directory must pass the
 private-file policy (0700, created when missing); an existing destination or

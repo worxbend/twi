@@ -158,15 +158,25 @@ func TestReclaimSpace(t *testing.T) {
 		}
 		assertPrunedThrough(t, s, out.Through, seeded, at)
 	})
-	t.Run("a reader pinning the WAL leaves nothing to delete", func(t *testing.T) {
-		assertReclaimBlockedByReader(t, s)
+	t.Run("a reader pinning the WAL ignores un-checkpointable WAL bytes", func(t *testing.T) {
+		assertReclaimIgnoresPinnedWAL(t, s)
 	})
 }
 
-// assertReclaimBlockedByReader deletes every event while a reader holds a
-// snapshot from before, so no checkpoint can shrink the files: the reclaim
-// finds no event left and reports the store full instead of looping.
-func assertReclaimBlockedByReader(t *testing.T, s *Store) {
+func freelistCount(t *testing.T, s *Store) int64 {
+	t.Helper()
+	var n int64
+	if err := s.db.QueryRowContext(context.Background(), "PRAGMA freelist_count").Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// assertReclaimIgnoresPinnedWAL holds a reader snapshot while the WAL grows
+// past the maintenance reserve: reclaimSpace ignores the WAL bytes it cannot
+// checkpoint instead of deleting live rows or returning a false ErrStorageFull,
+// and a later reclaim checkpoints the WAL once the reader releases its snapshot.
+func assertReclaimIgnoresPinnedWAL(t *testing.T, s *Store) {
 	t.Helper()
 	ctx := context.Background()
 	reader, err := OpenContext(ctx, s.path)
@@ -178,7 +188,6 @@ func assertReclaimBlockedByReader(t *testing.T, s *Store) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer snapshot.Rollback()
 	// The writer's one connection gives up on the blocked checkpoints at
 	// once instead of after the 3 s busy timeout.
 	if _, err := s.db.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
@@ -188,11 +197,104 @@ func assertReclaimBlockedByReader(t *testing.T, s *Store) {
 	if err := snapshot.QueryRowContext(ctx, "SELECT count(*) FROM events").Scan(&held); err != nil || held == 0 {
 		t.Fatalf("reader snapshot holds %d events, %v", held, err)
 	}
-	if err := pruneThroughTx(ctx, s.db, 1<<62); err != nil {
+	// Grow the WAL past the maintenance reserve without growing the main DB
+	// past it: deleting the older half writes WAL frames while live rows remain.
+	before := readPruneState(t, s)
+	if err := pruneThroughTx(ctx, s.db, before.first+before.events/2); err != nil {
 		t.Fatal(err)
 	}
+	afterHalf := readPruneState(t, s)
+	if afterHalf.events == 0 {
+		t.Fatal("expected live events to remain while reader pins WAL")
+	}
+	if total, wal, err := storeBytesSplit(s.path); err != nil || wal == 0 || total-1 <= history.MaintenanceReserveBytes {
+		t.Fatalf("pinned WAL setup total=%d wal=%d err=%v; want wal>0 and total > reserve", total, wal, err)
+	}
 	out, err := reclaimSpace(ctx, s, 1, history.PruneReport{})
-	if !errors.Is(err, history.ErrStorageFull) || out.Records != 0 {
-		t.Fatalf("reclaimSpace = %+v, %v; want no records and ErrStorageFull", out, err)
+	if err != nil || out.Records != 0 {
+		t.Fatalf("reclaimSpace with pinned WAL = %+v, %v; want 0 extra deletes and nil error", out, err)
+	}
+	if got := readPruneState(t, s); got.events != afterHalf.events {
+		t.Fatalf("live events = %d, want %d preserved while WAL is pinned", got.events, afterHalf.events)
+	}
+	// Prune must also ignore the un-checkpointable WAL during planning.
+	rep, err := s.Prune(ctx, history.Retention{Age: history.DefaultRetentionAge, MaxBytes: history.MaintenanceReserveBytes, Now: time.Now().UTC()}, false)
+	if err != nil || rep.Records != 0 {
+		t.Fatalf("Prune with pinned WAL = %+v, %v; want 0 records and nil error", rep, err)
+	}
+	if err := snapshot.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	// Once the reader closes its snapshot, checkpointing truncates the WAL.
+	if _, err := reclaimSpace(ctx, s, 1, history.PruneReport{}); err != nil {
+		t.Fatalf("reclaimSpace after reader release = %v", err)
+	}
+	if _, wal, err := storeBytesSplit(s.path); err != nil || wal != 0 {
+		t.Fatalf("wal bytes after reader release = %d, %v; want 0", wal, err)
+	}
+}
+
+// TestPruneLargeStoreTinyBudgetDrainsFreelist guards against a store over
+// 8 MiB returning a false ErrStorageFull when pruned to a tiny budget: one
+// 1024-page incremental_vacuum frees only 4 MiB, so reclaimSpace must drain
+// the remaining freelist pages before checking the budget.
+func TestPruneLargeStoreTinyBudgetDrainsFreelist(t *testing.T) {
+	if testing.Short() {
+		t.Skip("seeds past 8 MiB")
+	}
+	if raceEnabled {
+		t.Skip("seeds past 8 MiB, which race instrumentation makes slow")
+	}
+	t.Parallel()
+	s := openPerfStore(t)
+	ctx := context.Background()
+	at := time.Now().UTC().Add(-time.Hour)
+	seeded := seedPastReserve(t, s, 5<<20, at) // > 9 MiB
+
+	report, err := s.Prune(ctx, history.Retention{Age: history.DefaultRetentionAge, MaxBytes: 1, Now: at.Add(time.Hour)}, false)
+	if err != nil {
+		t.Fatalf("Prune on >8 MiB store = %v, want nil", err)
+	}
+	if report.Records != int64(seeded) || report.Through != int64(seeded) || report.Bytes-1 > history.MaintenanceReserveBytes {
+		t.Fatalf("report = %+v, want %d records and files within reserve", report, seeded)
+	}
+	if free := freelistCount(t, s); free != 0 {
+		t.Fatalf("freelist_count = %d, want 0", free)
+	}
+}
+
+// TestPruneLargeStoreModerateBudgetDoesNotOverDelete guards against
+// reclaimSpace over-deleting rows and leaving freelist pages when applyRetention
+// already freed more than 1024 pages.
+func TestPruneLargeStoreModerateBudgetDoesNotOverDelete(t *testing.T) {
+	if testing.Short() {
+		t.Skip("seeds past 8 MiB")
+	}
+	if raceEnabled {
+		t.Skip("seeds past 8 MiB, which race instrumentation makes slow")
+	}
+	t.Parallel()
+	s := openPerfStore(t)
+	ctx := context.Background()
+	at := time.Now().UTC().Add(-time.Hour)
+	seedPastReserve(t, s, 6<<20, at) // > 10 MiB
+
+	retention := history.Retention{Age: history.DefaultRetentionAge, MaxBytes: 2 << 20, Now: at.Add(time.Hour)}
+	dry, err := s.Prune(ctx, retention, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actual, err := s.Prune(ctx, retention, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if actual.Records != dry.Records {
+		t.Fatalf("pruned %d records, dry-run planned %d (over-deleted %d)", actual.Records, dry.Records, actual.Records-dry.Records)
+	}
+	if actual.Bytes-retention.MaxBytes > history.MaintenanceReserveBytes {
+		t.Fatalf("bytes = %d, want <= %d + reserve", actual.Bytes, retention.MaxBytes)
+	}
+	if free := freelistCount(t, s); free != 0 {
+		t.Fatalf("freelist_count = %d, want 0", free)
 	}
 }

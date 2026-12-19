@@ -35,8 +35,8 @@ This document describes the configuration model for `twi`. The implemented parse
 
 Effective config should be resolved in this order, highest priority first:
 
-1. CLI flags for `--config`, `--channel`/`--channels`, `--debug-log`, and
-   `--debug-log-path`. `--account NAME` selects a saved account instead, whose
+1. CLI flags for `--config`, `--channel`/`--channels`, `--record-history`,
+   `--no-record-history`, `--debug-log`, and `--debug-log-path`. `--account NAME` selects a saved account instead, whose
    login, client ID and tokens then override environment and config token
    values ([auth.md](auth.md)).
 2. Environment variables.
@@ -65,7 +65,8 @@ the keys above plus `twitch_redirect_url`, `theme_name` and the custom theme
 colors, `stream_status_mode`, `emote_autocomplete_mode`, `message_layout`,
 `badge_mode`, `highlight_emotes`, and `full_username`. A value that came from
 an environment variable is written to `config.toml` too. Setup does not write
-the pane widths, `scrollback_limit`, or the debug settings; lines for them
+the pane widths, `scrollback_limit`, the history recording settings
+(`record_history`, `history_path`), or the debug settings; lines for them
 already in the file stay as they are.
 
 It never asks for or writes OAuth tokens, refresh tokens, callback codes, OAuth
@@ -172,6 +173,8 @@ Supported variables:
 | `TWI_SIDEBAR_WIDTH` | No | Channel sidebar width in columns. `0` (default) sizes it from the terminal width. Clamped to 12-40, and further reduced if the terminal cannot spare it. |
 | `TWI_ACTIVITY_WIDTH` | No | Activity column width in columns. `0` (default) sizes it from the terminal width. Clamped to 16-60, and further reduced if the terminal cannot spare it. |
 | `TWI_SCROLLBACK_LIMIT` | No | Messages retained per channel. Older messages are dropped once the limit is passed. Defaults to `2000`; `0` keeps everything, at the cost of a repaint that slows down as the buffer grows. |
+| `TWI_RECORD_HISTORY` | No | Automatically record live `twi chat` sessions to local history when `true` (config key `record_history`). Defaults to `false`. Skipped silently under `--mock` or `--history`, disabled for one run by `--no-record-history`, and degrades to unrecorded with a status notice when another writer holds the store. |
+| `TWI_HISTORY_PATH` | No | Private history database path used when `record_history` is enabled (config key `history_path`). Defaults to the standard history store in the state directory when empty. Credential-shaped path values are redacted from `twi config show`. |
 | `TWI_THEME_BACKGROUND` / `TWI_THEME_FOREGROUND` / `TWI_THEME_ACCENT` / `TWI_THEME_MUTED` / `TWI_THEME_BORDER` / `TWI_THEME_SURFACE` / `TWI_THEME_WARNING` / `TWI_THEME_ERROR` / `TWI_THEME_SUCCESS` | No | Custom palette hex values, only applied when `TWI_THEME_NAME=custom`. |
 | `TWI_STREAM_STATUS_MODE` | No | Enables (`auto`, default) or disables (`off`) polling Twitch Helix "Get Streams" for the status bar's real LIVE indicator. Requires `TWI_TWITCH_CLIENT_ID`/`TWI_TWITCH_OAUTH_TOKEN` either way. |
 | `TWI_EMOTE_AUTOCOMPLETE_MODE` | No | Enables (`auto`, default) or disables (`off`) fetching real Twitch global/channel emotes for the Ctrl+E picker. Requires Twitch API credentials either way; `--mock` always uses a built-in sample list regardless of this setting. |
@@ -302,6 +305,8 @@ full_username = false
 sidebar_width = 0
 activity_width = 0
 scrollback_limit = 2000
+record_history = false
+history_path = ""
 theme_name = "claude"
 theme_background = ""
 theme_foreground = ""

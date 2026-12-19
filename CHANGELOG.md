@@ -13,6 +13,24 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Added
 
+- **Automatic TUI history recording:** `record_history` (default `false`, env
+  `TWI_RECORD_HISTORY`) and optional `history_path` (default standard history
+  store, env `TWI_HISTORY_PATH`) opt live `twi chat` sessions into automatic
+  local history recording, with `twi chat --no-record-history` to disable it
+  for one run (conflicting with `--record-history`). Under config-driven
+  recording, a busy writer (`ErrWriterBusy`, such as a running `twi record` or
+  `twi history backup`) degrades the TUI to unrecorded with a sanitised
+  one-line status notice, and `--mock` and `--history` skip recording silently;
+  an explicit `--record-history PATH` keeps its fail-closed exit codes. While
+  recording, `twi chat` runs the same periodic retention/prune maintenance as
+  `twi record` over the store's stored policy, and channels joined at runtime
+  on IRC are now recorded from their ready event under the same `tui` session
+  (bounded by the transport's channel limit). Retention space reclamation is
+  hardened to ignore WAL bytes blocked by a reader checkpoint, drain all
+  freelist pages before deleting further rows, and avoid over-deleting or
+  reporting a false `ErrStorageFull` on stores over 8 MiB
+  ([config](docs/config.md), [automation](docs/automation.md),
+  [ADR 0010](docs/adr/0010-explicit-accounts-and-shared-live-runtime.md)).
 - **History search:** `twi history search` adds `--prefix` (turns the quoted
   phrase into an FTS5 prefix query while keeping user text out of FTS5 operator
   syntax), `--since` / `--until` (half-open `[since, until)` filter on received

@@ -1,7 +1,7 @@
 {
   "entries": {
     "file:internal/theme/presets.go": 720,
-    "package-lines:internal/app": 10918,
+    "package-lines:internal/app": 10853,
     "test-coupling:internal/app.direct_model_constructions": 107,
     "test-coupling:internal/app.harness_channel_reach": 78,
     "test-coupling:internal/app.harness_model_reach": 520,

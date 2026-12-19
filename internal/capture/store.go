@@ -21,6 +21,9 @@ type Maintenance struct {
 type Options struct {
 	// SessionPrefix starts the capture session id ("tui-" for the chat UI).
 	SessionPrefix string
+	// AllowEmptySelection lets a recorder start with no channels and capture
+	// channels joined at runtime (used by live IRC `twi chat`).
+	AllowEmptySelection bool
 	// Maintenance, when set, prunes the store while capture runs.
 	Maintenance *Maintenance
 }

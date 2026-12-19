@@ -290,3 +290,131 @@ func hugeMessageEvent(channel string, at time.Time) chatservice.Event {
 		Message: twitch.ChatMessage{ID: "too-large", Channel: channel, AuthorLogin: "viewer", Text: strings.Repeat("x", 1<<20)},
 	}}
 }
+
+func TestRecorderRuntimeJoinedChannelCoverageAndSessions(t *testing.T) {
+	h := openHistory(t, "alpha")
+	t0 := time.Now().UTC().Truncate(time.Millisecond)
+	t1 := t0.Add(time.Second)
+
+	h.Offer(readyEvent("alpha", t0))
+	h.Offer(messageEvent("alpha", "a1", t0.Add(10*time.Millisecond)))
+	// An unjoined channel's ready event opens no coverage.
+	h.Offer(roomStateEvent("unjoined", t0.Add(20*time.Millisecond)))
+	// Join beta at runtime; coverage starts at its ready event under the same session.
+	h.JoinChannel("#Beta")
+	h.Offer(roomStateEvent("beta", t1))
+	h.Offer(messageEvent("beta", "b1", t1.Add(10*time.Millisecond)))
+
+	if err := h.close(t); err != nil {
+		t.Fatal(err)
+	}
+	s := h.reader(t)
+	rows, _, err := s.ReadAfter(context.Background(), history.Query{}, 0, 10)
+	if err != nil || len(rows) != 2 || rows[0].Record.ID != "a1" || rows[1].Record.ID != "b1" {
+		t.Fatalf("stored rows = %+v, %v; want a1 and b1", rows, err)
+	}
+	sessions, err := (sqlite.SessionReader{Store: s}).Sessions(context.Background(), history.SessionQuery{Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 1 || sessions[0].Origin() != "tui" || !sessions[0].Clean {
+		t.Fatalf("sessions = %+v, want one clean tui session", sessions)
+	}
+	got := map[string]time.Time{}
+	for _, ch := range sessions[0].Channels {
+		if len(ch.Intervals) != 1 {
+			t.Fatalf("channel %s intervals = %+v, want 1", ch.Channel, ch.Intervals)
+		}
+		got[ch.Channel] = ch.Intervals[0].Started
+	}
+	if len(got) != 2 || !got["alpha"].Equal(t0) || !got["beta"].Equal(t1) {
+		t.Fatalf("channel coverage starts = %+v, want alpha=%s beta=%s", got, t0, t1)
+	}
+}
+
+func TestRecorderRuntimeJoinRespectsEmptyStartAndTransportLimit(t *testing.T) {
+	t.Run("empty startup selection records runtime join", func(t *testing.T) {
+		store := &fakeStore{}
+		r, err := Open(t.Context(), store, nil, automation.TransportIRC, Options{AllowEmptySelection: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().UTC()
+		r.JoinChannel("bad channel!")
+		r.JoinChannel("beta")
+		r.Offer(roomStateEvent("beta", at))
+		r.Offer(messageEvent("beta", "b1", at))
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"begin:beta", "append:1", "end:clean=true"}; !slices.Equal(store.recorded(), want) {
+			t.Fatalf("store calls = %q, want %q", store.recorded(), want)
+		}
+	})
+
+	t.Run("runtime join stays within transport channel limit", func(t *testing.T) {
+		names := make([]string, twitch.MaxEventSubReadChannels)
+		for i := range names {
+			names[i] = fmt.Sprintf("ch%d", i)
+		}
+		store := &fakeStore{}
+		r, err := Open(t.Context(), store, mustChannels(t, names...), automation.TransportEventSub, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := time.Now().UTC()
+		r.JoinChannel("overflow")
+		r.Offer(roomStateEvent("overflow", at))
+		// Parting one channel frees a slot within the limit.
+		r.PartChannel("ch0", at)
+		r.JoinChannel("replacement")
+		r.Offer(roomStateEvent("replacement", at))
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if want := []string{"begin:replacement", "end:clean=true"}; !slices.Equal(store.recorded(), want) {
+			t.Fatalf("store calls = %q, want %q", store.recorded(), want)
+		}
+	})
+}
+
+func TestRecorderPeriodicMaintenanceBoundsGrowth(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "private", "chat.db")
+		store, err := sqlite.OpenWriterContext(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+
+		policy := history.Retention{Age: time.Hour, MaxBytes: history.DefaultMaxBytes}
+		r, err := Open(t.Context(), store, mustChannels(t, "alpha"), automation.TransportIRC, Options{
+			SessionPrefix: history.TUISessionPrefix,
+			Maintenance:   &Maintenance{Store: store, Retention: policy, Interval: time.Second},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		now := time.Now().UTC()
+		r.Offer(readyEvent("alpha", now))
+		r.Offer(messageEvent("alpha", "expired", now.Add(-2*time.Hour)))
+		r.Offer(messageEvent("alpha", "fresh", now))
+		synctest.Sleep(FlushInterval + time.Second)
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		reader, err := sqlite.OpenContext(t.Context(), path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer reader.Close()
+		rows, _, err := reader.ReadAfter(context.Background(), history.Query{}, 0, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 1 || rows[0].Record.ID != "fresh" {
+			t.Fatalf("rows after periodic maintenance = %+v, want only fresh message", rows)
+		}
+	})
+}

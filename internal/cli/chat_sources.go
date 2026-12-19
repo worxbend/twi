@@ -10,14 +10,12 @@ import (
 
 	"github.com/worxbend/twi/internal/app"
 	"github.com/worxbend/twi/internal/automation"
-	"github.com/worxbend/twi/internal/capture"
 	"github.com/worxbend/twi/internal/chatservice"
 	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/cli/parse"
 	"github.com/worxbend/twi/internal/config"
 	"github.com/worxbend/twi/internal/credentials"
 	"github.com/worxbend/twi/internal/debuglog"
-	"github.com/worxbend/twi/internal/history"
 	"github.com/worxbend/twi/internal/livechat"
 	"github.com/worxbend/twi/internal/producer"
 	"github.com/worxbend/twi/internal/runtimeauth"
@@ -136,7 +134,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 		session.fail(ctx, "", err)
 		return exitUsage
 	}
-	recorder, closeRecorder, err := r.openChatRecorder(ctx, opts.recordHistory, channels, opts.transport)
+	recorder, notice, closeRecorder, err := r.openChatRecorder(ctx, resolveChatRecordPlan(cfg, opts), channels, opts.transport, logger)
 	if err != nil {
 		session.fail(ctx, "", err)
 		return exitLocalIO
@@ -161,7 +159,7 @@ func (r *runner) runServiceChat(ctx context.Context, cfg config.Config, opts cha
 	if login := source.Identity().Login; login != "" {
 		cfg.Twitch.Username = login
 	}
-	clientOpts := r.withNotifier(app.ClientOptions{Context: ctx, DebugLogger: logger, Preferences: cfg.PreferencesFile(), Recorder: recorder, SourceDetail: "Twitch " + string(opts.transport)})
+	clientOpts := r.withNotifier(app.ClientOptions{Context: ctx, DebugLogger: logger, Preferences: cfg.PreferencesFile(), Recorder: recorder, StartupNotice: notice, SourceDetail: "Twitch " + string(opts.transport)})
 	if opts.allowSend {
 		sender, code := r.chatSender(ctx, cfg, opts.account, chatAuth.held(), session)
 		if sender == nil {
@@ -191,24 +189,6 @@ func eventSubChatChannels(cfg config.Config) ([]twitch.Channel, error) {
 		return nil, errTooManyEventSubChannels
 	}
 	return channels, nil
-}
-
-// openChatRecorder opens the --record-history store at path and a capture
-// recorder over it. It returns a nil recorder and a no-op close when path is
-// empty. closeRecorder ends capture, then closes the store.
-func (d historyDeps) openChatRecorder(ctx context.Context, path string, channels []twitch.Channel, transport automation.Transport) (recorder livechat.Recorder, closeRecorder func() error, err error) {
-	if path == "" {
-		return nil, func() error { return nil }, nil
-	}
-	store, err := d.openHistoryWriter(ctx, path)
-	if err != nil {
-		return nil, nil, err
-	}
-	rec, err := capture.Open(ctx, store, channels, transport, capture.Options{SessionPrefix: history.TUISessionPrefix})
-	if err != nil {
-		return nil, nil, errors.Join(err, store.Close())
-	}
-	return rec, func() error { return errors.Join(rec.Close(), store.Close()) }, nil
 }
 
 type acknowledgedSender struct {

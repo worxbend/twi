@@ -41,11 +41,24 @@ func (s *Store) Prune(ctx context.Context, r history.Retention, dry bool) (histo
 	if r.Now.IsZero() {
 		r.Now = storeNow(s)
 	}
-	bytes, err := storeBytes(s.path)
-	if err != nil {
-		return out, err
+	var bytes int64
+	var err error
+	if dry {
+		if bytes, err = storeBytes(s.path); err != nil {
+			return out, err
+		}
+		out.Bytes = bytes
+	} else {
+		var busy bool
+		if busy, err = checkpointWAL(ctx, db); err != nil {
+			return out, err
+		}
+		var total int64
+		if total, bytes, err = reclaimableBytes(ctx, s, busy); err != nil {
+			return out, err
+		}
+		out.Bytes = total
 	}
-	out.Bytes = bytes
 	if out.Through, out.Records, err = planPrune(ctx, db, r, bytes); err != nil || dry {
 		return out, err
 	}
@@ -145,21 +158,24 @@ func setPolicy(ctx context.Context, tx *sql.Tx, r history.Retention) error {
 	return err
 }
 
-// reclaimSpace checkpoints and vacuums until the files fit the byte budget,
-// deleting the oldest 1024 events per pass while they do not. It is a
-// function, not a method, to keep Store within its method budget.
+// reclaimSpace checkpoints and drains freelist pages until the files fit the
+// byte budget, deleting the oldest ReclaimPageRows events per pass while they
+// do not. When a reader blocks a WAL checkpoint, reclaimSpace ignores WAL bytes
+// it cannot checkpoint instead of over-deleting live rows or falsely failing.
+// It is a function, not a method, to keep Store within its method budget.
 func reclaimSpace(ctx context.Context, s *Store, maxBytes int64, out history.PruneReport) (history.PruneReport, error) {
 	// Bounded maintenance headroom includes the configured 4 MiB WAL allowance.
 	for range history.ReclaimPassLimit {
-		if _, err := s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA incremental_vacuum(1024); PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
-			return out, storageError(err)
-		}
-		bytes, err := storeBytes(s.path)
+		busy, err := checkpointAndVacuum(ctx, s.db)
 		if err != nil {
 			return out, err
 		}
-		out.Bytes = bytes
-		if bytes-maxBytes <= history.MaintenanceReserveBytes {
+		total, effective, err := reclaimableBytes(ctx, s, busy)
+		if err != nil {
+			return out, err
+		}
+		out.Bytes = total
+		if effective-maxBytes <= history.MaintenanceReserveBytes {
 			return out, nil
 		}
 		var high, count int64
@@ -176,6 +192,85 @@ func reclaimSpace(ctx context.Context, s *Store, maxBytes int64, out history.Pru
 		out.Through = high
 	}
 	return out, fmt.Errorf("%w: retention maintenance exhausted bounded work; retry prune or increase budget", history.ErrStorageFull)
+}
+
+// checkpointWAL runs a truncating WAL checkpoint and reports whether another
+// connection (such as a reader snapshot) blocked it from completing.
+func checkpointWAL(ctx context.Context, db *sql.DB) (busy bool, err error) {
+	var busyFlag, logFrames, checkpointed int
+	if err = db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busyFlag, &logFrames, &checkpointed); err != nil {
+		return false, storageError(err)
+	}
+	return busyFlag != 0, nil
+}
+
+// checkpointAndVacuum checkpoints the WAL and drains freelist pages in bounded
+// 1024-page chunks (4 MiB per pass) until no freelist pages remain or vacuuming
+// stops making progress. Draining the whole freelist before measuring prevents
+// over-deleting events or reporting a false ErrStorageFull on stores over 8 MiB.
+func checkpointAndVacuum(ctx context.Context, db *sql.DB) (busy bool, err error) {
+	busy, err = checkpointWAL(ctx, db)
+	if err != nil {
+		return false, err
+	}
+	for {
+		var before int64
+		if err = db.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&before); err != nil {
+			return false, storageError(err)
+		}
+		if before == 0 {
+			return busy, nil
+		}
+		if _, err = db.ExecContext(ctx, "PRAGMA incremental_vacuum(1024)"); err != nil {
+			return false, storageError(err)
+		}
+		busy, err = checkpointWAL(ctx, db)
+		if err != nil {
+			return false, err
+		}
+		var after int64
+		if err = db.QueryRowContext(ctx, "PRAGMA freelist_count").Scan(&after); err != nil {
+			return false, storageError(err)
+		}
+		if after >= before {
+			return busy, nil
+		}
+	}
+}
+
+// reclaimableBytes returns the total bytes on disk and the byte size retention
+// compares against maxBytes. When busy is true, the WAL could not be
+// checkpointed, so un-checkpointable WAL bytes are excluded and the logical
+// page size caps the comparison if incremental_vacuum already shrank the store
+// in the WAL awaiting the next unblocked checkpoint.
+func reclaimableBytes(ctx context.Context, s *Store, busy bool) (total, effective int64, err error) {
+	total, wal, err := storeBytesSplit(s.path)
+	if err != nil {
+		return 0, 0, err
+	}
+	if !busy {
+		return total, total, nil
+	}
+	effective = total - wal
+	logical, err := logicalDBBytes(ctx, s.db)
+	if err != nil {
+		return 0, 0, err
+	}
+	if logical < effective {
+		effective = logical
+	}
+	return total, effective, nil
+}
+
+func logicalDBBytes(ctx context.Context, db *sql.DB) (int64, error) {
+	var pageCount, pageSize int64
+	if err := db.QueryRowContext(ctx, "PRAGMA page_count").Scan(&pageCount); err != nil {
+		return 0, storageError(err)
+	}
+	if err := db.QueryRowContext(ctx, "PRAGMA page_size").Scan(&pageSize); err != nil {
+		return 0, storageError(err)
+	}
+	return pageCount * pageSize, nil
 }
 
 func pruneThroughTx(ctx context.Context, db *sql.DB, through int64) error {
@@ -207,14 +302,21 @@ func pruneRows(ctx context.Context, tx *sql.Tx, through int64) error {
 	return err
 }
 func storeBytes(path string) (int64, error) {
-	var bytes int64
+	total, _, err := storeBytesSplit(path)
+	return total, err
+}
+
+func storeBytesSplit(path string) (total, wal int64, err error) {
 	for _, suffix := range []string{"", "-wal", "-shm"} {
-		i, err := os.Stat(path + suffix)
-		if err == nil {
-			bytes += i.Size()
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return 0, err
+		i, statErr := os.Stat(path + suffix)
+		if statErr == nil {
+			total += i.Size()
+			if suffix == "-wal" {
+				wal = i.Size()
+			}
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return 0, 0, statErr
 		}
 	}
-	return bytes, nil
+	return total, wal, nil
 }

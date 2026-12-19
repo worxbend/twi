@@ -43,7 +43,7 @@ type activeTheme struct {
 	focus    themeFocus
 	activity widget.ActivityInks
 	sidebar  chrome.SidebarInks
-	canvas   canvasInk
+	canvas   chrome.CanvasInk
 }
 
 func newActiveTheme(p theme.Palette) *activeTheme {
@@ -63,7 +63,7 @@ func newActiveTheme(p theme.Palette) *activeTheme {
 	return &activeTheme{
 		Palette: p, tokens: tok, rails: rails, focus: focus,
 		activity: widget.NewActivityInks(&tok), sidebar: chrome.NewSidebarInks(&tok, focus.pillFG),
-		canvas: newCanvasInk(p.Foreground, tok.Canvas),
+		canvas: chrome.NewCanvasInk(p.Foreground, tok.Canvas),
 	}
 }
 
