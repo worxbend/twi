@@ -1,0 +1,135 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: [
+    'config:recommended',
+    // Pin GitHub Actions to full 40-hex commit SHAs with `# vX.Y.Z` release comments.
+    'helpers:pinGitHubActionDigestsToSemver',
+  ],
+
+  // Match OSV advisories, including Go stdlib (`toolchain` directive -> OSV Go/stdlib).
+  // Renovate's default `vulnerabilityAlerts` overrides clear `minimumReleaseAge` so
+  // security fixes open immediately rather than waiting for the cooldown.
+  osvVulnerabilityAlerts: true,
+
+  // 3-day stability cooldown for routine updates (bypassed by security alerts).
+  minimumReleaseAge: '3 days',
+
+  // Keep go.mod and go.sum tidied (and transitive pins such as modernc.org/libc
+  // and modernc.org/memory aligned with modernc.org/sqlite) after Go updates.
+  postUpdateOptions: ['gomodTidy'],
+
+  customManagers: [
+    {
+      customType: 'regex',
+      description: 'Update Dockerfile ARG GO_VERSION alongside go.mod toolchain (scripts/check-toolchain.sh)',
+      managerFilePatterns: ['/^Dockerfile$/'],
+      matchStrings: ['(?m)^ARG GO_VERSION=(?<currentValue>\\d+\\.\\d+(?:\\.\\d+)?)$'],
+      depNameTemplate: 'go',
+      depTypeTemplate: 'toolchain',
+      datasourceTemplate: 'golang-version',
+    },
+    {
+      customType: 'regex',
+      description: 'Update docs/development.md toolchain mention alongside go.mod toolchain (scripts/check-toolchain.sh)',
+      managerFilePatterns: ['/^docs\\/development\\.md$/'],
+      matchStrings: ['`toolchain go(?<currentValue>\\d+\\.\\d+(?:\\.\\d+)?)`'],
+      depNameTemplate: 'go',
+      depTypeTemplate: 'toolchain',
+      datasourceTemplate: 'golang-version',
+    },
+    {
+      customType: 'regex',
+      description: 'Update docs/docker.md golang image mention alongside go.mod toolchain (scripts/check-toolchain.sh)',
+      managerFilePatterns: ['/^docs\\/docker\\.md$/'],
+      matchStrings: ['`golang:(?<currentValue>\\d+\\.\\d+(?:\\.\\d+)?)-[a-z]+`'],
+      depNameTemplate: 'go',
+      depTypeTemplate: 'toolchain',
+      datasourceTemplate: 'golang-version',
+    },
+    {
+      customType: 'regex',
+      description: 'Update snap/snapcraft.yaml Go minor track when the Go minor family changes (scripts/check-toolchain.sh)',
+      managerFilePatterns: ['/^snap\\/snapcraft\\.yaml$/'],
+      matchStrings: ['-\\s+go/(?<currentValue>\\d+\\.\\d+)/(?:stable|candidate)\\b'],
+      depNameTemplate: 'go',
+      depTypeTemplate: 'snap-go-track',
+      datasourceTemplate: 'golang-version',
+      // Only match stable Go releases (skip rc/beta pre-releases such as 1.28rc1).
+      extractVersionTemplate: '^(?<version>\\d+\\.\\d+)(?:\\.\\d+)?$',
+      versioningTemplate: 'semver-coerced',
+    },
+  ],
+
+  packageRules: [
+    {
+      description: 'Group go.mod toolchain, Dockerfile ARG GO_VERSION, docs mentions, and Snap Go track into one PR so scripts/check-toolchain.sh stays green',
+      matchDatasources: ['golang-version'],
+      matchPackageNames: ['go'],
+      matchDepTypes: ['toolchain', 'snap-go-track'],
+      groupName: 'Go toolchain',
+      separateMinorPatch: false,
+    },
+    {
+      description: 'Keep go.mod language-level `go` directive manual per ADR 0006; only `toolchain` moves automatically',
+      matchManagers: ['gomod'],
+      matchDepTypes: ['golang'],
+      enabled: false,
+    },
+    {
+      description: 'Disable standalone Docker base image updates in Dockerfile: golang:*-trixie moves via the Go toolchain group above, and debian:trixie-slim moves deliberately with golang:*-<distro> and docs/docker.md (scripts/check-toolchain.sh)',
+      matchManagers: ['dockerfile'],
+      matchPackageNames: ['golang', 'debian'],
+      enabled: false,
+    },
+    {
+      description: 'Never pin Docker image digests in Dockerfile so scripts/check-toolchain.sh distro parsing stays intact',
+      matchManagers: ['dockerfile'],
+      pinDigests: false,
+    },
+    {
+      description: 'Ignore the locally built twi:local image in Compose files',
+      matchManagers: ['docker-compose'],
+      matchPackageNames: ['twi'],
+      enabled: false,
+    },
+    {
+      description: 'Never update modernc.org/libc or modernc.org/memory independently; they move only through modernc.org/sqlite (scripts/check-sqlite-libc.sh)',
+      matchManagers: ['gomod'],
+      matchPackageNames: ['modernc.org/libc', 'modernc.org/memory'],
+      enabled: false,
+    },
+    {
+      description: 'Keep go.mod tool-directive backing modules (staticcheck, govulncheck, deadcode) updatable',
+      matchManagers: ['gomod'],
+      matchPackageNames: [
+        'golang.org/x/tools',
+        'golang.org/x/vuln',
+        'honnef.co/go/tools',
+      ],
+      enabled: true,
+    },
+    {
+      description: 'Group the Charm stack (bubbletea, lipgloss, x/ansi, colorprofile, ultraviolet) into one PR',
+      matchManagers: ['gomod'],
+      matchPackageNames: [
+        '/^charm\\.land\\//',
+        '/^github\\.com\\/charmbracelet\\//',
+      ],
+      groupName: 'Charm stack',
+    },
+    {
+      description: 'Require exact vX.Y.Z release tags with full 40-hex commit digests for GitHub Actions (scripts/verify-action-pins.py)',
+      matchManagers: ['github-actions'],
+      matchDepTypes: ['action', 'workflow'],
+      pinDigests: true,
+      extractVersion: '^(?<version>v\\d+\\.\\d+\\.\\d+)$',
+    },
+    {
+      description: 'Keep snap.yml on ubuntu-24.04 to match snap/snapcraft.yaml base: core24 under --destructive-mode',
+      matchManagers: ['github-actions'],
+      matchFileNames: ['.github/workflows/snap.yml'],
+      matchDepTypes: ['github-runner'],
+      enabled: false,
+    },
+  ],
+}

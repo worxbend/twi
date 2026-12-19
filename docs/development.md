@@ -209,8 +209,50 @@ Planned primary dependencies:
 
 ### Updating dependencies
 
-Bump each module by name, review its release notes, and let Go rewrite
-`go.mod` and `go.sum`:
+Automated update PRs are configured in `.github/renovate.json5` for the
+Mend-hosted Renovate app (once installed by the maintainer; the weekly
+`go list -m -u all` step in `.github/workflows/dependency-review.yml` remains
+in place alongside it):
+
+- **Cooldown and security alerts:** routine updates wait
+  `minimumReleaseAge: "3 days"` before opening a PR. `osvVulnerabilityAlerts`
+  is enabled so security fixes — including Go standard-library advisories
+  matched against the `go.mod` `toolchain` directive — bypass the cooldown and
+  open immediately.
+- **Go toolchain group (`Go toolchain`):** updates the `go.mod` `toolchain`
+  directive, `ARG GO_VERSION` in `Dockerfile`, the enforced toolchain mentions
+  in this document and [docker.md](docker.md), and the Snap Go minor track in
+  `snap/snapcraft.yaml` (on minor releases) together in one PR so
+  `scripts/check-toolchain.sh` stays green. The language-level `go` directive in
+  `go.mod` and Debian base distro changes (`golang:*-trixie` /
+  `debian:trixie-slim`) stay manual, and Docker `FROM` lines are never digest-pinned.
+- **Charm stack group (`Charm stack`):** groups `charm.land/*` and
+  `github.com/charmbracelet/*` (`bubbletea/v2`, `lipgloss/v2`, `x/ansi`,
+  `colorprofile`, `ultraviolet`) into one PR.
+- **Module tools and SQLite pins:** `postUpdateOptions: ["gomodTidy"]` tidies
+  `go.mod` and `go.sum` after Go updates. The backing modules for `go.mod`
+  `tool` directives (`golang.org/x/tools`, `golang.org/x/vuln`,
+  `honnef.co/go/tools`) stay updatable, while `modernc.org/libc` and
+  `modernc.org/memory` are disabled so they move only through
+  `modernc.org/sqlite`.
+- **GitHub Actions:** pinned to full 40-character commit SHAs with `# vX.Y.Z`
+  release comments across all workflows, matching
+  `scripts/verify-action-pins.py`. `.github/workflows/snap.yml` stays on
+  `ubuntu-24.04` to match `snap/snapcraft.yaml`'s `base: core24`.
+- **Reviewing Renovate PRs:** per
+  [ADR 0006](adr/0006-pin-latest-stable-go-toolchain-and-module-tools.md), a
+  Renovate PR that passes the full CI gate (`lint`, `test`, `race`, `vuln`, and
+  `package`) counts as the verification step. Check upstream release notes
+  before merging, verify `perf-evidence` and golden/PTY behavior on
+  `Charm stack` PRs ([UI v2 validation](ui-v2-validation.md)), and confirm the
+  Snap Store Go channel carries the new release on `Go toolchain` PRs. Validate
+  changes to `.github/renovate.json5` locally with a pinned Renovate image:
+  `docker run --rm --entrypoint renovate-config-validator -v "$PWD:/repo:ro" -w /repo ghcr.io/renovatebot/renovate:45.43.9 --strict`.
+
+#### Manual fallback
+
+When updating a dependency by hand, bump each module by name, review its
+release notes, and let Go rewrite `go.mod` and `go.sum`:
 
 ```sh
 go list -m -u all

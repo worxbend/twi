@@ -101,6 +101,26 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Changed
 
+- **Maintenance:** added Renovate configuration (`.github/renovate.json5`) for
+  the Mend-hosted app with a 3-day `minimumReleaseAge` cooldown,
+  `osvVulnerabilityAlerts` (including Go stdlib advisories), `gomodTidy`
+  post-updates, a single grouped `Go toolchain` PR covering `go.mod`
+  `toolchain`, `Dockerfile` `ARG GO_VERSION`, enforced toolchain mentions in
+  `docs/development.md` and `docs/docker.md`, and the Snap Go minor track in
+  `snap/snapcraft.yaml` (keeping Docker `golang:*-trixie` and
+  `debian:trixie-slim` aligned with `scripts/check-toolchain.sh`), a grouped
+  `Charm stack` PR (`bubbletea/v2`, `lipgloss/v2`, `x/ansi`, `colorprofile`,
+  `ultraviolet`), updatable `go.mod` `tool` directive modules (`staticcheck`,
+  `govulncheck`, `deadcode`), disabled standalone updates for
+  `modernc.org/libc` and `modernc.org/memory` (which move only via
+  `modernc.org/sqlite`), and digest-pinned GitHub Actions with `# vX.Y.Z`
+  release comments matching `scripts/verify-action-pins.py`. Amended
+  [ADR 0006](docs/adr/0006-pin-latest-stable-go-toolchain-and-module-tools.md)
+  so Renovate PRs passing full CI count as the verification step and documented
+  Renovate grouping and review alongside the manual fallback in
+  [development](docs/development.md#updating-dependencies). Kept the weekly
+  `go list -m -u all` step in `.github/workflows/dependency-review.yml`
+  unchanged until the app is installed.
 - **CI:** the `lint` job in `.github/workflows/ci.yml` now audits GitHub
   Actions workflows with `zizmor` (`--persona auditor`, `--strict-collection`,
   and `advanced-security: false` for plain output so `lint` keeps minimal

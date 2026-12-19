@@ -119,6 +119,39 @@ Local runs use the same exact version (for example,
 `uvx zizmor==1.33.1 --persona auditor --strict-collection .`). Updates follow
 the same deliberate review as action and toolchain bumps.
 
+### 2026-12-19 update: Renovate pull requests as the verification step
+
+Automated dependency and toolchain updates are configured in
+`.github/renovate.json5` for the Mend-hosted Renovate app (installed separately
+by the maintainer). A Renovate pull request that passes the full CI gate
+(`lint`, including `scripts/check-toolchain.sh`, `scripts/check-sqlite-libc.sh`,
+`scripts/verify-action-pins.py --online`, and `zizmor`, plus `test`, `race`,
+`vuln`, and `package`) counts as the explicit verification step required by this
+ADR for dependency, module-tool, GitHub Action, and Go toolchain bumps; a
+separate manual verification entry in this ADR is not required for routine
+bumps that land through Renovate.
+
+To keep automated pull requests aligned with the repository invariants:
+
+- The Go `toolchain` directive in `go.mod`, `ARG GO_VERSION` in `Dockerfile`,
+  the enforced toolchain mentions in `docs/development.md` and `docs/docker.md`,
+  and the Snap Go minor track in `snap/snapcraft.yaml` are grouped into one
+  `Go toolchain` PR so `scripts/check-toolchain.sh` stays green. The
+  language-level `go` directive in `go.mod` and Debian base distro transitions
+  (`golang:*-trixie` / `debian:trixie-slim`) stay manual deliberate updates.
+- `osvVulnerabilityAlerts` is enabled so OSV advisories — including Go standard
+  library advisories matched against `toolchain` — open immediately without
+  waiting for the 3-day `minimumReleaseAge` cooldown.
+- `modernc.org/libc` and `modernc.org/memory` are disabled so they move only
+  through `modernc.org/sqlite` updates (tidied via `gomodTidy` and verified by
+  `scripts/check-sqlite-libc.sh`).
+- Go `tool` directive backing modules (`golang.org/x/tools`, `golang.org/x/vuln`,
+  `honnef.co/go/tools`) stay enabled and updatable.
+- The Charm TUI stack (`charm.land/*`, `github.com/charmbracelet/*`) is grouped
+  into one PR.
+- GitHub Actions stay pinned to full 40-character commit SHAs with `# vX.Y.Z`
+  release comments across all workflows (`scripts/verify-action-pins.py`).
+
 - Run `go version` before implementation work that depends on the toolchain.
 - Run `go mod tidy` after dependency or tool changes.
 - Run `scripts/check.sh all`. Its stages are the CI jobs: `lint` (formatting,
