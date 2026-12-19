@@ -26,7 +26,7 @@ If you discover a secret leak or credential-handling bug:
 2. Prepare a minimal reproduction that uses fake credential-shaped values.
 3. Share only redacted logs and the exact command path that produced the unsafe output.
 
-If private reporting is not yet configured for the repository, create a public issue that describes the affected command and impact without including secrets. State that private details are available to the maintainer.
+Report it privately through GitHub's private vulnerability reporting: open [Report a vulnerability](https://github.com/worxbend/twi/security/advisories/new) on the repository's Security tab. Only the maintainer sees the report, and the fix is coordinated in a draft security advisory. Do not open a public issue for a vulnerability.
 
 ## Debug Log Safety
 
