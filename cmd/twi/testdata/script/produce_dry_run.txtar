@@ -17,6 +17,15 @@ valid-jsonl stdout
 exec twi produce -t example -m hello --dry-run --format text
 stdout '^1 #example validated'
 
+# A JSONL key in another case than its field's name is still accepted, with
+# a deprecated_input warning: a later minor release rejects it.
+stdin lenient.jsonl
+exec twi produce -t example --input-format jsonl --dry-run --diagnostic-format jsonl
+stdout -count=1 '"status":"validated"'
+stderr -count=1 '"code":"deprecated_input"'
+valid-jsonl stdout
+valid-jsonl stderr
+
 # Without a channel, lines input is a usage error: exit 2 and an
 # invalid_arguments diagnostic on stderr.
 exits 2 twi produce -m hello --dry-run
@@ -26,3 +35,5 @@ stderr '^invalid_arguments: '
 -- messages.txt --
 first
 second
+-- lenient.jsonl --
+{"TEXT":"hi"}

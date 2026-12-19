@@ -39,6 +39,19 @@ report their build revision and `development` unless an explicit version is supp
   the last record written. A crash between a write and its cursor file may
   now repeat up to one page instead of one record.
 
+### Deprecated
+
+- **Producer input:** `twi produce --input-format jsonl` accepts a key that
+  matches a producer-input-v1 field only when case is ignored
+  (`{"TEXT":"hi"}`), and keeps the last value of a repeated key
+  (`{"text":"a","text":"b"}` sends `b`), although the schema spells each key
+  exactly. Such a record now gets a `deprecated_input` warning diagnostic on
+  stderr, as text or under `--diagnostic-format jsonl`, that names its input
+  index and keys. It is still sent as before, and the exit status does not
+  change. A later minor release will reject non-canonical key names and
+  duplicate keys as invalid input (exit 2)
+  ([automation](docs/automation.md)).
+
 ## [0.20.0] — 2026-12-19
 
 The first minor release since 0.19.0. Highlights: a redesigned terminal UI;

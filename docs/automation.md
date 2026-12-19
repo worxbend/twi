@@ -43,6 +43,21 @@ records fail unless `--skip-empty`. JSONL input accepts only `channel`, `text`,
 `reply_to_message_id`, `client_id`, and `action` (a boolean that sends the record
 as an IRC `/me` action and requires `--transport irc`); supplied channel flags
 form an allowlist.
+
+JSONL decoding is more lenient today than
+[producer-input-v1](schemas/producer-input-v1.schema.json), which spells each
+key exactly. A key that matches a field only when case is ignored (Unicode
+case folding) is accepted: `{"TEXT":"hi"}` sends `hi`. A key given more than
+once keeps its last value: `{"text":"a","text":"b"}` sends `b`. JSON leaves
+repeated names undefined, so a filter or validator that keeps the first value
+can approve a different message than the one twi sends. Each such record is
+still sent, or validated under `--dry-run`, as before, with one
+`deprecated_input` warning diagnostic on stderr that names its input index
+and keys. The warning changes neither what is sent nor the exit status, and
+`--quiet` keeps it. A later minor release will reject non-canonical key names
+and duplicate keys as invalid input (exit 2): write each key once, exactly as
+the schema spells it.
+
 Multiple line destinations require `--broadcast`. A batch is not transactional:
 a malformed later file/stdin record cannot undo earlier sends. Finite `-m` input
 is validated before sending. Input never executes slash commands or shell code.

@@ -100,6 +100,9 @@ func (b *produceBatch) process(ctx context.Context, raw []byte) bool {
 		return true
 	}
 	input, channels, err := validateProducerInput(raw, b.o)
+	if err == nil && b.o.inputFormat == InputJSONL {
+		err = b.warnLenientKeys(raw)
+	}
 	if err != nil {
 		return b.recordInvalid(ctx, input, err)
 	}
