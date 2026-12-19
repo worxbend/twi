@@ -27,4 +27,4 @@
 │  ↩ Replying to @lurkbot · no browser tab, no problem ✨    esc                                                                   │
 │ Message #pixelforge…                                                                                                             │
 ╰─ #pixelforge · ready ────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-  ctrl+p palette  i/o compose  j/k select  r reply  space e channels  [/] switch  ? help  q quit           mock source: no network  
+  y copy text  Y copy author  u copy link  j/k select  K/esc close                                                                  

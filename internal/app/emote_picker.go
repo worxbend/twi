@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/assets"
 )
@@ -79,7 +80,7 @@ func executeEmotePickerSelection(m *shellModel) tea.Cmd {
 
 func emotePickerView(m shellModel, layout shellLayout) string {
 	return renderOverlayPane(m, layout, overlayPaneSpec{
-		icon:   m.paneIcon(paneEmotes),
+		icon:   chrome.PaneIcon(chrome.PaneEmotes),
 		title:  "Emote Search",
 		accent: m.frameAccent(),
 		pane:   layout.overlay,

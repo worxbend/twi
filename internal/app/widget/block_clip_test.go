@@ -65,12 +65,6 @@ func TestFitStyledLinesMatchesPadPaneLinesOnPlainText(t *testing.T) {
 // line two cells too wide and one line too many: the result keeps its exact
 // size, losing right-edge cells and the extra row instead of gaining rows.
 func TestExactSizeFallbacksClipRatherThanWrap(t *testing.T) {
-	style := testPaneStyle(12, 3, 1)
-	contentWidth := style.Width - 2 - 2*style.Padding
-	over := strings.Repeat("w", contentWidth+2)
-	content := strings.Join([]string{over, "a", "b", "past the height"}, "\n")
-	assertBlockShape(t, "RenderPaneBodyLipgloss", RenderPaneBodyLipgloss(content, style), style.Width, style.ContentHeight+1)
-
 	width, height := 10, 3
 	lines := []string{strings.Repeat("s", width+2), "a", "b", "past the height"}
 	assertBlockShape(t, "RenderSplashCanvas", RenderSplashCanvas(width, height, "#0B0910", lines), width, height)

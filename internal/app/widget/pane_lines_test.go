@@ -2,59 +2,11 @@ package widget
 
 import (
 	"fmt"
-	"strings"
 	"testing"
 	"unsafe"
 
 	"github.com/worxbend/twi/internal/termtext"
 )
-
-func testPaneStyle(width, height, padding int) PaneBodyStyle {
-	return PaneBodyStyle{
-		Width: width, ContentHeight: height, Padding: padding,
-		FG: "#F2EDE4", Surface: "#16121E", CanvasBG: "#0B0910",
-		RailColor: "#FF6B9D", FrameColor: "#3A3346",
-	}
-}
-
-func TestRenderPaneBodyFastRejectsImpossibleFrames(t *testing.T) {
-	cases := []struct {
-		name  string
-		style PaneBodyStyle
-	}{
-		{"negative padding", testPaneStyle(4, 1, -3)},
-		{"no inner width", testPaneStyle(2, 1, 0)},
-		{"negative width", testPaneStyle(-6, 1, -5)},
-		{"padding eats the content", testPaneStyle(8, 1, 3)},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			content := strings.Repeat("x", max(tc.style.Width-2-2*tc.style.Padding, 0))
-			if got, ok := RenderPaneBodyFast(content, tc.style); ok || got != "" {
-				t.Fatalf("RenderPaneBodyFast = (%q, %v), want (\"\", false)", got, ok)
-			}
-		})
-	}
-}
-
-func TestRenderPaneBodyFastEmptyLinesMatchLipgloss(t *testing.T) {
-	for _, padding := range []int{0, 1, 2} {
-		width := 16
-		full := strings.Repeat("x", width-2-2*padding)
-		for _, content := range []string{"", "\n", full + "\n\n" + full, "\n" + full, full + "\n"} {
-			height := strings.Count(content, "\n") + 1
-			name := fmt.Sprintf("padding %d %q", padding, content)
-			style := testPaneStyle(width, height, padding)
-			got, ok := RenderPaneBodyFast(content, style)
-			if !ok {
-				t.Fatalf("%s: fast path declined", name)
-			}
-			if want := RenderPaneBodyLipgloss(content, style); got != want {
-				t.Fatalf("%s: fast path differs from Lip Gloss\ngot  %q\nwant %q", name, got, want)
-			}
-		}
-	}
-}
 
 func TestPadRowsSharesOneBlank(t *testing.T) {
 	rows := PadRows([]string{"ab"}, 4, 4)

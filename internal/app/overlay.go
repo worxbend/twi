@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 )
 
@@ -49,14 +50,14 @@ func renderOverlayPane(m shellModel, layout shellLayout, spec overlayPaneSpec) s
 	if !spec.pane.framed {
 		return fitBlock(content, width, spec.pane.height)
 	}
-	return renderPane(m, paneSpec{
-		icon:          spec.icon,
-		title:         spec.title,
-		content:       content,
-		width:         width,
-		contentHeight: spec.pane.contentHeight,
-		padding:       1,
-		accent:        spec.accent,
-		focused:       true,
+	return renderPane(m, chrome.PaneSpec{
+		Icon:          spec.icon,
+		Title:         spec.title,
+		Content:       content,
+		Width:         width,
+		ContentHeight: spec.pane.contentHeight,
+		Padding:       1,
+		Accent:        spec.accent,
+		Focused:       true,
 	})
 }

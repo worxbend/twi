@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/termtext"
@@ -160,7 +161,7 @@ func moveMarkerSelection(m *shellModel, delta int) {
 
 func streamMarkersView(m shellModel, layout shellLayout) string {
 	lines := streamMarkersLines(m, bodyFormContentWidth(layout), layout.body.contentHeight)
-	return renderBodyFormPane(m, layout, paneMarkers, "Stream Markers", lines)
+	return renderBodyFormPane(m, layout, chrome.PaneMarkers, "Stream Markers", lines)
 }
 
 func streamMarkersLines(m shellModel, width, height int) []widget.FormLine {

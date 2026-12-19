@@ -5,6 +5,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/render"
 	"github.com/worxbend/twi/internal/reveal"
@@ -174,7 +175,7 @@ func commandPaletteCommandMatches(command commandPaletteCommand, tokens []string
 
 func commandPaletteView(m shellModel, layout shellLayout) string {
 	return renderOverlayPane(m, layout, overlayPaneSpec{
-		icon:   m.paneIcon(panePalette),
+		icon:   chrome.PaneIcon(chrome.PanePalette),
 		title:  "Command Palette",
 		accent: m.frameAccent(),
 		pane:   layout.overlay,

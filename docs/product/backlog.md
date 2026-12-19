@@ -405,7 +405,12 @@ Acceptance criteria: Palette can trigger common actions; inspect panel shows
 safe metadata for selected messages.
 Verification: Redaction tests; key-binding tests; snapshot tests.
 Risks: Debug views can accidentally expose sensitive data if not filtered.
-Follow-ups: Add copy/export only after a security pass. Live reconnect restart
+Follow-ups: Write-only OSC 52 clipboard copy (selected message text `y`,
+author login `Y`, and first URL `u`, from chat/inspect and the command
+palette) passed the [ADR 0012](../adr/0012-terminal-text-sanitisation.md)
+security review and is implemented with `textsafe.Display` sanitisation,
+secret redaction, and no clipboard reads; bulk/file export remains outside
+that sign-off. Live reconnect restart
 is now implemented for the CLI's IRC source through the optional app-side
 capability, while clients without that capability still report reconnect as
 unavailable.

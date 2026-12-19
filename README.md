@@ -385,6 +385,9 @@ is only claimed when that document records a complete credential set.
 | `0` | Reset active-channel message filters. |
 | `r` | Reply to the selected message. |
 | `K` | Open or close the selected-message inspect panel. |
+| `y` | Copy the selected message's text to the clipboard (OSC 52, write-only, sanitised and secret-redacted). |
+| `Y` | Copy the selected message's author login to the clipboard (OSC 52, write-only). |
+| `u` | Copy the selected message's first `http`/`https` link to the clipboard (OSC 52, write-only, sanitised and secret-redacted). |
 | `ctrl+l` | Clear the active channel's local chat history. Press twice — the first press asks, any other key cancels. |
 | `ctrl+r` | Restart the active live chat source when supported, preserving channel history and drafts. |
 | `enter` | Send from the composer in live mode, or run the highlighted entry in an open picker. |
@@ -409,6 +412,14 @@ extra alerts unless another in-app panel or channel has the user's attention.
 Desktop notifications are best effort and dependency-free: Linux uses
 `notify-send`, macOS uses `osascript`, Windows uses PowerShell toast APIs, and
 unsupported or unavailable notification commands fall back to a terminal bell.
+
+Clipboard copy (`y`, `Y`, `u`, also in the command palette and inspect footer)
+uses write-only OSC 52 (`tea.SetClipboard`) and never reads the clipboard;
+copied text is sanitised and secret-redacted first
+([ADR 0012](docs/adr/0012-terminal-text-sanitisation.md)). OSC 52 is handled by
+the terminal emulator: terminals that ignore OSC 52 silently drop the write, and
+`tmux` needs `set -g set-clipboard on` to forward copies to the system
+clipboard.
 
 <a id="channels"></a>
 

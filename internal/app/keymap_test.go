@@ -198,6 +198,7 @@ func TestFooterFollowsTheFocusedSurface(t *testing.T) {
 		{name: "focused sidebar", setup: focusSidebarByKey, want: "x/d/delete close"},
 		{name: "stream info tab", setup: func(h *shellHarness) { h.press(tea.KeyPressMsg{Code: '2', Mod: tea.ModAlt}) }, want: "ctrl+s save"},
 		{name: "open picker", setup: func(h *shellHarness) { h.press(tea.KeyPressMsg{Code: 'p', Mod: tea.ModCtrl}) }, want: "pgup/pgdn page"},
+		{name: "open inspect", setup: func(h *shellHarness) { h.press(tea.KeyPressMsg{Text: "K"}) }, want: "y copy text"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

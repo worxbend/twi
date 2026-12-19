@@ -1,10 +1,6 @@
 package app
 
-import (
-	"strings"
-
-	"github.com/worxbend/twi/internal/theme"
-)
+import "github.com/worxbend/twi/internal/app/chrome"
 
 // gradientFrame is the shared clock's gradient step: lastFrameAt divided
 // by the gradient period, or 0 with motion off or before the first tick.
@@ -28,19 +24,6 @@ func gradientPhase(m shellModel, width int) int {
 	return ((gradientFrame(m) % width) + width) % width
 }
 
-// gradientEndColor keeps decorative gradients visible when a colorful theme
-// intentionally reuses Accent for Success. Monochrome palettes remain solid
-// so their absence of hue is preserved rather than silently colorized.
 func gradientEndColor(m shellModel) string {
-	return gradientEndFor(m.theme.Palette)
-}
-
-func gradientEndFor(p theme.Palette) string {
-	if !strings.EqualFold(p.Accent, p.Success) {
-		return p.Success
-	}
-	if !strings.EqualFold(p.Accent, p.Foreground) {
-		return p.Warning
-	}
-	return p.Success
+	return chrome.GradientEndFor(m.theme.Palette)
 }

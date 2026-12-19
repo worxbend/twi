@@ -102,7 +102,7 @@ func paletteCountRow(query, count string) string {
 func TestCommandPaletteLinesPins(t *testing.T) {
 	runPickerPins(t, []pickerLinesPin{
 		{name: "no room", height: 0, want: []string{}},
-		{name: "height 1 is the prompt alone", height: 1, want: []string{paletteCountRow("search commands", "32 commands")}},
+		{name: "height 1 is the prompt alone", height: 1, want: []string{paletteCountRow("search commands", "35 commands")}},
 		{
 			name:   "empty list",
 			height: 4,
@@ -114,11 +114,11 @@ func TestCommandPaletteLinesPins(t *testing.T) {
 			height: 5,
 			setup:  func(h *shellHarness) { h.m.overlays.palette.Selected = 10 },
 			want: []string{
-				paletteCountRow("search commands", "32 commands"),
+				paletteCountRow("search commands", "35 commands"),
+				"  Open channel                          space c",
+				"  Close current channel                 space x",
+				"> Toggle channel sidebar                space e",
 				"  Toggle activity column                space a",
-				"  Widen chat                                  <",
-				"> Narrow chat                                 >",
-				"  Reset pane sizes                            =",
 			},
 		},
 		{

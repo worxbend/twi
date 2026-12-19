@@ -7,8 +7,8 @@ import (
 	"github.com/worxbend/twi/internal/termtext"
 )
 
-// Rounded pane frame glyphs. widget.RenderPaneBody draws the sides and the
-// bottom row with the same set.
+// Rounded pane frame glyphs. RenderPaneBody draws the sides and the bottom
+// row with the same set.
 const (
 	frameTopLeft    = "╭"
 	frameTopRight   = "╮"

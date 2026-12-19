@@ -30,6 +30,7 @@ const (
 	KeyContextSidebar
 	KeyContextStreamInfo
 	KeyContextPicker
+	KeyContextInspect
 )
 
 const (
@@ -48,6 +49,9 @@ var KeyBindings = []KeyBinding{
 	{Keys: "pgup/pgdn", Description: "scroll", Group: KeyGroupChat},
 	{Keys: "r", Description: "reply", Group: KeyGroupChat},
 	{Keys: "K", Description: "inspect", Group: KeyGroupChat},
+	{Keys: "y", Description: "copy text", Group: KeyGroupChat},
+	{Keys: "Y", Description: "copy author", Group: KeyGroupChat},
+	{Keys: "u", Description: "copy link", Group: KeyGroupChat},
 	{Keys: "@+tab", Description: "complete name", Group: KeyGroupChat},
 	{Keys: "ctrl+e", Description: "emotes", Group: KeyGroupChat},
 
@@ -93,6 +97,12 @@ var KeyBindings = []KeyBinding{
 	{Keys: "tab/shift+tab", Description: "next/prev", Context: KeyContextPicker},
 	{Keys: "home/end", Description: "ends", Context: KeyContextPicker},
 	{Keys: "pgup/pgdn", Description: "page", Context: KeyContextPicker},
+
+	{Keys: "y", Description: "copy text", Context: KeyContextInspect},
+	{Keys: "Y", Description: "copy author", Context: KeyContextInspect},
+	{Keys: "u", Description: "copy link", Context: KeyContextInspect},
+	{Keys: "j/k", Description: "select", Context: KeyContextInspect},
+	{Keys: "K/esc", Description: "close", Context: KeyContextInspect},
 }
 
 // KeyBindingFor returns the first binding whose Keys is keys, so a surface

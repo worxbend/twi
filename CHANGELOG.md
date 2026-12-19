@@ -13,6 +13,20 @@ report their build revision and `development` unless an explicit version is supp
 
 ### Added
 
+- **Clipboard copy (OSC 52, write-only):** copy the selected message's text
+  (`y`), author login (`Y`), or first `http`/`https` link (`u`) from chat or
+  the inspect panel (`K` / `space i`, whose help bar now advertises the copy
+  keys and whose fields include a redacted `link` row when a message carries a
+  URL) or from the command palette (`Copy message text`, `Copy author login`,
+  `Copy message link`). Every payload passes through `textsafe.Display` and
+  secret redaction before reaching Bubble Tea's `tea.SetClipboard`; deleted
+  message bodies, raw tags, and asset CDN URLs are never copied, clipboard
+  reads are never requested, and a short status notice confirms the copy
+  request (or explains when nothing was copied). OSC 52 depends on terminal
+  support (`tmux` needs `set -g set-clipboard on`, and terminals that ignore
+  OSC 52 drop the write silently)
+  ([ADR 0012](docs/adr/0012-terminal-text-sanitisation.md),
+  [quickstart](docs/quickstart.md#3-learn-the-keys)).
 - **Automatic TUI history recording:** `record_history` (default `false`, env
   `TWI_RECORD_HISTORY`) and optional `history_path` (default standard history
   store, env `TWI_HISTORY_PATH`) opt live `twi chat` sessions into automatic

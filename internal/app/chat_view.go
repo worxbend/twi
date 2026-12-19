@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/termtext"
 )
 
@@ -23,15 +24,15 @@ func chatView(m shellModel, layout shellLayout) string {
 	if m.channels.empty() {
 		title = "Chat"
 	}
-	return renderPane(m, paneSpec{
-		icon:          m.paneIcon(paneChat),
-		title:         title,
-		content:       content,
-		width:         layout.chatWidth,
-		contentHeight: layout.chat.contentHeight,
-		padding:       1,
-		accent:        m.frameAccent(),
-		focused:       m.focus == focusChat && !anyOverlayOpen(m),
+	return renderPane(m, chrome.PaneSpec{
+		Icon:          chrome.PaneIcon(chrome.PaneChat),
+		Title:         title,
+		Content:       content,
+		Width:         layout.chatWidth,
+		ContentHeight: layout.chat.contentHeight,
+		Padding:       1,
+		Accent:        m.frameAccent(),
+		Focused:       m.focus == focusChat && !anyOverlayOpen(m),
 	})
 }
 

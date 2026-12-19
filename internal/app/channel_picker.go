@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/twitch"
@@ -222,7 +223,7 @@ func openDisplayNames(open []string, follows []broadcast.FollowedChannel) []stri
 
 func channelPickerView(m shellModel, layout shellLayout) string {
 	return renderOverlayPane(m, layout, overlayPaneSpec{
-		icon:   m.paneIcon(paneChannels),
+		icon:   chrome.PaneIcon(chrome.PaneChannels),
 		title:  "Open Channel",
 		accent: m.frameAccent(),
 		pane:   layout.overlay,

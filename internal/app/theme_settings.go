@@ -117,15 +117,15 @@ func themeSettingsPageView(m shellModel) string {
 	}
 	contentHeight := height - 2
 	lines := themeSettingsLines(m, max(width-4, 1), contentHeight, m.theme.Surface)
-	return renderPane(m, paneSpec{
-		icon:          m.paneIcon(paneThemes),
-		title:         "Themes",
-		content:       strings.Join(lines, "\n"),
-		width:         width,
-		contentHeight: contentHeight,
-		padding:       1,
-		accent:        m.frameAccent(),
-		focused:       true,
+	return renderPane(m, chrome.PaneSpec{
+		Icon:          chrome.PaneIcon(chrome.PaneThemes),
+		Title:         "Themes",
+		Content:       strings.Join(lines, "\n"),
+		Width:         width,
+		ContentHeight: contentHeight,
+		Padding:       1,
+		Accent:        m.frameAccent(),
+		Focused:       true,
 	})
 }
 

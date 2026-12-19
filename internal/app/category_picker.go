@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 )
@@ -168,7 +169,7 @@ func onCategoryPickerResults(m *shellModel, msg categoryPickerResultsMsg) {
 
 func categoryPickerView(m shellModel, layout shellLayout) string {
 	return renderOverlayPane(m, layout, overlayPaneSpec{
-		icon:   m.paneIcon(paneCategory),
+		icon:   chrome.PaneIcon(chrome.PaneCategory),
 		title:  "Category Search",
 		accent: m.frameAccent(),
 		pane:   layout.overlay,

@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 )
 
@@ -37,12 +38,12 @@ func activityLogView(m shellModel, layout shellLayout) string {
 	}
 	lines = widget.PadRows(lines, contentWidth, height)
 
-	return renderPane(m, paneSpec{
-		icon:          m.paneIcon(paneActivity),
-		title:         "Activity · " + strconv.Itoa(len(entries)),
-		content:       strings.Join(lines, "\n"),
-		width:         layout.activityWidth,
-		contentHeight: height,
-		accent:        m.frameAccent(),
+	return renderPane(m, chrome.PaneSpec{
+		Icon:          chrome.PaneIcon(chrome.PaneActivity),
+		Title:         "Activity · " + strconv.Itoa(len(entries)),
+		Content:       strings.Join(lines, "\n"),
+		Width:         layout.activityWidth,
+		ContentHeight: height,
+		Accent:        m.frameAccent(),
 	})
 }

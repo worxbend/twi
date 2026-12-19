@@ -60,7 +60,7 @@ icons to the Arrows, Mathematical Operators and Geometric Shapes blocks.
 
 | Where | Glyphs |
 | --- | --- |
-| Pane title icons (`app/pane.go`) | `▤` Chat, `≡` Channels and Open Channel, `↯` Activity, `◎` Stream Info, `◇` Stream Markers, `◐` Themes, `◡` Emote Search, `▦` Category Search, `⊙` Inspect, `▸` Command Palette |
+| Pane title icons (`app/chrome/pane.go`) | `▤` Chat, `≡` Channels and Open Channel, `↯` Activity, `◎` Stream Info, `◇` Stream Markers, `◐` Themes, `◡` Emote Search, `▦` Category Search, `⊙` Inspect, `▸` Command Palette |
 | Frames (panes, composer card, preview card) | `╭ ╮ ╰ ╯ ─ │`; the focused composer's left edge is `┃` |
 | Separators and cuts | `·` between parts of one label (`Channels · 3`, `#alpha · ready`), `…` ends every shortened label, `−` (minus sign) in `−3 left` |
 | Status bar | `●` in the LIVE pill and before the connection state |

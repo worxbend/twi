@@ -68,6 +68,9 @@ func InspectFields(message twitch.ChatMessage, rawTags map[string]string, limit 
 	if strings.TrimSpace(message.Text) != "" {
 		fields = append(fields, Field{"text", compactDiagnosticText(message.Text)})
 	}
+	if link, ok := FirstMessageURL(message); ok {
+		fields = append(fields, Field{"link", link})
+	}
 	fields = fields[:min(len(fields), max(limit, 0))]
 	for i := range fields {
 		fields[i].Value = RedactDiagnosticText(fields[i].Value)

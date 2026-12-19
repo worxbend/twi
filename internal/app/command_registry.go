@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/app/timeline"
+	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
@@ -73,6 +74,9 @@ func newStaticPaletteCommands() []commandPaletteCommand {
 		{action: "start_reply", title: "Reply to selected message", shortcut: "r", keywords: []string{"reply", "selected", "latest"}, run: paletteRun(startReplyMode)},
 		{action: "cancel_reply", title: "Cancel reply mode", shortcut: "esc", keywords: []string{"reply", "clear", "cancel"}, run: paletteRun(func(m *shellModel) { activeChannelState(*m).composer.replyTo = nil })},
 		{action: "toggle_inspect", title: "Toggle inspect panel", shortcut: "K", keywords: []string{"inspect", "panel", "diagnostics"}, run: paletteRun(toggleInspect)},
+		{action: "copy_message_text", title: "Copy message text", shortcut: "y", keywords: []string{"copy", "clipboard", "yank", "message", "text", "inspect"}, run: func(m *shellModel) tea.Cmd { return copySelectedMessage(m, widget.CopyTargetText) }},
+		{action: "copy_message_author", title: "Copy author login", shortcut: "Y", keywords: []string{"copy", "clipboard", "yank", "author", "login", "user", "username", "inspect"}, run: func(m *shellModel) tea.Cmd { return copySelectedMessage(m, widget.CopyTargetAuthor) }},
+		{action: "copy_message_link", title: "Copy message link", shortcut: "u", keywords: []string{"copy", "clipboard", "yank", "link", "url", "inspect"}, run: func(m *shellModel) tea.Cmd { return copySelectedMessage(m, widget.CopyTargetLink) }},
 		{action: "open_channel", title: "Open channel", shortcut: channelPickerKeyHint, keywords: []string{"channel", "channels", "join", "open", "follow", "follows"}, run: openChannelPicker},
 		{action: "close_channel", title: "Close current channel", shortcut: "space x", keywords: []string{"channel", "close", "leave", "part"}, run: func(m *shellModel) tea.Cmd { return closeChannel(m, activeChannelName(*m)) }},
 		{action: "toggle_sidebar", title: "Toggle channel sidebar", shortcut: "space e", keywords: []string{"channel", "sidebar", "list", "panel"}, run: paletteRun(toggleSidebar)},

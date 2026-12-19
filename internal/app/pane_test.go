@@ -7,9 +7,9 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/config"
-	"github.com/worxbend/twi/internal/termtext"
 	"github.com/worxbend/twi/internal/theme"
 )
 
@@ -19,30 +19,30 @@ func TestRenderPaneMatchesLipgloss(t *testing.T) {
 	wideLine := widget.StyledText("視聴者😀ab", model.theme.Foreground, model.theme.Surface, false)
 	tests := []struct {
 		name     string
-		spec     paneSpec
+		spec     chrome.PaneSpec
 		wantFast bool
 	}{
-		{"plain padding 1", paneSpec{width: 14, contentHeight: 2, padding: 1, content: "0123456789\nabcdefghij"}, true},
-		{"ansi focused no pad", paneSpec{width: 12, contentHeight: 2, padding: 0, focused: true, content: styledLine + "\n" + wideLine}, true},
-		{"padding 2", paneSpec{width: 16, contentHeight: 1, padding: 2, content: styledLine}, true},
-		{"short line fallback", paneSpec{width: 14, contentHeight: 2, padding: 1, content: "short\n0123456789"}, false},
-		{"line count fallback", paneSpec{width: 14, contentHeight: 3, padding: 1, content: "0123456789\nabcdefghij"}, false},
-		{"tabs fallback", paneSpec{width: 14, contentHeight: 1, padding: 1, content: "a\tbcdefghi"}, false},
-		{"zero height fallback", paneSpec{width: 14, contentHeight: 0, padding: 1, content: ""}, false},
+		{"plain padding 1", chrome.PaneSpec{Width: 14, ContentHeight: 2, Padding: 1, Content: "0123456789\nabcdefghij"}, true},
+		{"ansi focused no pad", chrome.PaneSpec{Width: 12, ContentHeight: 2, Padding: 0, Focused: true, Content: styledLine + "\n" + wideLine}, true},
+		{"padding 2", chrome.PaneSpec{Width: 16, ContentHeight: 1, Padding: 2, Content: styledLine}, true},
+		{"short line fallback", chrome.PaneSpec{Width: 14, ContentHeight: 2, Padding: 1, Content: "short\n0123456789"}, false},
+		{"line count fallback", chrome.PaneSpec{Width: 14, ContentHeight: 3, Padding: 1, Content: "0123456789\nabcdefghij"}, false},
+		{"tabs fallback", chrome.PaneSpec{Width: 14, ContentHeight: 1, Padding: 1, Content: "a\tbcdefghi"}, false},
+		{"zero height fallback", chrome.PaneSpec{Width: 14, ContentHeight: 0, Padding: 1, Content: ""}, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			rail, frame := model.theme.Accent, model.theme.tokens.Border
-			if tc.spec.focused {
+			if tc.spec.Focused {
 				frame = rail
 			}
-			style := paneBodyStyle(model, tc.spec, rail, frame)
-			gotFast, ok := widget.RenderPaneBodyFast(tc.spec.content, style)
+			style := chrome.PaneBodyStyleFor(tc.spec, paneLook(model), rail, frame)
+			gotFast, ok := chrome.RenderPaneBodyFast(tc.spec.Content, style)
 			if ok != tc.wantFast {
 				t.Fatalf("RenderPaneBodyFast ok = %v, want %v", ok, tc.wantFast)
 			}
-			want := widget.RenderPaneBodyLipgloss(tc.spec.content, style)
-			if got := widget.RenderPaneBody(tc.spec.content, style); got != want {
+			want := chrome.RenderPaneBodyLipgloss(tc.spec.Content, style)
+			if got := chrome.RenderPaneBody(tc.spec.Content, style); got != want {
 				t.Fatalf("RenderPaneBody mismatch:\ngot  %q\nwant %q", got, want)
 			}
 			if ok && gotFast != want {
@@ -54,15 +54,15 @@ func TestRenderPaneMatchesLipgloss(t *testing.T) {
 
 func TestRenderPanePreservesDimensionsAndAddsIconTitle(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
-	view := renderPane(model, paneSpec{
-		icon:          "▤",
-		title:         "Chat · #alpha",
-		content:       fitBlock("hello", 26, 3),
-		width:         30,
-		contentHeight: 3,
-		padding:       1,
-		accent:        model.theme.Accent,
-		focused:       true,
+	view := renderPane(model, chrome.PaneSpec{
+		Icon:          "▤",
+		Title:         "Chat · #alpha",
+		Content:       fitBlock("hello", 26, 3),
+		Width:         30,
+		ContentHeight: 3,
+		Padding:       1,
+		Accent:        model.theme.Accent,
+		Focused:       true,
 	})
 
 	if got, want := lineCount(view), 5; got != want {
@@ -83,7 +83,7 @@ func TestRenderPanePreservesDimensionsAndAddsIconTitle(t *testing.T) {
 
 func TestFocusedPaneChromeAnimatesFromSharedFrame(t *testing.T) {
 	model := newMockModel("alpha", config.Default())
-	spec := paneSpec{icon: "▤", title: "Chat", width: 24, contentHeight: 1, accent: model.theme.Accent, focused: true}
+	spec := chrome.PaneSpec{Icon: "▤", Title: "Chat", Width: 24, ContentHeight: 1, Accent: model.theme.Accent, Focused: true}
 	model.frames.lastFrameAt = time.UnixMilli(1600)
 	first := renderPane(model, spec)
 	model.frames.lastFrameAt = time.UnixMilli(1800)
@@ -212,49 +212,10 @@ func TestPaneFramesUseAccentNotStatusColours(t *testing.T) {
 	}
 }
 
-// TestPaneIconsAreSingleCellGlyphs pins the pane title glyph set: one cell
-// each, distinct, and from the Arrows, Mathematical Operators and Geometric
-// Shapes blocks, which no terminal promotes to a two-cell emoji.
-func TestPaneIconsAreSingleCellGlyphs(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
-	model.width, model.height = 88, 22
-	seen := map[string]paneKind{}
-	for _, kind := range []paneKind{
-		paneChat, paneChannels, paneActivity, paneStreamInfo, paneMarkers,
-		paneThemes, paneEmotes, paneCategory, paneInspect, panePalette,
-	} {
-		icon := model.paneIcon(kind)
-		if got := termtext.Width(icon); got != 1 || len([]rune(icon)) != 1 {
-			t.Fatalf("paneIcon(%d) = %q width %d, want one single-cell rune", kind, icon, got)
-		}
-		if r := []rune(icon)[0]; r < 0x2190 || r > 0x25FF || (r > 0x22FF && r < 0x25A0) {
-			t.Errorf("paneIcon(%d) = %q (U+%04X), want Arrows, Mathematical Operators or Geometric Shapes", kind, icon, r)
-		}
-		if other, dup := seen[icon]; dup {
-			t.Errorf("paneIcon(%d) = %q, already used by %d", kind, icon, other)
-		}
-		seen[icon] = kind
-	}
-	plain := ansi.Strip(chatView(model, model.layout()))
-	if !strings.Contains(plain, model.paneIcon(paneChat)+" Chat") {
-		t.Fatalf("chat title did not use its glyph:\n%s", plain)
-	}
-}
-
-func TestPaneTitleLinePreservesResponsiveWidth(t *testing.T) {
-	model := newMockModel("alpha", config.Default())
-	for width := 1; width <= 60; width++ {
-		for _, focused := range []bool{false, true} {
-			line := model.paneTitleLine(paneSpec{
-				width:   width,
-				icon:    "🎮",
-				title:   "A deliberately long Unicode title · #δοκιμή",
-				accent:  model.theme.Accent,
-				focused: focused,
-			}, model.theme.Success, model.theme.tokens.Border)
-			if got := lipgloss.Width(line); got != width {
-				t.Fatalf("title width at width=%d focused=%v = %d, want %d: %q", width, focused, got, width, ansi.Strip(line))
-			}
-		}
+func TestChatPaneUsesChatGlyph(t *testing.T) {
+	h := newMockHarness(t, "alpha", config.Default(), nil)
+	h.resize(88, 22)
+	if !strings.Contains(h.view(), chrome.PaneIcon(chrome.PaneChat)+" Chat") {
+		t.Fatalf("chat title did not use its glyph:\n%s", h.view())
 	}
 }

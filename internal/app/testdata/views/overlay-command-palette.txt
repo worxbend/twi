@@ -18,7 +18,7 @@
 │ space c  open channel│ │                                                                            │ │                          │
 ╰──────────────────────╯ ╰────────────────────────────────────────────────────────────────────────────╯ ╰──────────────────────────╯
 ╭─ ▸ Command Palette ──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  ❯ search commands                                                                                                   34 commands │
+│  ❯ search commands                                                                                                   37 commands │
 │ > Focus composer                                                                                                            tab  │
 │   Focus chat                                                                                                                tab  │
 │   Reply to selected message                                                                                                   r  │

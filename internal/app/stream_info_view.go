@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/broadcast"
 	"github.com/worxbend/twi/internal/termtext"
@@ -15,26 +16,26 @@ func bodyFormContentWidth(layout shellLayout) int {
 	return layout.width
 }
 
-func renderBodyFormPane(m shellModel, layout shellLayout, icon paneKind, title string, lines []widget.FormLine) string {
+func renderBodyFormPane(m shellModel, layout shellLayout, icon chrome.PaneKind, title string, lines []widget.FormLine) string {
 	content := strings.Join(widget.StyleFormLines(tokens(m), lines, bodyFormContentWidth(layout)), "\n")
 	if !layout.body.framed {
 		return fitBlock(content, layout.width, layout.body.height)
 	}
-	return renderPane(m, paneSpec{
-		icon:          m.paneIcon(icon),
-		title:         title,
-		content:       content,
-		width:         layout.width,
-		contentHeight: layout.body.contentHeight,
-		padding:       1,
-		accent:        m.frameAccent(),
-		focused:       true,
+	return renderPane(m, chrome.PaneSpec{
+		Icon:          chrome.PaneIcon(icon),
+		Title:         title,
+		Content:       content,
+		Width:         layout.width,
+		ContentHeight: layout.body.contentHeight,
+		Padding:       1,
+		Accent:        m.frameAccent(),
+		Focused:       true,
 	})
 }
 
 func streamInfoView(m shellModel, layout shellLayout) string {
 	lines := streamInfoLines(m, bodyFormContentWidth(layout), layout.body.contentHeight)
-	return renderBodyFormPane(m, layout, paneStreamInfo, "Stream Info", lines)
+	return renderBodyFormPane(m, layout, chrome.PaneStreamInfo, "Stream Info", lines)
 }
 
 // broadcastUnavailableLines is a broadcast tab without Twitch API access.

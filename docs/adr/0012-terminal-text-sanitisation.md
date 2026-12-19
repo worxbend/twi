@@ -208,3 +208,39 @@ IRC parser. `FuzzNormalizeIsDisplaySafe` (`internal/twitch/eventsub`) does the
 same for an arbitrary subscription type and event payload. The escape tests
 stay: they fill every display field with `adaptertest.Hostile`, which random
 input rarely reaches.
+
+## Amendment 2026-12-19: write-only clipboard copy (OSC 52)
+
+**Security pass signed off for write-only clipboard copy.** The backlog
+deferred clipboard copy until a security pass checked what reaches the
+terminal. This amendment signs off write-only copying of a selected message's
+fields through Bubble Tea's `tea.SetClipboard` (OSC 52, base64-encoded),
+subject to four rules:
+
+- **What is sent:** only user-initiated copies of a selected message's body
+  text (`y`), author login (`Y`), or first `http`/`https` URL found in the
+  body text (`u`), triggered from chat/inspect or the command palette. Deleted
+  messages refuse text and link copies; `RawTags`, diagnostic maps, and emote
+  or badge CDN `AssetRef.URL` values are never copied.
+- **Sanitisation and secret redaction:** every clipboard payload passes
+  through `textsafe.Display` first and `internal/secret.Redactor` second
+  (`widget.CopyPayload` / `widget.RedactDiagnosticText`) before reaching
+  `tea.SetClipboard`. Running `textsafe.Display` first strips C0/C1 controls,
+  DEL, invalid UTF-8 bytes, bidi overrides/isolates, and U+2028/U+2029 so
+  attacker bytes cannot split a credential token to evade redaction, inject
+  terminal escape sequences, or smuggle spoofed text into another
+  application — covering mock, history, and older stored records in addition
+  to live adapters. Bubble Tea then base64-encodes the cleaned UTF-8 bytes
+  inside OSC 52 (`\x1b]52;c;<base64>\x07`).
+- **Write-only (no clipboard reads):** `twi` must never request a clipboard
+  read (`tea.ReadClipboard`, `tea.ReadPrimaryClipboard`, or OSC 52 `?`
+  queries). `TestNoClipboardReadRequestsInProductionCode` holds `cmd/` and
+  `internal/` to this rule.
+- **OSC 52 support caveats:** OSC 52 is best-effort and handled by the
+  terminal emulator, with no external clipboard binary (`xclip`, `wl-copy`,
+  `pbcopy`) invoked. Terminals that disable or ignore OSC 52 silently drop
+  the write, and `tmux` requires `set -g set-clipboard on` (and outer
+  passthrough when nested) to forward it to the system clipboard. `twi`
+  shows a short status notice confirming the copy request was sent rather
+  than claiming OS clipboard delivery. Bulk or file export remains outside
+  this sign-off.

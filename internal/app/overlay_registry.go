@@ -98,7 +98,7 @@ func overlayPanelFor(kind overlayKind) (overlayPanel, bool) {
 			},
 			handlePaste: pasteIntoCommandPalette, view: commandPaletteView}, true
 	case overlayInspect:
-		return overlayPanel{tallHeight: overlayTallHeight, view: inspectView}, true
+		return overlayPanel{tallHeight: overlayTallHeight, keys: widget.KeyContextInspect, view: inspectView}, true
 	case overlayTheme:
 		return overlayPanel{fullScreen: true, reset: resetThemeSettings, handleKey: handleThemeSettingsKey,
 			view: func(m shellModel, _ shellLayout) string { return themeSettingsPageView(m) }}, true

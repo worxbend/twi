@@ -47,7 +47,7 @@ type activeTheme struct {
 }
 
 func newActiveTheme(p theme.Palette) *activeTheme {
-	tok, end := theme.For(p), gradientEndFor(p)
+	tok, end := theme.For(p), chrome.GradientEndFor(p)
 	var rails themeRails
 	copy(rails.seamless[:], theme.SeamlessGradient(p.Accent, end, railGradientSteps))
 	copy(rails.plain[:], theme.Gradient(p.Accent, end, railGradientSteps))
@@ -55,7 +55,7 @@ func newActiveTheme(p theme.Palette) *activeTheme {
 	var focus themeFocus
 	copy(focus.colors[:], theme.SeamlessGradient(p.Accent, end, focusGradientSteps))
 	focus.pillFG = theme.ContrastCorrectedForeground(p.Background, p.Accent, tok.OnAccent)
-	if paneEnd := widget.PaneGradientEnd(p, p.Accent); strings.EqualFold(paneEnd, end) {
+	if paneEnd := chrome.PaneGradientEnd(p, p.Accent); strings.EqualFold(paneEnd, end) {
 		focus.paneRail = focus.colors
 	} else {
 		copy(focus.paneRail[:], theme.SeamlessGradient(p.Accent, paneEnd, focusGradientSteps))

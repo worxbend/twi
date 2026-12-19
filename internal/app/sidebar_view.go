@@ -67,14 +67,14 @@ func sidebarView(m shellModel, layout shellLayout) string {
 		lines = lines[:rows]
 	}
 
-	return renderPane(m, paneSpec{
-		icon:          m.paneIcon(paneChannels),
-		title:         "Channels · " + strconv.Itoa(m.channels.channelCount()),
-		content:       strings.Join(lines, "\n"),
-		width:         layout.sidebarWidth,
-		contentHeight: rows,
-		accent:        m.frameAccent(),
-		focused:       focused,
+	return renderPane(m, chrome.PaneSpec{
+		Icon:          chrome.PaneIcon(chrome.PaneChannels),
+		Title:         "Channels · " + strconv.Itoa(m.channels.channelCount()),
+		Content:       strings.Join(lines, "\n"),
+		Width:         layout.sidebarWidth,
+		ContentHeight: rows,
+		Accent:        m.frameAccent(),
+		Focused:       focused,
 	})
 }
 

@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/worxbend/twi/internal/app/timeline"
+	"github.com/worxbend/twi/internal/app/widget"
 )
 
 // handleRuneShortcut handles the single-character shortcuts of the chat view.
@@ -74,6 +75,12 @@ func handleChatViewRune(m *shellModel, r rune) (tea.Cmd, bool) {
 		// K is vim's "show me more about this", which is exactly what the
 		// inspect panel does. It replaces the old bare i, now an insert key.
 		toggleInspect(m)
+	case 'y':
+		return copySelectedMessage(m, widget.CopyTargetText), true
+	case 'Y':
+		return copySelectedMessage(m, widget.CopyTargetAuthor), true
+	case 'u':
+		return copySelectedMessage(m, widget.CopyTargetLink), true
 	default:
 		return nil, false
 	}

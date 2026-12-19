@@ -61,6 +61,9 @@ docker compose run --rm mock
 | `0` | Reset active-channel message filters. |
 | `r` | Reply to the selected message. |
 | `K` | Open or close the selected-message inspect panel. |
+| `y` | Copy the selected message's text to the clipboard (OSC 52, write-only, sanitised and secret-redacted). |
+| `Y` | Copy the selected message's author login to the clipboard (OSC 52, write-only). |
+| `u` | Copy the selected message's first `http`/`https` link to the clipboard (OSC 52, write-only). |
 | `ctrl+g` | Cycle the message layout: `grouped`, `inline`, `compact`. Saved to config. |
 | `ctrl+b` | Cycle badge style: `glyph`, `text`, `off`. Saved to config. |
 | `ctrl+y` | Toggle the highlight chip behind emotes (emoji never get one). Saved to config. |
@@ -75,6 +78,12 @@ Mouse support is enabled by default: click tabs, sidebar channels (or their
 `✕` to close), palette and picker rows, the composer, and messages; scroll chat
 with the wheel. Disable it with `enable_mouse = false` or
 `TWI_ENABLE_MOUSE=false`. Keyboard workflows remain the primary path.
+
+Clipboard copy (`y`, `Y`, `u`, also in the command palette and inspect view)
+uses write-only OSC 52 and never reads the clipboard; copied values are
+sanitised and secret-redacted first
+([ADR 0012](adr/0012-terminal-text-sanitisation.md)). Some terminals ignore
+OSC 52, and `tmux` requires `set -g set-clipboard on` to forward copies.
 
 ## 4. Configure Live Twitch Chat
 

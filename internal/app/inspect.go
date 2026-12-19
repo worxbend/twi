@@ -3,13 +3,15 @@ package app
 import (
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
+	"github.com/worxbend/twi/internal/app/chrome"
 	"github.com/worxbend/twi/internal/app/widget"
 	"github.com/worxbend/twi/internal/twitch"
 )
 
 func inspectView(m shellModel, layout shellLayout) string {
 	return renderOverlayPane(m, layout, overlayPaneSpec{
-		icon:   m.paneIcon(paneInspect),
+		icon:   chrome.PaneIcon(chrome.PaneInspect),
 		title:  "Inspect",
 		accent: m.frameAccent(),
 		pane:   layout.overlay,
@@ -35,4 +37,22 @@ func selectedInspectMessage(m shellModel) (twitch.ChatMessage, bool) {
 		return twitch.ChatMessage{}, false
 	}
 	return activeChannelState(m).timeline.find(selectedID)
+}
+
+// copySelectedMessage copies target from the selected message through Bubble
+// Tea's write-only OSC 52 SetClipboard command, after ADR 0012 sanitisation
+// and secret redaction. It never requests a clipboard read.
+func copySelectedMessage(m *shellModel, target widget.CopyTarget) tea.Cmd {
+	message, ok := selectedInspectMessage(*m)
+	if !ok {
+		m.settings.notice = widget.StatusNotice{Kind: widget.NoticeInfo, Text: "copy: no message selected", At: m.now()}
+		return nil
+	}
+	payload, notice, ok := widget.CopyPayload(message, target)
+	if !ok {
+		m.settings.notice = widget.StatusNotice{Kind: widget.NoticeInfo, Text: notice, At: m.now()}
+		return nil
+	}
+	m.settings.notice = widget.StatusNotice{Kind: widget.NoticeSuccess, Text: notice, At: m.now()}
+	return tea.SetClipboard(payload)
 }
