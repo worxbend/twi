@@ -141,7 +141,7 @@ bytes / 1.15 GiB, 5 channels, 1,000 authors, 30-day received-time span,
 | `newest` | Common (`"hello"`, ~300k hits) | none | 0.54 ms | 0.50–0.59 ms |
 | `newest` | Prefix (`"speedrun"*`, ~18.8k hits) | none | 1.64 ms | 1.49–2.08 ms |
 | `newest` | Rare (`"golden ticket"`, 600 hits) | none | 0.53 ms | 0.53–0.56 ms |
-| `newest` | Common (`"hello"`) | `--channel alpha --since 7d` | 0.52 ms | 0.51–0.54 ms |
+| `newest` | Common (`"hello"`) | `--channel alpha --since 168h` | 0.52 ms | 0.51–0.54 ms |
 | `newest` | Common (`"hello"`) | `--channel alpha` + 24h window 15d ago | 171.5 ms | 171.1–174.5 ms |
 | `newest` | Common (`"hello"`) | `--author viewer0` (all channels) | 62.0 ms | 61.9–62.1 ms |
 | `newest` | Rare (`"golden ticket"`) | `--channel alpha --author viewer0` | 0.81 ms | 0.72–0.98 ms |
@@ -150,7 +150,7 @@ bytes / 1.15 GiB, 5 channels, 1,000 authors, 30-day received-time span,
 | `relevance` | Prefix (`"speedrun"*`, ~18.8k hits) | none | 68.6 ms | 68.4–69.2 ms |
 | `relevance` | Medium (`"good game"`, ~45.4k hits) | none | 236.8 ms | 236.3–237.5 ms |
 | `relevance` | Common (`"hello"`, ~300k hits) | none | 878.2 ms | 876.0–881.9 ms |
-| `relevance` | Common (`"hello"`) | `--channel alpha --since 7d` | 490.6 ms | 487.5–493.2 ms |
+| `relevance` | Common (`"hello"`) | `--channel alpha --since 168h` | 490.6 ms | 487.5–493.2 ms |
 | `relevance` | Common (`"hello"`) | `--channel alpha --author viewer0` | 376.0 ms | 374.0–378.0 ms |
 | `relevance` | Prefix (`"speedrun"*`) | `--channel alpha --author viewer0` + 18d window | 36.5 ms | 36.4–37.3 ms |
 
