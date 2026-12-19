@@ -135,6 +135,9 @@ func (s *session) emit(ctx context.Context, records []history.StoredRecord) (don
 		}
 		current, visible, err := s.r.Refresh(ctx, r, s.q.AllEvents)
 		if err != nil {
+			if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+				return true, s.checkpointHandled(ctx, handled)
+			}
 			return true, failCursorOrRead(err)
 		}
 		if visible {

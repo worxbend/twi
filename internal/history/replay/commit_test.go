@@ -77,6 +77,40 @@ func TestCancellationInsidePageCheckpointsHandledRecords(t *testing.T) {
 	}
 }
 
+// cancelAtRefresh cancels ctx when Refresh is called for cancelAt and
+// returns ctx.Err(), reproducing cancellation between the top-of-loop
+// ctx.Err() check and Refresh.
+type cancelAtRefresh struct {
+	history.Reader
+	cancelAt int64
+	cancel   context.CancelFunc
+}
+
+func (r *cancelAtRefresh) Refresh(ctx context.Context, rec history.StoredRecord, all bool) (history.StoredRecord, bool, error) {
+	if rec.Seq == r.cancelAt {
+		r.cancel()
+		return history.StoredRecord{}, false, ctx.Err()
+	}
+	return r.Reader.Refresh(ctx, rec, all)
+}
+
+// TestRefreshCancellationInsidePageCheckpointsHandledRecords: when ctx is
+// cancelled in the window between the loop's check and Reader.Refresh,
+// emit checkpoints the records already handled and stops cleanly instead
+// of returning CauseRead.
+func TestRefreshCancellationInsidePageCheckpointsHandledRecords(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := &cancelAtRefresh{Reader: memoryWith(t, 10), cancelAt: 6, cancel: cancel}
+	out := &sink{}
+	if err := New(r, &coverage{}).Run(ctx, request(), out); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(out.delivered, []int64{1, 2, 3, 4, 5}) || !slices.Equal(out.checkpoints, []int64{5}) {
+		t.Fatalf("delivered %v checkpoints %v, want 1 to 5 and [5]", out.delivered, out.checkpoints)
+	}
+}
+
 // TestCheckpointStopEndsReplay: a sink that stops at a checkpoint, as a
 // closed pipe does when it writes held records out, ends the replay
 // without error and without another page.

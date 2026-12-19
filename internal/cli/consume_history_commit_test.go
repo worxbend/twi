@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,8 +15,10 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/cli/dataflags"
 	"github.com/worxbend/twi/internal/history"
+	"github.com/worxbend/twi/internal/history/sqlite"
 )
 
 // historyPageSize is the record count of a replay page, which a
@@ -232,26 +236,108 @@ func TestHistoryCursorFileOutputFailure(t *testing.T) {
 	}
 }
 
+type errSink struct {
+	err error
+}
+
+func (s errSink) Write([]byte) (int, error) {
+	return 0, s.err
+}
+
+// TestHistoryCursorFileFlushFailureThroughStreamsLeavesCursorUnadvanced: a
+// buffered stdout implementing Flush() wrapped by dataflags.Streams must not
+// advance the cursor file when Flush() fails after accepting 0 bytes.
+func TestHistoryCursorFileFlushFailureThroughStreamsLeavesCursorUnadvanced(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		errno    syscall.Errno
+		wantCode exitCode
+	}{
+		{name: "EPIPE", errno: syscall.EPIPE, wantCode: exitOK},
+		{name: "EIO", errno: syscall.EIO, wantCode: exitLocalIO},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path, _, at := historyFixture(t, 10)
+			o := historyOptions(path)
+			o.cursorFile = filepath.Join(t.TempDir(), "cursor")
+			sink := errSink{err: &os.PathError{Op: "write", Path: "/dev/stdout", Err: tc.errno}}
+			// Use a buffer larger than the 10-record page so bufio.Writer.Write
+			// accepts all bytes and the failure occurs in Flush().
+			bw := bufio.NewWriterSize(sink, 64*1024)
+			stdout, _ := dataflags.Streams(context.Background(), bw, io.Discard)
+			var diagnostics bytes.Buffer
+			if code := sqliteHistory.consumeHistory(context.Background(), o, at, stdout, &diagnostics); code != tc.wantCode {
+				t.Fatalf("exit %d (%s), want %d", code, diagnostics.String(), tc.wantCode)
+			}
+			if got := cursorPosition(t, o.cursorFile); got != 0 {
+				t.Fatalf("cursor advanced to %d after failed flush, want 0", got)
+			}
+		})
+	}
+}
+
+// followWatch observes cursor and output before each write and appends one
+// new record on each of the first appendLimit writes so multiple follow
+// polls run and checkpoint via end-of-poll without terminating on --count.
+type followWatch struct {
+	cursorWatch
+	store       *sqlite.Store
+	appendLimit int
+	appended    int
+	err         error
+}
+
+func (w *followWatch) Write(p []byte) (int, error) {
+	n, err := w.cursorWatch.Write(p)
+	if w.appended < w.appendLimit && w.err == nil {
+		w.appended++
+		now := time.Now().UTC()
+		_, _, w.err = w.store.Append(context.Background(), automation.Record{
+			Type:       "message",
+			ID:         fmt.Sprintf("follow-%d", w.appended),
+			Channel:    automation.Channel{ID: "1", Login: "alpha"},
+			Text:       "during follow",
+			EventAt:    now,
+			ReceivedAt: now,
+		})
+	}
+	return n, err
+}
+
 // TestHistoryCursorFileFollowCheckpointsEachPoll: a follow writes out and
-// checkpoints what each poll read; at the Count the cursor names the last
-// record written.
+// checkpoints what each poll read at end-of-poll (without --count), advancing
+// the cursor after each poll before the next poll writes.
 func TestHistoryCursorFileFollowCheckpointsEachPoll(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		path, s, at := historyFixture(t, 2)
 		o := historyOptions(path)
 		o.follow = true
-		o.count = 3
+		o.idle = 300 * time.Millisecond
 		o.cursorFile = filepath.Join(t.TempDir(), "cursor")
-		out := &appendDuringReplay{store: s}
+		out := &followWatch{
+			t:           t,
+			cursor:      o.cursorFile,
+			store:       s,
+			appendLimit: 2,
+		}
 		var diagnostics bytes.Buffer
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		if code := sqliteHistory.consumeHistory(ctx, o, at, out, &diagnostics); code != exitOK || out.err != nil {
 			t.Fatal(code, out.err, diagnostics.String())
 		}
-		if got := cursorPosition(t, o.cursorFile); got != 3 || lineCount(out.Bytes()) != 3 {
-			t.Fatalf("cursor %d after %d records, want 3 after 3", got, lineCount(out.Bytes()))
+		// Write 1: snapshot (records 1-2), cursor 0 -> 2.
+		// Write 2: poll 1 (record 3), cursor 2 -> 3 at end-of-poll.
+		// Write 3: poll 2 (record 4), cursor 3 -> 4 at end-of-poll, then idle exit.
+		want := []int64{0, 2, 3}
+		if !slices.Equal(out.positions, want) || !slices.Equal(out.lines, want) {
+			t.Fatalf("before each write cursor was %v with %v lines written, want both %v", out.positions, out.lines, want)
+		}
+		if got := cursorPosition(t, o.cursorFile); got != 4 || lineCount(out.Bytes()) != 4 {
+			t.Fatalf("cursor %d after %d records, want 4 after 4", got, lineCount(out.Bytes()))
 		}
 	})
 }

@@ -163,9 +163,11 @@ report their build revision and `development` unless an explicit version is supp
 - **History replay:** `twi consume --cursor-file FILE` writes its output one
   page (up to 256 records) or one follow poll at a time and replaces the
   cursor file once after each such write. Before, it replaced the cursor
-  file, with two fsyncs and a rename, after every record. A 20,000-record
-  replay makes 160 fsyncs instead of 40,160 and took 382 ms instead of
-  1,345 ms on tmpfs ([history performance](docs/history-performance.md#cursor-file-replay)).
+  file, with two fsyncs and a rename, after every record. On disk-backed
+  ext4, the 2,000-record cursor-file replay benchmark dropped from
+  4,068.0 ms (492 records/s) to 53.7 ms (37.3k records/s, 75.8x faster),
+  and a 20,000-record replay makes 160 fsyncs instead of 40,160
+  ([history performance](docs/history-performance.md#cursor-file-replay)).
   The cursor file still never names a record that was not written in full,
   and a stop at `--count`, a closed pipe or cancellation still leaves it at
   the last record written. A crash between a write and its cursor file may

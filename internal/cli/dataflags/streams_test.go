@@ -1,6 +1,7 @@
 package dataflags
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -51,6 +52,20 @@ func TestContextWriterReportsShortWrite(t *testing.T) {
 	n, err := (ContextWriter{context.Background(), halfWriter{}}).Write([]byte("record"))
 	if n != 3 || !errors.Is(err, io.ErrShortWrite) {
 		t.Fatal(n, err)
+	}
+}
+
+type failingWriter struct{ err error }
+
+func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
+
+func TestContextWriterZeroesCountOnFlushError(t *testing.T) {
+	t.Parallel()
+	want := errors.New("flush failed")
+	bw := bufio.NewWriter(failingWriter{err: want})
+	n, err := (ContextWriter{context.Background(), bw}).Write([]byte("record"))
+	if n != 0 || !errors.Is(err, want) {
+		t.Fatalf("Write = (%d, %v), want (0, %v)", n, err, want)
 	}
 }
 

@@ -30,7 +30,9 @@ func (w ContextWriter) Write(p []byte) (int, error) {
 		n, err := output.CheckedWriter{Writer: w.Writer}.Write(owned)
 		if err == nil {
 			if flush, ok := w.Writer.(interface{ Flush() error }); ok {
-				err = flush.Flush()
+				if err = flush.Flush(); err != nil {
+					n = 0
+				}
 			}
 		}
 		result <- writeResult{n, err}

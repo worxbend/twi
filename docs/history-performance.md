@@ -459,7 +459,7 @@ cursor. A crash between a write and its cursor file repeats at most that
 page.
 
 ```sh
-go test -run '^$' -bench BenchmarkHistoryCursorFileReplay -benchmem -count=10 ./internal/cli
+TMPDIR=/path/on/disk go test -run '^$' -bench BenchmarkHistoryCursorFileReplay -benchmem -count=10 ./internal/cli
 ```
 
 `BenchmarkHistoryCursorFileReplay` replays a 2,000-message store, eight
@@ -467,19 +467,28 @@ pages, with a new cursor file each op, through the context-bound stdout
 `twi consume` uses. The before binary was built from commit `c79d5574` with
 the same benchmark file added. Before and after binaries were interleaved,
 ten samples each, compared with `benchstat` (2026-12-19, same CPU, Go
-1.27.5, all 16 threads, load average 3-5 from other work):
+1.27.5, all 16 threads; ext4 run at load average 3-4, tmpfs run at load
+average 3-5):
 
-| Measurement | Before (cursor file per record) | After (cursor file per page) |
+| Measurement (2,000 records) | Before (cursor file per record) | After (cursor file per page) |
 | --- | ---: | ---: |
-| `BenchmarkHistoryCursorFileReplay`, 2,000 records | 127.8 ms, 15.65k records/s, 146.3k allocs, 16.3 MiB | 37.3 ms (-70.8%, p=0.000), 53.67k records/s, 94.2k allocs (-35.7%), 11.9 MiB |
+| `BenchmarkHistoryCursorFileReplay` on disk-backed ext4 (`TMPDIR` on `/dev/sda1`) | 4,068.0 ms, 491.8 records/s, 146.8k allocs, 18.3 MiB | 53.7 ms (-98.7%, 75.8x, p=0.000), 37.28k records/s, 94.2k allocs (-35.8%), 11.9 MiB |
+| `BenchmarkHistoryCursorFileReplay` on tmpfs (no device fsync wait) | 127.8 ms, 15.65k records/s, 146.3k allocs, 16.3 MiB | 37.3 ms (-70.8%, 3.4x, p=0.000), 53.67k records/s, 94.2k allocs (-35.7%), 11.9 MiB |
 
-The two `twi` binaries were also compared end to end over a 20,000-message
-store: `twi consume -t alpha --offset beginning --allow-partial` piped into
-`cat`, alternating binaries, six runs each, median wall time. The seeded
-capture's heartbeat had gone stale by then, so `--allow-partial` let the
-replay run past the coverage warning.
+On disk-backed ext4, where `fsync` reaches the storage device, grouping
+checkpoints by page cuts median replay time by 98.7% (75.8x faster, from
+491.8 to 37,276.5 records/s) because the old path waited for two device
+flushes per record while the new one waits for two per 256-record page. The
+tmpfs row isolates the CPU and system-call cost of the cursor files without
+device flush latency.
 
-| Run | Before | After |
+The two `twi` binaries were also compared end to end on tmpfs over a
+20,000-message store: `twi consume -t alpha --offset beginning
+--allow-partial` piped into `cat`, alternating binaries, six runs each,
+median wall time. The seeded capture's heartbeat had gone stale by then, so
+`--allow-partial` let the replay run past the coverage warning.
+
+| Run (tmpfs, 20,000 records) | Before | After |
 | --- | ---: | ---: |
 | With `--cursor-file` | 1,345 ms, 14.9k records/s | 382 ms, 52.4k records/s (3.5x) |
 | Without `--cursor-file` (unchanged path) | 493 ms | 494 ms |
@@ -487,15 +496,8 @@ replay run past the coverage warning.
 Counted with `strace -f -c`, the same 20,000-record replay made 40,160
 fsyncs, 20,080 renames and 40,085 writes before, and 160 fsyncs, 80 renames
 and 163 writes after: one cursor file per page and one at the snapshot end.
-A cursor-file replay is now faster than one without a cursor file, which
-still writes each record to stdout on its own.
-
-These figures were taken on tmpfs, where fsync does not wait for a device,
-so they count only the CPU and system-call cost of the cursor files. On a
-filesystem whose fsync reaches a disk, the old path waited for two flushes
-per record and the new one waits for two per page; that case was not
-measured here. Point `TMPDIR` at a directory on such a filesystem to measure
-it with the benchmark above.
+Even on tmpfs a cursor-file replay is now faster than one without a cursor
+file, which still writes each record to stdout on its own.
 
 # Schema 8 moderation columns
 
