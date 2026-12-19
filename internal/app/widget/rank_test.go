@@ -85,6 +85,12 @@ func TestMatchFieldsHandlesPrimarySecondaryAndMultiToken(t *testing.T) {
 	if got := MatchFields("copy link", []string{"Copy message link"}, []string{"clipboard"}); got != MatchWordStart {
 		t.Fatalf("multi-token word start = %v, want MatchWordStart", got)
 	}
+	if got := MatchFields("copy\u3000link", []string{"Copy message link"}, []string{"clipboard"}); got != MatchWordStart {
+		t.Fatalf("multi-token with ideographic space = %v, want MatchWordStart", got)
+	}
+	if got := MatchFields("copy\tlink", []string{"Copy message link"}, []string{"clipboard"}); got != MatchWordStart {
+		t.Fatalf("multi-token with tab = %v, want MatchWordStart", got)
+	}
 	if got := MatchFields("copy missing", []string{"Copy message link"}, []string{"clipboard"}); got != MatchNone {
 		t.Fatalf("multi-token with missing word = %v, want MatchNone", got)
 	}

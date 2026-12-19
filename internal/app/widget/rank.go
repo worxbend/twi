@@ -85,7 +85,7 @@ func MatchFields(raw string, primary, secondary []string) MatchTier {
 	if tier := q.MatchAny(primary...); tier > MatchNone {
 		return tier
 	}
-	if strings.IndexByte(q.lower, ' ') < 0 {
+	if !strings.ContainsFunc(q.lower, unicode.IsSpace) {
 		if q.MatchAny(secondary...) > MatchNone {
 			return MatchSubstring
 		}

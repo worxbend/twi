@@ -272,3 +272,34 @@ func TestFooterIgnoresInspectOutsideChatFocus(t *testing.T) {
 		})
 	}
 }
+
+func TestFooterIgnoresChatFocusOnFullBodyTab(t *testing.T) {
+	tests := []struct {
+		name      string
+		focusChat func(h *shellHarness)
+		forbid    string
+	}{
+		{name: "from focused composer", focusChat: focusComposerByKey, forbid: "home/ctrl+a start"},
+		{name: "from focused sidebar", focusChat: focusSidebarByKey, forbid: "x/d/delete close"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := keymapHarness(t)
+			h.resize(140, 26)
+			tt.focusChat(h)
+			h.press(tea.KeyPressMsg{Code: '3', Mod: tea.ModAlt})
+			if !harnessShowsActiveTab(h, " 3 Misc ") {
+				t.Fatalf("expected Misc tab active after alt+3:\n%s", h.view())
+			}
+
+			rows := strings.Split(h.view(), "\n")
+			footer := rows[len(rows)-1]
+			if !strings.Contains(footer, "ctrl+p") {
+				t.Fatalf("footer = %q, want global shortcuts", footer)
+			}
+			if strings.Contains(footer, tt.forbid) {
+				t.Fatalf("footer = %q, must not advertise chat-tab focus key %q on full-body tab", footer, tt.forbid)
+			}
+		})
+	}
+}
