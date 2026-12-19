@@ -39,15 +39,14 @@ parts:
   twi:
     plugin: go
     source: .
-    # core24's golang-go apt package predates go.mod's `toolchain go1.27.2`;
-    # with GOTOOLCHAIN=auto that mismatch makes `go version` print a
-    # "downloading go1.27.2" message instead of a parseable version string,
-    # which fails snapcraft's go-plugin environment check. Source Go from the
-    # snap instead. As of 2026-10-11, 1.27/stable still carries Go 1.27.1;
-    # candidate carries the official stable Go 1.27.2 release. Return to the
-    # stable track once it includes the pinned toolchain.
+    # core24's golang-go apt package predates go.mod's `toolchain` line; with
+    # GOTOOLCHAIN=auto that mismatch makes `go version` print a "downloading"
+    # message instead of a parseable version string, which fails snapcraft's
+    # go-plugin environment check. Source Go from the go snap instead. Its
+    # 1.27/stable channel must carry exactly the toolchain pinned in go.mod:
+    # override-build fails when they differ.
     build-snaps:
-      - go/1.27/candidate
+      - go/1.27/stable
     build-environment:
       - CGO_ENABLED: "0"
       - GOTOOLCHAIN: auto
