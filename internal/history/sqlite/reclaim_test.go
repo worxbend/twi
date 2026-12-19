@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/worxbend/twi/internal/automation"
 	"github.com/worxbend/twi/internal/history"
 )
 
@@ -320,6 +321,40 @@ func openPinnedSnapshot(t *testing.T, s *Store, wantEvents int64) *sql.Tx {
 	return snapshot
 }
 
+// seedLargePastReserve grows the store past maxBytes+MaintenanceReserveBytes
+// using 4 KiB message payloads so >8 MiB (>2048 pages, multiple 1024-page
+// vacuum chunks) needs ~2,300 rows rather than tens of thousands of tiny rows
+// whose FTS5/index deletion can exceed wall-clock bounds under heavy parallel
+// test load without hitting SQLite's busy_timeout.
+func seedLargePastReserve(t *testing.T, s *Store, maxBytes int64, at time.Time) int {
+	t.Helper()
+	body := strings.Repeat("a", 4096)
+	const step = 200
+	for seeded := step; ; seeded += step {
+		for start := seeded - step; start < seeded; start += perfBatch {
+			batch := make([]automation.Record, 0, perfBatch)
+			for i := start; i < min(start+perfBatch, seeded); i++ {
+				r := perfMessage(i, at)
+				r.Text = body
+				batch = append(batch, r)
+			}
+			if _, err := s.AppendBatch(context.Background(), batch); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.db.ExecContext(context.Background(), "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {
+			t.Fatal(err)
+		}
+		bytes, err := storeBytes(s.path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes-maxBytes > history.MaintenanceReserveBytes {
+			return seeded
+		}
+	}
+}
+
 // TestPruneUnderPinnedReaderDefaultBusyTimeout verifies that with the default
 // 3 s SQLite busy_timeout, neither an idle prune nor a multi-chunk (>8 MiB)
 // prune under a pinned reader multiplies the 3 s busy-timeout across chunks.
@@ -330,11 +365,18 @@ func TestPruneUnderPinnedReaderDefaultBusyTimeout(t *testing.T) {
 	if raceEnabled {
 		t.Skip("seeds past 8 MiB, which race instrumentation makes slow")
 	}
-	t.Parallel()
 	s := openPerfStore(t)
 	ctx := context.Background()
+	var busyTimeout int
+	if err := s.db.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&busyTimeout); err != nil || busyTimeout != 3000 {
+		t.Fatalf("busy_timeout = %d, %v; want default 3000", busyTimeout, err)
+	}
 	at := time.Now().UTC().Add(-time.Hour)
-	seeded := seedPastReserve(t, s, 5<<20, at) // > 9 MiB (>2048 pages => multiple 1024-page vacuum chunks)
+	seeded := seedLargePastReserve(t, s, 5<<20, at) // > 9 MiB (>2048 pages => multiple 1024-page vacuum chunks)
+	var pages int64
+	if err := s.db.QueryRowContext(ctx, "PRAGMA page_count").Scan(&pages); err != nil || pages <= 2048 {
+		t.Fatalf("page_count = %d, %v; want >2048 for multi-chunk vacuum", pages, err)
+	}
 	snapshot := openPinnedSnapshot(t, s, int64(seeded))
 
 	// Write one more event so the WAL is non-empty while the reader pins the
