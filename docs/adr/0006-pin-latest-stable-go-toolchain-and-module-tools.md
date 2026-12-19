@@ -152,6 +152,8 @@ To keep automated pull requests aligned with the repository invariants:
 - GitHub Actions stay pinned to full 40-character commit SHAs with `# vX.Y.Z`
   release comments across all workflows (`scripts/verify-action-pins.py`).
 
+### Manual verification checklist
+
 - Run `go version` before implementation work that depends on the toolchain.
 - Run `go mod tidy` after dependency or tool changes.
 - Run `scripts/check.sh all`. Its stages are the CI jobs: `lint` (formatting,

@@ -18,8 +18,8 @@ var producerInputKeys = []string{"channel", "text", "reply_to_message_id", "clie
 // lenientKeys reports where raw, a JSONL record that already decoded, relies
 // on encoding/json leniency that producer-input-v1 does not allow: a key that
 // matches its field only when case is ignored (strings.EqualFold, the rule
-// encoding/json follows), and a field given more than once, of which the last
-// value is decoded. Each finding is one clause of the warning.
+// encoding/json follows), and a field given more than once. Each finding is
+// one clause of the warning.
 func lenientKeys(raw []byte) ([]string, error) {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	if token, err := decoder.Token(); err != nil || token != json.Delim('{') {
@@ -50,7 +50,7 @@ func lenientKeys(raw []byte) ([]string, error) {
 		keys[key], fields[field] = true, true
 	}
 	for _, field := range repeated {
-		findings = append(findings, fmt.Sprintf("field %q is given more than once and its last value is used", field))
+		findings = append(findings, fmt.Sprintf("field %q is given more than once", field))
 	}
 	return findings, nil
 }

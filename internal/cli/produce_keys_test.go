@@ -30,11 +30,13 @@ var lenientKeyCases = []struct {
 	{name: "unicode case fold", record: "{\"text\":\"hi\",\"reply_to_me\u017f\u017fage_id\":\"parent\"}", text: "hi", reply: "parent",
 		warning: `input record 1: key "reply_to_me\u017f\u017fage_id" matches "reply_to_message_id" only when case is ignored`},
 	{name: "duplicate", record: `{"text":"a","text":"b","text":"c"}`, text: "c",
-		warning: `input record 1: field "text" is given more than once and its last value is used`},
+		warning: `input record 1: field "text" is given more than once`},
+	{name: "duplicate trailing null", record: `{"text":"a","text":null}`, text: "a",
+		warning: `input record 1: field "text" is given more than once`},
 	{name: "duplicate in another case", record: `{"text":"a","TEXT":"b"}`, text: "b",
-		warning: `input record 1: key "TEXT" matches "text" only when case is ignored; field "text" is given more than once and its last value is used`},
+		warning: `input record 1: key "TEXT" matches "text" only when case is ignored; field "text" is given more than once`},
 	{name: "repeated folded key", record: `{"TEXT":"a","Channel":"alpha","TEXT":"b"}`, text: "b",
-		warning: `input record 1: key "TEXT" matches "text" only when case is ignored; key "Channel" matches "channel" only when case is ignored; field "text" is given more than once and its last value is used`},
+		warning: `input record 1: key "TEXT" matches "text" only when case is ignored; key "Channel" matches "channel" only when case is ignored; field "text" is given more than once`},
 }
 
 // recordingProduceRunner is a runner with saved-looking credentials whose
@@ -61,8 +63,8 @@ func recordingProduceRunner(t *testing.T, sent *[]producer.Request) *runner {
 // A JSONL key in another case than its field's name, or a field given more
 // than once, gets one deprecated_input warning per record, as text or as a
 // schema-valid JSONL diagnostic, and still sends what encoding/json decoded:
-// the folded key's value, the last duplicate. Canonical records, escaped key
-// names included, get no warning.
+// the folded key's value, or the last non-null duplicate. Canonical records,
+// escaped key names included, get no warning.
 func TestProduceWarnsOnLenientJSONLKeys(t *testing.T) {
 	t.Parallel()
 	for _, tt := range lenientKeyCases {
@@ -123,7 +125,7 @@ func TestProduceLenientKeysKeepExitStatuses(t *testing.T) {
 	}{
 		{name: "invalid stays invalid", stdin: `{"TEXT":""}` + "\n", status: []string{"invalid"}, code: exitUsage},
 		{name: "rejected last duplicate", stdin: `{"text":"ok","text":"drop"}` + "\n", sent: []string{"drop"}, status: []string{"rejected"}, code: exitRejected,
-			stderr: `deprecated_input: input record 1: field "text" is given more than once and its last value is used` + deprecatedSuffix + "\n"},
+			stderr: `deprecated_input: input record 1: field "text" is given more than once` + deprecatedSuffix + "\n"},
 		{name: "mixed batch", args: []string{"--on-error", "continue"}, stdin: `{"text":"drop"}` + "\n" + `{"TEXT":"ok"}` + "\n", sent: []string{"drop", "ok"}, status: []string{"rejected", "sent"}, code: exitPartialBatch, stderr: caseWarning("2")},
 		{name: "dry run", args: []string{"--dry-run"}, stdin: `{"TEXT":"ok"}` + "\n", status: []string{"validated"}, code: exitOK, stderr: caseWarning("1")},
 		{name: "quiet keeps the warning", args: []string{"-q"}, stdin: `{"TEXT":"ok"}` + "\n", sent: []string{"ok"}, status: []string{"sent"}, code: exitOK, stderr: caseWarning("1")},
