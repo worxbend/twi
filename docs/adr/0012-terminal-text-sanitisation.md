@@ -255,17 +255,23 @@ hyperlinks are enabled (default on; disabled via `hyperlinks = false` or
 
 - **Strict scheme allow-list:** URL detection uses
   `mvdan.cc/xurls/v2`'s `StrictMatchingScheme` anchored to `http://` and
-  `https://`, followed by `net/url.Parse` requiring an `http`/`https` scheme
-  and a non-empty host. Other schemes (`javascript:`, `file:`, `ftp:`,
-  `data:`, `mailto:`) and bare hostnames never emit OSC 8, and deleted
-  messages never emit OSC 8.
-- **Sanitised and redacted escape payload:** every OSC 8 URI target passes
-  through `internal/secret.Redactor.RedactDisplay` (which applies
-  `textsafe.Display` first to strip C0/C1 controls including ESC/BEL/ST, DEL,
-  invalid UTF-8 bytes, bidi controls, and U+2028/U+2029, then redacts
-  embedded userinfo and credential-shaped query parameters) and rejects
-  whitespace or invalid UTF-8. Sanitisation runs both when building link
-  fragments and as defence in depth at emit time in `writeFragment` and
+  `https://`, rejecting matches embedded in outer or RFC 3986 compound
+  schemes (`javascript:`, `file:`, `git+https:`, `custom-https:`,
+  `foo.http:`), followed by `net/url.Parse` requiring an `http`/`https`
+  scheme and a non-empty hostname (`parsed.Hostname() != ""`). Other schemes
+  (`javascript:`, `file:`, `ftp:`, `data:`, `mailto:`), bare hostnames,
+  hostless port-only URLs (`http://:80/foo`), and deleted messages never
+  emit OSC 8.
+- **Sanitised escape payload:** every OSC 8 URI target passes through
+  `textsafe.Display` to strip C0/C1 controls (including ESC/BEL/ST), DEL,
+  invalid UTF-8 bytes, bidi controls, and U+2028/U+2029, and rejects
+  whitespace or invalid UTF-8. URLs carrying explicit credentials (userinfo
+  such as `user:pass@host` or explicit token parameters such as
+  `access_token`, `oauth_token`, `refresh_token`, `client_secret`) are left
+  unlinked rather than rewritten into `<redacted>` targets, so ordinary URLs
+  with `?state=` or `?code=` query parameters and `#fragment` anchors keep
+  their exact targets. Sanitisation runs both when building link fragments
+  and as defence in depth at emit time in `writeFragment` and
   `renderFragment`. Shown text is left unchanged.
 - **Per-line termination:** wrapping splits a long URL across rows by giving
   each row its own link fragment carrying the full target URL. Each row opens

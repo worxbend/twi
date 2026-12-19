@@ -157,30 +157,84 @@ func TestHyperlinksMatchStrictHTTPAndHTTPS(t *testing.T) {
 	opts := DefaultOptions(120)
 	for _, tc := range hyperlinkMatchCases() {
 		t.Run(tc.name, func(t *testing.T) {
-			rows := Rows(tc.msg, opts)
-			if len(rows) != 1 {
-				t.Fatalf("got %d rows, want 1", len(rows))
-			}
-			styled := rows[0].TerminalString()
-			spans, err := parseOSC8Spans(styled)
-			if err != nil {
-				t.Fatalf("parseOSC8Spans: %v", err)
-			}
-			if len(spans) != len(tc.want) {
-				t.Fatalf("spans = %+v, want %+v\nstyled: %q", spans, tc.want, styled)
-			}
-			for i := range tc.want {
-				if spans[i] != tc.want[i] {
-					t.Errorf("span[%d] = %+v, want %+v", i, spans[i], tc.want[i])
-				}
-			}
-			if got, want := ansi.Strip(styled), rows[0].Plain(); got != want {
-				t.Errorf("ansi.Strip(styled) = %q, Plain = %q", got, want)
-			}
-			if got, want := ansi.StringWidth(styled), rows[0].Width(); got != want {
-				t.Errorf("ansi.StringWidth(styled) = %d, Row.Width = %d", got, want)
-			}
+			assertSingleRowHyperlinks(t, tc.msg, opts, tc.want)
 		})
+	}
+}
+
+func TestHyperlinksPreserveStateCodeAndPorts(t *testing.T) {
+	cases := []struct {
+		name string
+		text string
+		want []osc8Span
+	}{
+		{
+			name: "state query param and fragment",
+			text: "see https://github.com/golang/go/issues?state=open#section",
+			want: []osc8Span{{
+				url:     "https://github.com/golang/go/issues?state=open#section",
+				visible: "https://github.com/golang/go/issues?state=open#section",
+			}},
+		},
+		{
+			name: "code query param",
+			text: "use https://example.com/redeem?code=SPRING2026 today",
+			want: []osc8Span{{
+				url:     "https://example.com/redeem?code=SPRING2026",
+				visible: "https://example.com/redeem?code=SPRING2026",
+			}},
+		},
+		{
+			name: "named ipv4 and ipv6 hosts with ports",
+			text: "https://example.com:8443/p http://127.0.0.1:8080/s http://[::1]:8080/v6",
+			want: []osc8Span{
+				{url: "https://example.com:8443/p", visible: "https://example.com:8443/p"},
+				{url: "http://127.0.0.1:8080/s", visible: "http://127.0.0.1:8080/s"},
+				{url: "http://[::1]:8080/v6", visible: "http://[::1]:8080/v6"},
+			},
+		},
+		{
+			name: "non-scheme leading dash or numbered prefix",
+			text: "-https://example.com/dash 1.https://example.com/num",
+			want: []osc8Span{
+				{url: "https://example.com/dash", visible: "https://example.com/dash"},
+				{url: "https://example.com/num", visible: "https://example.com/num"},
+			},
+		},
+	}
+
+	opts := DefaultOptions(200)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assertSingleRowHyperlinks(t, goldenChat(tc.text), opts, tc.want)
+		})
+	}
+}
+
+func assertSingleRowHyperlinks(t *testing.T, msg twitch.ChatMessage, opts Options, want []osc8Span) {
+	t.Helper()
+	rows := Rows(msg, opts)
+	if len(rows) != 1 {
+		t.Fatalf("got %d rows, want 1", len(rows))
+	}
+	styled := rows[0].TerminalString()
+	spans, err := parseOSC8Spans(styled)
+	if err != nil {
+		t.Fatalf("parseOSC8Spans: %v", err)
+	}
+	if len(spans) != len(want) {
+		t.Fatalf("spans = %+v, want %+v\nstyled: %q", spans, want, styled)
+	}
+	for i := range want {
+		if spans[i] != want[i] {
+			t.Errorf("span[%d] = %+v, want %+v", i, spans[i], want[i])
+		}
+	}
+	if got, plain := ansi.Strip(styled), rows[0].Plain(); got != plain {
+		t.Errorf("ansi.Strip(styled) = %q, Plain = %q", got, plain)
+	}
+	if got, width := ansi.StringWidth(styled), rows[0].Width(); got != width {
+		t.Errorf("ansi.StringWidth(styled) = %d, Row.Width = %d", got, width)
 	}
 }
 
@@ -221,10 +275,17 @@ func TestHyperlinksRejectNonHTTPSchemes(t *testing.T) {
 		"myhttp://example.com/prefixed",
 		"view-source:https://example.com",
 		"blob:https://example.com/1234",
+		"git+https://example.com/repo",
+		"see git+https://example.com/repo",
+		"custom-https://example.com/path",
+		"foo.http://example.com/path",
 		"example.com/no-scheme",
 		"https://",
 		"https:///",
 		"http://?foo=1",
+		"http://:80/foo",
+		"https://:443/foo",
+		"http://:/foo",
 	}
 
 	opts := DefaultOptions(120)
@@ -246,9 +307,10 @@ func TestHyperlinksRejectNonHTTPSchemes(t *testing.T) {
 
 func TestHyperlinksHostileMessageTextSanitised(t *testing.T) {
 	cases := []struct {
-		name      string
-		text      string
-		forbidden []string
+		name        string
+		text        string
+		forbidden   []string
+		wantNoLinks bool
 	}{
 		{
 			name:      "ESC and OSC 8 ST breakout",
@@ -260,9 +322,22 @@ func TestHyperlinksHostileMessageTextSanitised(t *testing.T) {
 		{name: "NUL DEL C1 and invalid UTF-8", text: "see https://example.com/a\x00\x7f\x9b\xff\xfeb"},
 		{name: "bidi override", text: "see https://example.com/\u202eevil"},
 		{
-			name:      "embedded credentials redacted",
-			text:      "see https://alice:s3cr3tpass@example.com/cb?access_token=tok123&oauth_token=tok456",
-			forbidden: []string{"s3cr3tpass", "tok123", "tok456"},
+			name:        "embedded credentials refused",
+			text:        "see https://alice:s3cr3tpass@example.com/cb?access_token=tok123&oauth_token=tok456",
+			forbidden:   []string{"s3cr3tpass", "tok123", "tok456"},
+			wantNoLinks: true,
+		},
+		{
+			name:        "query token param refused",
+			text:        "see https://example.com/cb?refresh_token=ref123&client_secret=sec456",
+			forbidden:   []string{"ref123", "sec456"},
+			wantNoLinks: true,
+		},
+		{
+			name:        "fragment access token refused",
+			text:        "see https://example.com/cb#access_token=frag789&token_type=bearer",
+			forbidden:   []string{"frag789"},
+			wantNoLinks: true,
 		},
 	}
 
@@ -270,19 +345,22 @@ func TestHyperlinksHostileMessageTextSanitised(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, row := range Rows(goldenChat(tc.text), opts) {
-				assertSafeRowHyperlinks(t, row, tc.forbidden)
+				assertSafeRowHyperlinks(t, row, tc.forbidden, tc.wantNoLinks)
 			}
 		})
 	}
 }
 
-func assertSafeRowHyperlinks(t *testing.T, row Row, forbidden []string) {
+func assertSafeRowHyperlinks(t *testing.T, row Row, forbidden []string, wantNoLinks bool) {
 	t.Helper()
 	plain := row.Plain()
 	for _, styled := range []string{row.TerminalString(), row.TerminalStringWithBackground("#111018")} {
 		spans, err := parseOSC8Spans(styled)
 		if err != nil {
 			t.Fatalf("parseOSC8Spans: %v", err)
+		}
+		if wantNoLinks && len(spans) != 0 {
+			t.Errorf("expected no OSC 8 links, got %+v", spans)
 		}
 		for _, span := range spans {
 			for _, bad := range forbidden {
@@ -316,7 +394,9 @@ func TestHyperlinksDirectFragmentLinkSanitised(t *testing.T) {
 		{name: "file rejected", frag: Fragment{Kind: FragmentText, Text: "click", Link: "file:///etc/passwd"}, wantLinks: 0},
 		{name: "leading OSC sequence rejected", frag: Fragment{Kind: FragmentText, Text: "click", Link: "\x1b]8;;https://evil.example\x07"}, wantLinks: 0},
 		{name: "space in URL rejected", frag: Fragment{Kind: FragmentText, Text: "click", Link: "https://example.com/has space"}, wantLinks: 0},
-		{name: "credentials redacted", frag: Fragment{Kind: FragmentText, Text: "click", Link: "https://alice:secretpw@example.com/cb?access_token=topsecret"}, wantLinks: 1, forbidden: []string{"secretpw", "topsecret"}},
+		{name: "userinfo credentials rejected", frag: Fragment{Kind: FragmentText, Text: "click", Link: "https://alice:secretpw@example.com/cb"}, wantLinks: 0},
+		{name: "token query credentials rejected", frag: Fragment{Kind: FragmentText, Text: "click", Link: "https://example.com/cb?access_token=topsecret"}, wantLinks: 0},
+		{name: "fragment token credentials rejected", frag: Fragment{Kind: FragmentText, Text: "click", Link: "https://example.com/cb#access_token=topsecret"}, wantLinks: 0},
 		{name: "control-only text emits no empty OSC 8", frag: Fragment{Kind: FragmentText, Text: "\x1b\x07", Link: "https://example.com/ok"}, wantLinks: 0},
 	}
 

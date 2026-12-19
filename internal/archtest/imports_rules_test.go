@@ -272,12 +272,12 @@ var productionRules = []rule{
 	{
 		pkgs: []string{"internal/render"},
 		allow: []string{
-			"internal/twitch", "internal/theme", "internal/textsafe", "internal/secret", "internal/emoji",
+			"internal/twitch", "internal/theme", "internal/textsafe", "internal/emoji",
 			"internal/termtext", "internal/display",
 		},
 		allowThirdParty: []string{lipgloss, xansi, xurls},
 		why: "ADR 0011 L4: render turns twitch messages into rows; it uses xurls for strict http/https " +
-			"OSC 8 links and secret/textsafe to sanitise and redact link payloads; it never imports " +
+			"OSC 8 links and textsafe to sanitise link payloads; it never imports " +
 			"animation, reveal, app, application services, adapters or cli",
 	},
 	{

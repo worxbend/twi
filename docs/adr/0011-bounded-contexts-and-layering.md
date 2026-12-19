@@ -325,7 +325,7 @@ uax29 (`github.com/clipperhouse/uax29/v2`), x/sys, x/sync and x/term
 | `notify` | `termtext`, `secret` (redacts notification text before it leaves the process, T-125) | none | UI, L2 |
 | `assets` | `twitch` | x/sync (singleflight) | UI, L2, `cli` |
 | `theme` | none | none | `app`, `render`, `cli` |
-| `render` | `twitch`, `theme`, `textsafe`, `secret` (redacts credential-bearing OSC 8 URL payloads), `emoji`, `termtext`, `display` | lipgloss, x/ansi, xurls (`mvdan.cc/xurls/v2`, strict `http`/`https` OSC 8 links) | `animation`, `reveal`, `app`, L2, adapters |
+| `render` | `twitch`, `theme`, `textsafe`, `emoji`, `termtext`, `display` | lipgloss, x/ansi, xurls (`mvdan.cc/xurls/v2`, strict `http`/`https` OSC 8 links) | `animation`, `reveal`, `app`, L2, adapters |
 | `reveal` | `render`, `termtext` (reveal units are its clusters), `display` | none | `app`, bubbletea, uniseg |
 | `animation` | `theme`, `termtext`, `display` | lipgloss | `render`, bubbletea, `app` |
 | `app` | `termtext`, `textsafe`, `display`, `twitch`, `livechat`, `broadcast`, `render`, `reveal`, `animation`, `theme`, `config` (`ShellSettings` and UI preference types only; `shell_config_test.go` fails a non-test file that names `config.Config` or a `config` function returning one, such as `Default` or a `Load` function, or dot-imports `config`), `assets` (`EmoteIndex`, declared exception), `app/timeline` (T-139), `app/widget`, `app/chrome` | bubbletea, lipgloss, x/ansi, x/term (`IsTerminal`) | `cli`, `bootstrap`, `history/sqlite`, `storage`, `twitch/irc\|helix\|eventsub`, `output`, modernc sqlite, gempir, coder/websocket (these three also through an import) |
@@ -560,12 +560,12 @@ change.
 
 Amendment 2026-12-19, clickable links in render: `internal/render` adds
 `mvdan.cc/xurls/v2` (BSD-3, stdlib-only dependencies) for strict
-`http`/`https` URL detection (`StrictMatchingScheme`) and `internal/secret`
-(L0 kernel) to redact credential-bearing URLs alongside `internal/textsafe`
-before emitting OSC 8 escape sequences. Every wrapped line closes and reopens
-its own OSC 8 span so no hyperlink crosses a line break unterminated.
-`render` remains UI-only and never imports `animation`, `reveal`, `app`, L2
-services, adapters, or `cli`.
+`http`/`https` URL detection (`StrictMatchingScheme`) and uses
+`internal/textsafe` to sanitise OSC 8 link payloads (refusing explicit
+credential-bearing URLs rather than rewriting them). Every wrapped line
+closes and reopens its own OSC 8 span so no hyperlink crosses a line break
+unterminated. `render` remains UI-only and never imports `animation`,
+`reveal`, `app`, L2 services, adapters, or `cli`.
 
 ### Naming decisions
 
